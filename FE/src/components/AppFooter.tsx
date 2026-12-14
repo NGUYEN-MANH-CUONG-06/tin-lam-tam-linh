@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import { NavScreen } from "./AppHeader";
 import { DailyProverb, loadDailyProverb } from "../data/contentService";
 import { apiRequest } from "../lib/api";
-import { isDemoMode } from "../data/demoMode";
 import {
   Sparkles,
   ArrowRight,
@@ -18,7 +17,6 @@ import {
 interface AppFooterProps {
   onNavigate?: (screen: NavScreen) => void;
   showMembershipBanner?: boolean;
-  compactDemo?: boolean;
 }
 
 interface FooterMembershipStatus {
@@ -40,24 +38,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     let active = true;
-    if (isDemoMode()) {
-      setDailyProverb({
-        id: "demo-proverb-1",
-        date: new Date().toISOString().slice(0, 10),
-        sequence: 1,
-        cycleLength: 365,
-        category: "Tâm an",
-        content: "Tâm an vạn sự an, tâm bình thế giới bình.",
-        meaning: "Lòng giữ được sự an nhiên thì nhìn đâu cũng thấy thanh thản và thuận hòa.",
-        source: {
-          name: "Cổ đức minh huấn",
-          url: "https://dsvh.gov.vn",
-          license: "Public Domain",
-        },
-        verified: true,
-      });
-      return;
-    }
+    
     loadDailyProverb()
       .then((result) => {
         if (active) setDailyProverb(result);

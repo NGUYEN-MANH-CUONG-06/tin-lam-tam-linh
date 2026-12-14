@@ -5,8 +5,14 @@ import './index.css';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 const EditorApp = lazy(() => import('./admin/EditorApp'));
-const isAdminPath = window.location.pathname.startsWith('/admin');
-const isEditorPath = window.location.pathname.startsWith('/editor');
+const currentPath = window.location.pathname;
+
+if (currentPath === '/sanh' || currentPath === '/sanh/') {
+  window.location.replace(`/sanh.html${window.location.search}${window.location.hash}`);
+}
+
+const isAdminPath = currentPath.startsWith('/admin');
+const isEditorPath = currentPath.startsWith('/editor');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

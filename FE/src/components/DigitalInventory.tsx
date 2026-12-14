@@ -1,9 +1,5 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../lib/api";
-import { isDemoMode } from "../data/demoMode";
-import { readDemoValue } from "../data/demoStorage";
-import { loadDemoCommerceState } from "../data/demoCommerceService";
-
 interface Item {
   code: string;
   name: string;
@@ -28,24 +24,7 @@ export function DigitalInventory({
     setItems([]);
     setError("");
 
-    if (isDemoMode()) {
-      const owned = readDemoValue<string[]>("owned-items", ["ROYAL_LANTERN"]);
-      const commerceInventory = loadDemoCommerceState().inventory;
-      const demoItems: Item[] = [
-        { code: "BOILED_CHICKEN", name: "Đĩa gà luộc", kind: "PERMANENT", description: "Mô hình gà luộc có thể chủ động bày hoặc cất khỏi bàn thờ.", quantity: owned.includes("BOILED_CHICKEN") ? 1 : 0 },
-        { code: "FRUIT_PLATE", name: "Đĩa trái cây (Mâm ngũ quả)", kind: "PERMANENT", description: "Mâm ngũ quả tươi ngon biểu trưng ngũ hành sung túc.", quantity: owned.includes("FRUIT_PLATE") ? 1 : 0 },
-        { code: "WATERMELON", name: "Cặp dưa hấu khắc chữ", kind: "PERMANENT", description: "Cặp dưa hấu lòng đỏ ngọt lành trên đế gỗ trang nghiêm.", quantity: owned.includes("WATERMELON") ? 1 : 0 },
-        { code: "STICKY_RICE", name: "Đĩa xôi gấc hoa mai", kind: "PERMANENT", description: "Đĩa xôi gấc tạo hình hoa mai điểm nhụy vàng dâng cúng tổ tiên.", quantity: owned.includes("STICKY_RICE") ? 1 : 0 },
-        { code: "VIRTUAL_CHICKEN", name: "Lễ vật Gà ngậm hoa", kind: "CONSUMABLE", description: "Vật phẩm dâng mâm cúng trên Bàn thờ Gia Tiên 3D.", quantity: commerceInventory.virtualChickens },
-        { code: "ROYAL_LANTERN", name: "Đèn Tâm An", kind: "PERMANENT", description: "Vật phẩm trang trí không gian 3D.", quantity: owned.includes("ROYAL_LANTERN") ? 1 : 0 },
-        { code: "GOLDEN_LOTUS", name: "Sen vàng", kind: "PERMANENT", description: "Biểu tượng thanh tịnh trong không gian thờ.", quantity: owned.includes("GOLDEN_LOTUS") ? 1 : 0 },
-        { code: "INCENSE_BURNER", name: "Nén hương thành tâm", kind: "CONSUMABLE", description: "Vật phẩm dâng hương dùng thử.", quantity: owned.includes("INCENSE_BURNER") ? 5 : 0 },
-        { code: "ROYAL_LANTERN_CONSUMABLE", name: "Hoa đăng Hoàng Kim", kind: "CONSUMABLE", description: "Hoa đăng cầu an tỏa sáng trong trải nghiệm sông nguyện.", quantity: commerceInventory.royalLanterns },
-      ];
-      setItems(demoItems.filter((item) => item.quantity > 0));
-      setLoading(false);
-      return;
-    }
+    
 
     if (!email) {
       setLoading(false);
@@ -72,14 +51,7 @@ export function DigitalInventory({
     };
   }, [email, reload]);
 
-  useEffect(() => {
-    if (!isDemoMode()) return;
-    const refreshDemoInventory = () => setReload((value) => value + 1);
-    window.addEventListener("tltl-demo-inventory-change", refreshDemoInventory);
-    return () => window.removeEventListener("tltl-demo-inventory-change", refreshDemoInventory);
-  }, []);
-
-  if (!email && !isDemoMode()) return null;
+  if (!email) return null;
 
   return (
     <section className="my-8 rounded-3xl border border-line bg-surface p-6">

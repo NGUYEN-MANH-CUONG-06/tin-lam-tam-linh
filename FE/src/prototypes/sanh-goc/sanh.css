@@ -1,0 +1,772 @@
+:root {
+  --lacquer-deep: #160e0a;
+  --lacquer-panel: rgba(30, 19, 14, 0.88);
+  --lacquer-elevated: rgba(43, 28, 21, 0.94);
+  --lacquer-hover: rgba(68, 46, 34, 0.95);
+  --brass-border: rgba(216, 179, 119, 0.36);
+  --brass-strong: #e5c285;
+  --brass-bright: #f4d9a4;
+  --vermilion: #8f2629;
+  --vermilion-hover: #a82f33;
+  --ivory-primary: #f7eedc;
+  --ivory-muted: #cbb89d;
+  --font-sans: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-serif: "Noto Serif", Georgia, "Times New Roman", serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--lacquer-deep);
+  color: var(--ivory-primary);
+  font: 400 15px/1.45 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#templeStage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  background: radial-gradient(circle at 50% 38%, #2d1c13 0%, #150d09 75%);
+}
+
+#temple3dCanvas {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  touch-action: none;
+}
+
+/* ===== MÀN TẢI KHỞI ĐỘNG CHÁNH ĐIỆN ===== */
+
+.temple-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 32%, rgba(164, 114, 52, 0.16), transparent 56%),
+    linear-gradient(180deg, #1b110c 0%, #120b08 100%);
+  transition: opacity 420ms ease, visibility 420ms ease;
+}
+
+.temple-loader.is-ready {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-card {
+  width: min(430px, 92vw);
+  text-align: center;
+  padding: 32px 26px 26px;
+  border-radius: 20px;
+  background: rgba(28, 18, 13, 0.82);
+  border: 1px solid var(--brass-border);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.loader-lotus {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
+  color: var(--brass-strong);
+}
+
+.loader-eyebrow {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brass-strong);
+}
+
+.loader-title {
+  margin: 0 0 8px;
+  font: 600 clamp(22px, 3vw, 28px)/1.25 var(--font-serif);
+  color: var(--ivory-primary);
+}
+
+.loader-subtitle {
+  margin: 0 0 22px;
+  font-size: 14px;
+  color: var(--ivory-muted);
+}
+
+.loader-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 240, 214, 0.11);
+  overflow: hidden;
+}
+
+.loader-bar {
+  height: 100%;
+  width: 12%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b88746 0%, #f1d299 100%);
+  transition: width 240ms ease;
+}
+
+.loader-status {
+  margin: 11px 0 18px;
+  font-size: 13px;
+  color: var(--ivory-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.loader-escape {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 179, 119, 0.28);
+  color: var(--ivory-muted);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  text-decoration: none;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.loader-escape:hover {
+  color: var(--ivory-primary);
+  border-color: var(--brass-strong);
+  background: rgba(216, 179, 119, 0.12);
+}
+
+.loader-fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.loader-retry-btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--brass-strong);
+  background: var(--brass-strong);
+  color: #24160e;
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+/* ===== THANH ĐIỀU HƯỚNG TRÊN ===== */
+
+header.temple-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    16px
+    max(14px, env(safe-area-inset-left));
+  background: linear-gradient(180deg, rgba(18, 11, 8, 0.78) 0%, rgba(18, 11, 8, 0.28) 65%, transparent 100%);
+  pointer-events: none;
+}
+
+.temple-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.temple-home-link,
+.temple-tool-btn,
+.temple-menu summary,
+.ritual-btn,
+#prayerSeatControls button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--brass-border);
+  border-radius: 999px;
+  background: var(--lacquer-panel);
+  backdrop-filter: blur(12px);
+  color: var(--ivory-primary);
+  font: 500 13.5px/1.2 var(--font-sans);
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  transition: background 160ms ease, border-color 160ms ease, transform 140ms ease;
+}
+
+.temple-home-link:hover,
+.temple-tool-btn:hover,
+.temple-menu summary:hover,
+#prayerSeatControls button:hover {
+  background: var(--lacquer-hover);
+  border-color: rgba(229, 194, 133, 0.65);
+}
+
+.temple-icon-btn {
+  width: 42px;
+  padding: 0;
+}
+
+.temple-icon-btn[aria-pressed="true"] {
+  color: var(--ivory-muted);
+  border-color: rgba(216, 179, 119, 0.2);
+}
+
+.temple-brand-title {
+  margin: 0;
+  font: 600 clamp(16px, 1.55vw, 22px)/1.25 var(--font-serif);
+  color: var(--ivory-primary);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 220ms ease;
+}
+
+body.inside-main-hall .temple-brand-title,
+body.seated-in-hall .temple-brand-title {
+  opacity: 0;
+}
+
+.temple-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.temple-menu {
+  position: relative;
+  pointer-events: auto;
+}
+
+.temple-menu summary {
+  list-style: none;
+}
+
+.temple-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.temple-menu-chevron {
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.temple-menu[open] .temple-menu-chevron {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.temple-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(264px, calc(100vw - 24px));
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--brass-border);
+  background: var(--lacquer-elevated);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+.menu-section-label {
+  margin: 4px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brass-strong);
+}
+
+.menu-divider {
+  height: 1px;
+  margin: 6px 8px;
+  background: rgba(216, 179, 119, 0.16);
+}
+
+.temple-menu-panel a,
+.temple-menu-panel button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ivory-primary);
+  font: 400 13.5px/1.3 var(--font-sans);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.temple-menu-panel a:hover,
+.temple-menu-panel button:hover {
+  background: rgba(229, 194, 133, 0.14);
+}
+
+.menu-badge {
+  font-size: 11px;
+  color: var(--brass-strong);
+}
+
+/* ===== LỜI CHÀO BƯỚC QUA CỔNG TAM QUAN ===== */
+
+#templeWelcome {
+  position: fixed;
+  top: 17%;
+  left: 50%;
+  transform: translate(-50%, 14px);
+  width: min(90%, 620px);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 16;
+  transition: opacity 1.1s ease, transform 1.3s ease;
+}
+
+#templeWelcome.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+#templeWelcome .welcomeLine {
+  width: 92px;
+  height: 1px;
+  margin: 12px auto;
+  background: linear-gradient(90deg, transparent, var(--brass-bright), transparent);
+}
+
+#templeWelcome h2 {
+  margin: 0;
+  font: 500 clamp(23px, 3vw, 40px)/1.25 var(--font-serif);
+  color: #fff3da;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85), 0 0 28px rgba(0, 0, 0, 0.65);
+}
+
+#templeWelcome p {
+  margin: 10px 0;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: #f2e4c9;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+/* ===== TỦ ĐỒ DIỆN MẠO PHẬT TỬ / KHÁCH HÀNH HƯƠNG ===== */
+
+#wardrobe {
+  position: fixed;
+  top: 50%;
+  right: clamp(18px, 4.5vw, 72px);
+  transform: translateY(-50%);
+  width: min(328px, 92vw);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 22px;
+  border-radius: 18px;
+  background: var(--lacquer-elevated);
+  border: 1px solid var(--brass-border);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  z-index: 35;
+  color: var(--ivory-primary);
+}
+
+#wardrobe h2 {
+  margin: 0 0 4px;
+  font: 600 21px/1.25 var(--font-serif);
+  color: var(--brass-bright);
+}
+
+.wardrobe-desc {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--ivory-muted);
+}
+
+#wardrobe h3 {
+  margin: 16px 0 8px;
+  font: 600 12.5px/1.35 var(--font-sans);
+  letter-spacing: 0.03em;
+  color: #DFD2BE;
+}
+
+#selectedRobeColor {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--brass-strong);
+}
+
+.hairOptions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(15, 10, 7, 0.58);
+}
+
+.hairOptions button {
+  min-height: 40px;
+  padding: 8px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ivory-muted);
+  font: 500 13px/1.2 var(--font-sans);
+  cursor: pointer;
+}
+
+.hairOptions button.selected {
+  color: var(--ivory-primary);
+  border-color: rgba(229, 194, 133, 0.65);
+  background: rgba(216, 179, 119, 0.18);
+  font-weight: 600;
+}
+
+.hairOptions.modelOptions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+}
+
+.hairOptions.modelOptions button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 56px;
+  padding: 5px 10px 5px 6px;
+  border: 1px solid rgba(216, 179, 119, 0.25);
+  border-radius: 11px;
+  background: rgba(18, 12, 9, 0.62);
+  color: var(--ivory-primary);
+}
+
+.hairOptions.modelOptions img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 7px;
+  background: #c8bba2;
+}
+
+.hairOptions.modelOptions button[aria-pressed="true"] {
+  border-color: var(--brass-strong);
+  background: rgba(216, 179, 119, 0.2);
+}
+
+.hairOptions.modelOptions button[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  color: var(--brass-bright);
+  font-weight: 700;
+}
+
+.colorOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 4px 2px;
+}
+
+.colorOptions button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+
+.colorOptions button:hover {
+  transform: scale(1.1);
+}
+
+.colorOptions button.selected {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: 2px;
+}
+
+#saveAppearance {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 20px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #ecd09c 0%, #d4af71 100%);
+  color: #26170f;
+  font: 600 14px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+#cancelAppearance {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ivory-muted);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+#cancelAppearance:hover {
+  color: var(--ivory-primary);
+}
+
+body.dressing header.temple-header,
+body.dressing footer.temple-footer {
+  display: none;
+}
+
+/* ===== THANH NGHI THỨC & HƯỚNG DẪN DƯỚI CÙNG ===== */
+
+footer.temple-footer {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding:
+    12px
+    max(14px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.ritual-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ritual-btn--primary {
+  min-height: 46px;
+  padding: 0 22px;
+  border-color: var(--brass-strong);
+  background: linear-gradient(180deg, rgba(143, 38, 41, 0.95) 0%, rgba(104, 24, 27, 0.96) 100%);
+  color: #fff6e5;
+  font-weight: 600;
+  font-size: 14.5px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(244, 217, 164, 0.16) inset;
+}
+
+.ritual-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, var(--vermilion-hover) 0%, var(--vermilion) 100%);
+  transform: translateY(-1px);
+}
+
+.ritual-btn--primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ritual-btn--gold {
+  min-height: 46px;
+  padding: 0 20px;
+  border-color: #f3d7a0;
+  background: linear-gradient(180deg, #efd39e 0%, #d4ad6d 100%);
+  color: #25160e;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ritual-btn--gold:hover {
+  filter: brightness(1.05);
+}
+
+#prayerSeatControls:not([hidden]) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+#prayerSeatControls [aria-pressed="true"] {
+  background: rgba(143, 38, 41, 0.9);
+  border-color: var(--brass-bright);
+}
+
+#hint {
+  margin: 0;
+  max-width: min(92vw, 560px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 179, 119, 0.2);
+  background: rgba(24, 16, 12, 0.84);
+  backdrop-filter: blur(8px);
+  color: var(--ivory-primary);
+  font-size: 13px;
+  text-align: center;
+}
+
+#hint:empty {
+  display: none;
+}
+
+/* ===== HỘP THOẠI GHI NHẬN NGUỒN TƯ LIỆU 3D ===== */
+
+.credits-dialog {
+  width: min(460px, 92vw);
+  padding: 24px;
+  border-radius: 18px;
+  border: 1px solid var(--brass-border);
+  background: var(--lacquer-elevated);
+  color: var(--ivory-primary);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.credits-dialog::backdrop {
+  background: rgba(10, 6, 4, 0.68);
+  backdrop-filter: blur(4px);
+}
+
+.credits-dialog h2 {
+  margin: 0 0 10px;
+  font: 600 20px/1.3 var(--font-serif);
+  color: var(--brass-bright);
+}
+
+.credits-dialog p,
+.credits-dialog li {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ivory-muted);
+}
+
+.credits-dialog ul {
+  margin: 10px 0 18px;
+  padding-left: 18px;
+}
+
+.credits-dialog strong {
+  color: var(--ivory-primary);
+}
+
+.credits-close-btn {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--brass-border);
+  background: rgba(216, 179, 119, 0.16);
+  color: var(--ivory-primary);
+  font: 600 13.5px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+/* ===== FOCUS & RESPONSIVE & REDUCED MOTION ===== */
+
+:is(a, button, summary):focus-visible {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  #wardrobe {
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    right: 4%;
+    width: 92%;
+    max-height: 48dvh;
+    padding: 16px 18px;
+    transform: none;
+  }
+
+  .wardrobe-desc {
+    display: none;
+  }
+
+  #wardrobe h3 {
+    margin-top: 12px;
+  }
+
+  .hairOptions.modelOptions button {
+    min-height: 48px;
+  }
+
+  .hairOptions.modelOptions img {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 560px) {
+  .temple-brand-title {
+    display: none;
+  }
+
+  .temple-home-link,
+  .temple-tool-btn,
+  .temple-menu summary {
+    min-height: 40px;
+    padding: 0 11px;
+    font-size: 13px;
+  }
+
+  .temple-icon-btn {
+    width: 40px;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

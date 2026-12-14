@@ -8,13 +8,6 @@ import {
   type SetStateAction,
 } from "react";
 import { readPrivateJson, writePrivateJson } from "./lib/privateStorage";
-import { DEMO_MODE_LABEL, exitDemoMode, isDemoMode } from "./data/demoMode";
-import { ensureDemoSeeded } from "./data/demoSeed";
-import {
-  clearDemoValues,
-  readDemoValue,
-  writeDemoValue,
-} from "./data/demoStorage";
 import { apiRequest, ApiError } from "./lib/api";
 import { clearPersonalStorage } from "./lib/clearPersonalStorage";
 import { getMoodContentUnavailableMessage } from "./data/moodAvailability";
@@ -25,7 +18,6 @@ import { ScreenFocus } from "./components/ScreenFocus";
 import { SavedSignalDialog } from "./components/SavedSignalDialog";
 import { toast, ToastContainer } from "./components/ui/Toast";
 import { LogoutConfirmDialog } from "./components/LogoutConfirmDialog";
-import { DemoPremiumPurchaseDialogHost } from "./components/DemoPremiumPurchaseDialog";
 import { useTheme } from "./hooks/useTheme";
 import type { CultureRegionSlug } from "./screens/CulturalMapScreen";
 import type { RegionalExperienceKind } from "./screens/RegionalExperienceScreen";
@@ -36,13 +28,7 @@ import type {
   SavedXinXamItem,
   SavedWishItem,
 } from "./screens/AccountScreen";
-import {
-  MoodKey,
-  getSignalById,
-  getDefaultSignalForMood,
-  type MoodContextKey,
-  type SignalData,
-} from "./data/demoSignals";
+import type { MoodContextKey, MoodKey, SignalData } from "./data/moodTypes";
 import {
   applyMoodTurnOutcome,
   isConfirmedActionUpdate,
@@ -551,7 +537,7 @@ export const loadUserSessionState = (
     // Giữ lựa chọn mặc định nếu dữ liệu không đọc được.
   }
 
-  let signalId = getDefaultSignalForMood(mood).id;
+  let signalId = "";
   try {
     const storedSigId = localStorage.getItem(signalKey);
     if (storedSigId) signalId = storedSigId;
@@ -611,71 +597,27 @@ export default function App() {
   const initialUser = loadStoredUser();
   const initialSession = loadUserSessionState(initialUser, todayDateString);
 
-  // Helper to resolve initial screen from URL safely with prerequisite checks
   const getInitialScreen = (): NavScreen => {
     const searchParams = new URLSearchParams(window.location.search);
-    if (
-      searchParams.get("login") === "true" ||
-      searchParams.get("screen") === "login"
-    ) {
+    if (searchParams.get("login") === "true" || searchParams.get("screen") === "login") {
       return "login";
-    }
-    const path = window.location.pathname.replace(/^\/+|\/+$/g, "");
-    if (["account", "settings"].includes(path) && !initialUser) {
-      return "login";
-    }
-    if (path === "loading") {
-      return initialSession.checkedIn ? "today" : "mood";
     }
 
-    if (path === "saved") {
-      return "today";
-    }
-    if (path === "guest") {
-      return "today";
-    }
-    if (
-      [
-        "today",
-        "mood",
-        "result",
-        "account",
-        "culture",
-        "culture-detail",
-        "culture-map",
-        "region-culture",
-        "chau-van",
-        "sea-prayer",
-        "southern-culture",
-        "mood-journey",
-        "notifications",
-        "rituals",
-        "ritual-detail",
-        "calendar",
-        "calendar-detail",
-        "experience",
-        "sanctuary",
-        "ancestor-altar",
-        "xinxam",
-        "wish",
-        "zen",
-        "gratitude",
-        "login",
-        "register",
-        "forgot",
-        "reset-password",
-        "xinkeo",
-        "good-days",
-        "horoscope",
-        "astrology",
-        "membership",
-        "about",
-        "settings",
-      ].includes(path)
-    ) {
-      return path as NavScreen;
-    }
-    return "today";
+    const path = window.location.pathname.replace(/^\/+|\/+$/g, "");
+    if (["account", "settings"].includes(path) && !initialUser) return "login";
+    if (path === "loading") return initialSession.checkedIn ? "today" : "mood";
+    if (path === "saved" || path === "guest") return "today";
+
+    const validScreens: NavScreen[] = [
+      "today", "mood", "result", "account", "culture", "culture-detail",
+      "culture-map", "region-culture", "chau-van", "sea-prayer",
+      "southern-culture", "mood-journey", "notifications", "rituals",
+      "ritual-detail", "calendar", "calendar-detail", "experience",
+      "sanctuary", "ancestor-altar", "xinxam", "wish", "zen", "gratitude",
+      "login", "register", "forgot", "reset-password", "xinkeo", "good-days",
+      "horoscope", "astrology", "membership", "about", "settings",
+    ];
+    return validScreens.includes(path as NavScreen) ? path as NavScreen : "today";
   };
 
   // Check URL signalId first
@@ -685,9 +627,6 @@ export default function App() {
   const initialUrlSavedId = new URLSearchParams(window.location.search).get(
     "savedId",
   );
-  const initialUrlSignal = initialUrlSignalId
-    ? getSignalById(initialUrlSignalId)
-    : null;
 
   // Check URL articleId for CultureDetail
   const initialUrlArticleId =
@@ -725,14 +664,7 @@ export default function App() {
   const { dark, themePreference, setThemePreference } = useTheme();
 
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-  const [demoProfileName, setDemoProfileName] = useState(() =>
-    readDemoValue("profile-name", "An Nhiên"),
-  );
-  const displayUser =
-    currentUser ??
-    (isDemoMode()
-      ? { name: demoProfileName, email: "demo@tinlamtamlinh.local" }
-      : null);
+  const displayUser = currentUser;
 
   const cornerAccountScopeRef = useRef({
     email: currentUser?.email ?? null,
@@ -750,94 +682,75 @@ export default function App() {
 
   const cornerDeleteLocksRef = useRef(new Set<string>());
   const [sessionResolved, setSessionResolved] = useState(false);
-  const [userSettings, setUserSettings] = useState<UserSettings>(() =>
-    readDemoValue("user-settings", DEFAULT_USER_SETTINGS),
-  );
+  const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [isLoginImmersive, setIsLoginImmersive] = useState(false);
 
   useEffect(() => {
     let active = true;
-    if (
-      new URLSearchParams(window.location.search).get("logout") ===
-      "unconfirmed"
-    ) {
-      toast.warning(
-        "Đã xóa phiên trên thiết bị, nhưng máy chủ chưa xác nhận thu hồi phiên do kết nối gián đoạn.",
-        "Đăng xuất chưa đồng bộ",
-      );
-    }
+    const finishStartup = async () => {
+      try {
+        const result = await restoreSession();
+        if (!active) return;
 
-    void restoreSession().then(async (user) => {
-      if (!active) return;
+        const user = result.status === "authenticated" ? result.user : null;
+        const session = loadUserSessionState(user, todayDateString);
+        const cornerData = await loadUserCornerData(user);
+        if (!active) return;
 
-      setCurrentUser(user.user);
-      setUserCornerData(await loadUserCornerData(user.user));
-      if (user.status === "unavailable")
-        toast.warning(
-          "Chưa xác minh được phiên đăng nhập do mất kết nối. Vui lòng thử lại.",
-        );
-      setSessionResolved(true);
+        setCurrentUser(user);
+        setUserCornerData(cornerData);
+        setSelectedTopics(session.topics);
+        setIsCheckedIn(session.checkedIn);
+        setSelectedMood(session.mood);
+        setIsActionDone(readActionDone(session.signalId, todayDateString, user?.email));
+        setCurrentSignalId(session.signalId);
+        setPendingMoodCheckInId(session.checkInId || null);
+        setAnalyzedSignal(null);
+        setJournalText("");
+        setPendingSave(null);
 
-      const session = loadUserSessionState(user.user, todayDateString);
-      setSelectedTopics(session.topics);
-      setIsCheckedIn(session.checkedIn);
-      setSelectedMood(session.mood);
-      setIsActionDone(session.actionDone);
-      setCurrentSignalId(initialUrlSignalId || session.signalId);
-      setPendingMoodCheckInId(session.checkInId || null);
+        if (user) {
+          const themeBeforeAuthentication = themePreference;
+          void loadUserPreferences()
+            .then((preferences) => {
+              if (!active) return;
+              setUserSettings(preferences.settings);
+              setThemePreference((currentTheme) =>
+                currentTheme === "system" ? themeBeforeAuthentication : currentTheme,
+              );
+              setSelectedTopics(sanitizeCulturalTopics(preferences.topics));
+            })
+            .catch(() => {
+              // Keep cached preferences if the server is temporarily unavailable.
+            });
 
-      if (user.user) {
-        try {
-          const preferences = await loadUserPreferences();
-          if (!active) return;
-          setUserSettings(preferences.settings);
-          setThemePreference((currentTheme) =>
-            currentTheme === "system"
-              ? preferences.settings.theme
-              : currentTheme,
-          );
-          setSelectedTopics(sanitizeCulturalTopics(preferences.topics));
-        } catch {
-          // Giữ cache cục bộ nếu máy chủ tạm thời không phản hồi.
-        }
-
-        try {
-          const remoteNotes = await loadCalendarNotes();
-          if (active) {
-            if (remoteNotes.length > 0) {
-              for (const note of remoteNotes) {
-                try {
-                  const key = getCalendarNotesStorageKey(user.user.email);
-                  const current = loadCalendarPersonalNotes(user.user.email);
-                  if (!current.some((item) => item.id === note.id)) {
-                    localStorage.setItem(
-                      key,
-                      JSON.stringify([note, ...current]),
-                    );
-                  }
-                } catch {
-                  // Backend remains the source of truth when local cache is unavailable.
-                }
+          void loadCalendarNotes()
+            .then((remoteNotes) => {
+              if (!active || remoteNotes.length === 0) return;
+              try {
+                localStorage.setItem(
+                  getCalendarNotesStorageKey(user.email),
+                  JSON.stringify(remoteNotes),
+                );
+              } catch {
+                // The backend remains the source of truth.
               }
-            }
-          }
-        } catch {
-          // Giữ cache local nếu calendar API chưa sẵn sàng.
+            })
+            .catch(() => {});
         }
+      } finally {
+        if (active) setSessionResolved(true);
       }
+    };
 
-      if (user) {
-        const path = window.location.pathname.replace(/^\/+|\/+$/g, "");
-        if (["account", "settings"].includes(path))
-          setScreen(path as NavScreen);
-      }
-    });
+    void finishStartup();
 
     return () => {
       active = false;
     };
   }, [todayDateString]);
+
 
   useEffect(() => {
     if (screen !== "login") {
@@ -856,17 +769,8 @@ export default function App() {
   );
 
   // Mood theo tài khoản
-  const [selectedMood, setSelectedMood] = useState<MoodKey>(() => {
-    if (initialUrlSignal) {
-      return initialUrlSignal.mood;
-    }
-    return initialSession.mood;
-  });
-  const [selectedContextKey, setSelectedContextKey] = useState<MoodContextKey>(
-    () =>
-      getSignalById(initialUrlSignal?.id || initialSession.signalId)
-        ?.contextKey || "general",
-  );
+  const [selectedMood, setSelectedMood] = useState<MoodKey>(initialSession.mood);
+  const [selectedContextKey, setSelectedContextKey] = useState<MoodContextKey>("general");
   const [analyzedSignal, setAnalyzedSignal] = useState<SignalData | null>(null);
   const [moodRequestNotice, setMoodRequestNotice] = useState<string | null>(
     null,
@@ -874,9 +778,6 @@ export default function App() {
 
   // Current signal theo tài khoản
   const [currentSignalId, setCurrentSignalId] = useState<string>(() => {
-    if (initialUrlSignal) {
-      return initialUrlSignal.id;
-    }
     return initialUrlSignalId || initialSession.signalId;
   });
   const [pendingMoodCheckInId, setPendingMoodCheckInId] = useState<
@@ -900,7 +801,7 @@ export default function App() {
   // Trạng thái hành động hoàn thành theo từng tài khoản
   const [isActionDone, setIsActionDone] = useState<boolean>(() =>
     readActionDone(
-      initialUrlSignal?.id || initialSession.signalId,
+      initialUrlSignalId || initialSession.signalId,
       todayDateString,
       initialUser?.email,
     ),
@@ -957,10 +858,6 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (isDemoMode()) ensureDemoSeeded();
-  }, []);
-
-  useEffect(() => {
     if (!sessionResolved) return;
 
     const scope = cornerAccountScopeRef.current;
@@ -973,28 +870,7 @@ export default function App() {
         wishes: [],
       };
 
-      if (isDemoMode()) {
-        let active = true;
-        setCornerLoadState({ email: null, status: "loading" });
-        void Promise.all([
-          loadSavedSignals(),
-          loadSavedXam(),
-          loadSavedWishes(),
-        ])
-          .then(([signals, xam, wishes]) => {
-            if (!active || cornerAccountScopeRef.current !== scope) return;
-            setUserCornerData({ signals, xam, wishes });
-            setCornerLoadState({ email: null, status: "ready" });
-          })
-          .catch(() => {
-            if (!active || cornerAccountScopeRef.current !== scope) return;
-            setUserCornerData(empty);
-            setCornerLoadState({ email: null, status: "ready" });
-          });
-        return () => {
-          active = false;
-        };
-      }
+      
 
       setUserCornerData(empty);
       setCornerLoadState({
@@ -1077,7 +953,7 @@ export default function App() {
       return;
     }
 
-    if (!currentUser && !isDemoMode()) {
+    if (!currentUser) {
       returnScreenRef.current = "account";
       navigateTo("login");
       return;
@@ -1152,12 +1028,8 @@ export default function App() {
   };
 
   // Active signal computed from currentSignalId
-  const activeSignal =
-    analyzedSignal?.id === currentSignalId
-      ? analyzedSignal
-      : getSignalById(currentSignalId) || getDefaultSignalForMood(selectedMood);
-  const publishedSignal =
-    analyzedSignal?.id === currentSignalId ? analyzedSignal : activeSignal;
+  const activeSignal = analyzedSignal?.id === currentSignalId ? analyzedSignal : null;
+  const publishedSignal = activeSignal;
 
   useEffect(() => {
     if (screen !== "result" || savedRecordId) return;
@@ -1191,9 +1063,9 @@ export default function App() {
 
   useEffect(() => {}, [currentUser?.email]);
 
-  // Tài khoản và cài đặt yêu cầu đăng nhập ngoài chế độ demo.
+  // Tài khoản và cài đặt yêu cầu đăng nhập.
   useEffect(() => {
-    if (!sessionResolved || isDemoMode()) return;
+    if (!sessionResolved) return;
     if (currentUser) return;
 
     const path = window.location.pathname.replace(/^\/+|\/+$/g, "");
@@ -1274,11 +1146,7 @@ export default function App() {
       if (urlSavedId) setOpenedSavedSignal(null);
       else setOpenedSavedSignal(null);
       if (urlSignalId) {
-        const sig = getSignalById(urlSignalId);
         setCurrentSignalId(urlSignalId);
-        if (sig) {
-          setSelectedMood(sig.mood);
-        }
       }
 
       // Restore article context
@@ -1303,8 +1171,7 @@ export default function App() {
       // Handle screen routing with guards for missing context
       if (
         ["account", "settings"].includes(path) &&
-        !currentUser &&
-        !isDemoMode()
+        !currentUser
       ) {
         setScreen("login");
       } else if (path === "loading") {
@@ -1364,7 +1231,7 @@ export default function App() {
   }, [
     currentUser,
     isCheckedIn,
-    activeSignal.id,
+    activeSignal?.id,
     currentSignalId,
     selectedMood,
     selectedCultureRegion,
@@ -1384,8 +1251,7 @@ export default function App() {
 
     if (
       ["account", "settings"].includes(targetScreen) &&
-      !effectiveUser &&
-      !isDemoMode()
+      !effectiveUser
     ) {
       targetScreen = "login";
     }
@@ -1485,7 +1351,7 @@ export default function App() {
     const checkInId =
       pendingMoodCheckInId ||
       activeResultIdempotencyKeyRef.current ||
-      activeSignal.id;
+      activeSignal?.id || currentSignalId;
     if (currentUser) {
       if (!pendingMoodCheckInId) {
         toast.error(
@@ -1651,6 +1517,7 @@ export default function App() {
   };
 
   const handleChangeSignalContext = async (contextKey: MoodContextKey) => {
+    if (!activeSignal) return;
     const requestVersion = ++moodRequestVersionRef.current;
     const controller = new AbortController();
     moodRequestControllerRef.current?.abort();
@@ -1789,6 +1656,7 @@ export default function App() {
   };
 
   const handleRefreshSignal = async () => {
+    if (!activeSignal) return;
     if (moodSubmittingRef.current) return;
     moodSubmittingRef.current = true;
     const requestVersion = ++moodRequestVersionRef.current;
@@ -1951,7 +1819,7 @@ export default function App() {
     } catch {}
 
     try {
-      if (!currentUser && !isDemoMode()) {
+      if (!currentUser) {
         setPendingSave({ type: "signal", item: newEntry });
         navigateTo("login");
         return;
@@ -2356,11 +2224,7 @@ export default function App() {
     email?: string;
   }): Promise<boolean> => {
     if (!currentUser) {
-      const cleanName = updated.name.trim();
-      if (!isDemoMode() || !cleanName || cleanName.length > 120) return false;
-      writeDemoValue("profile-name", cleanName);
-      setDemoProfileName(cleanName);
-      return true;
+      return false;
     }
 
     const cleanName = updated.name.trim();
@@ -2382,10 +2246,7 @@ export default function App() {
   const handleSaveTopics = async (topics: string[]): Promise<boolean> => {
     const nextTopics = sanitizeCulturalTopics(topics);
     if (!currentUser) {
-      if (!isDemoMode()) return false;
-      setSelectedTopics(nextTopics);
-      writeDemoValue("selected-topics", nextTopics);
-      return true;
+      return false;
     }
 
     try {
@@ -2411,14 +2272,7 @@ export default function App() {
     theme: typeof themePreference,
   ): Promise<boolean> => {
     if (!currentUser) {
-      if (!isDemoMode()) return false;
-      setThemePreference(theme);
-      setUserSettings((previous) => {
-        const next = { ...previous, theme };
-        writeDemoValue("user-settings", next);
-        return next;
-      });
-      return true;
+      return false;
     }
     const previous = themePreference;
     setThemePreference(theme);
@@ -2441,13 +2295,7 @@ export default function App() {
     >,
   ): Promise<boolean> => {
     if (!currentUser) {
-      if (!isDemoMode()) return false;
-      setUserSettings((previous) => {
-        const next = { ...previous, ...notifications };
-        writeDemoValue("user-settings", next);
-        return next;
-      });
-      return true;
+      return false;
     }
     try {
       const saved = await updateSettings(notifications);
@@ -2497,7 +2345,7 @@ export default function App() {
     const scope = cornerAccountScopeRef.current;
     const email = scope.email;
 
-    if (!email && !isDemoMode()) return false;
+    if (!email) return false;
 
     const lockId = `${scope.version}:${kind}:${id}`;
 
@@ -2528,14 +2376,7 @@ export default function App() {
 
       if (!isCurrentAccount()) return false;
 
-      if (isDemoMode()) {
-        const current = userCornerDataRef.current;
-        setUserCornerData({
-          ...current,
-          [kind]: current[kind].filter((item) => item.id !== id),
-        });
-        return true;
-      }
+      
 
       // Dùng cùng hàng đợi với cập nhật yêu thích để tránh
       // hai thao tác ghi đè bộ nhớ đệm của nhau.
@@ -2630,7 +2471,7 @@ export default function App() {
     const scope = cornerAccountScopeRef.current;
     const email = scope.email;
 
-    if (!email && !isDemoMode()) return;
+    if (!email) return;
 
     const lockId = `${scope.version}:${kind}:${id}`;
 
@@ -2661,15 +2502,7 @@ export default function App() {
 
       if (!isCurrentAccount()) return;
 
-      if (isDemoMode()) {
-        setUserCornerData((current) => ({
-          ...current,
-          [kind]: current[kind].map((item) =>
-            item.id === id ? { ...item, starred: remoteItem.starred } : item,
-          ),
-        }));
-        return;
-      }
+      
 
       const remoteStarred = remoteItem.starred;
 
@@ -2768,7 +2601,7 @@ export default function App() {
     const email = scope.email;
     const createdAt = Date.now();
 
-    if (!email && !isDemoMode()) {
+    if (!email) {
       const newWish: SavedWishItem = {
         id: requestId,
         category,
@@ -2808,16 +2641,7 @@ export default function App() {
 
     if (!isCurrentAccount()) return false;
 
-    if (isDemoMode()) {
-      setUserCornerData((previous) => ({
-        ...previous,
-        wishes: [
-          remoteWish,
-          ...previous.wishes.filter((item) => item.id !== remoteWish.id),
-        ],
-      }));
-      return true;
-    }
+    
 
     // Dùng cùng hàng đợi với xóa và yêu thích.
     const cacheWrite = favoriteCacheQueueRef.current.then(async () => {
@@ -2908,7 +2732,7 @@ export default function App() {
       };
 
       const savedNote =
-        currentUser || isDemoMode() ? await saveCalendarNote(dayData) : newNote;
+        currentUser ? await saveCalendarNote(dayData) : newNote;
       const nextList = [
         savedNote,
         ...currentList.filter(
@@ -3019,55 +2843,16 @@ export default function App() {
     <div
       className={`app-shell ${dark ? "dark" : ""} ${["login", "register", "forgot", "reset-password"].includes(screen) ? "lg:h-screen lg:max-h-screen lg:overflow-hidden" : ""}`}
     >
-      {isDemoMode() && (
-        <aside
-          role="status"
-          aria-label="Thông báo chế độ demo"
-          className="relative z-[80] flex flex-wrap items-center justify-between gap-2.5 border-b border-amber-600/30 bg-gradient-to-r from-amber-500/12 via-amber-500/18 to-amber-500/12 px-4 sm:px-6 py-2 text-xs text-ink backdrop-blur-md shadow-2xs"
-        >
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2" aria-hidden="true">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span className="font-semibold text-amber-950 dark:text-amber-200">
-              Chế độ trải nghiệm mẫu
-            </span>
-            <span className="hidden sm:inline text-line">•</span>
-            <span className="hidden sm:inline text-muted font-normal">
-              Giao dịch demo lưu cục bộ; Xin keo/Xin xăm và yêu cầu Gemini gửi
-              qua máy chủ
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <a
-              href="/admin?demo=1"
-              className="inline-flex items-center gap-1 rounded-full border border-amber-600/35 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1 font-semibold text-amber-950 dark:text-amber-100 transition-all hover:scale-102 active:scale-98 shadow-2xs"
-            >
-              <span>Vào Cổng Admin Mẫu</span>
-            </a>
-            <button
-              type="button"
-              onClick={exitDemoMode}
-              className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/80 hover:bg-surface px-2.5 py-1 text-muted hover:text-ink font-medium transition-all active:scale-98"
-              title="Thoát chế độ trải nghiệm mẫu"
-            >
-              <span>Thoát</span>
-            </button>
-          </div>
-        </aside>
-      )}
-      {/* Universal Header - tự động ẩn khi ấn đăng nhập tại LoginScreen */}
-      {!isLoginImmersive && (
+      {/* Universal Header - ẩn trên các màn Auth (login, register, forgot, reset-password) */}
+      {!isLoginImmersive && !["login", "register", "forgot", "reset-password"].includes(screen) && (
         <AppHeader
           currentScreen={screen}
           onNavigate={navigateTo}
-          demoMode={isDemoMode()}
           dark={dark}
           onToggleDark={handleToggleTheme}
           onLoginClick={() => navigateTo("login")}
           user={displayUser}
-          onLogout={isDemoMode() ? undefined : handleRequestLogout}
+          onLogout={handleRequestLogout}
         />
       )}
 
@@ -3140,7 +2925,7 @@ export default function App() {
                     onBackToToday={() => navigateTo("today")}
                     onSubmit={handleSubmitMood}
                     isSubmitting={isMoodSubmitting}
-                    isLoggedIn={Boolean(currentUser) || isDemoMode()}
+                    isLoggedIn={Boolean(currentUser)}
                     contextKey={selectedContextKey}
                     onChangeContext={setSelectedContextKey}
                   />
@@ -3158,7 +2943,7 @@ export default function App() {
                   <SignalResultScreen
                     journalText={journalText}
                     requestNotice={moodRequestNotice || undefined}
-                    isLoggedIn={Boolean(currentUser) || isDemoMode()}
+                    isLoggedIn={Boolean(currentUser)}
                     mood={selectedMood}
                     signal={publishedSignal}
                     isActionDone={isActionDone}
@@ -3241,7 +3026,7 @@ export default function App() {
                     key={currentUser?.email ?? "guest"}
                     currentUserEmail={currentUser?.email}
                     onBack={() => navigateTo("experience")}
-                    isLoggedIn={Boolean(currentUser) || isDemoMode()}
+                    isLoggedIn={Boolean(currentUser)}
                     onSaveTribute={(text) =>
                       handleSavePrivateWish(text, "Tri ân gia tiên")
                     }
@@ -3355,7 +3140,7 @@ export default function App() {
                         starred: false,
                       };
 
-                      if (!currentUser && !isDemoMode()) {
+                      if (!currentUser) {
                         setPendingSave({
                           type: "xam",
                           item: newXam,
@@ -3372,18 +3157,7 @@ export default function App() {
                         return false;
                       }
 
-                      if (isDemoMode()) {
-                        setUserCornerData((previous) => ({
-                          ...previous,
-                          xam: [
-                            remoteItem,
-                            ...previous.xam.filter(
-                              (item) => item.id !== remoteItem.id,
-                            ),
-                          ],
-                        }));
-                        return true;
-                      }
+                      
 
                       if (!currentUser) return false;
 
@@ -3416,7 +3190,7 @@ export default function App() {
                     onGoToLogin={() => navigateTo("login")}
                     onGoToExplore={() => navigateTo("culture")}
                     onGoToWish={() => navigateTo("wish")}
-                    isLoggedIn={Boolean(currentUser) || isDemoMode()}
+                    isLoggedIn={Boolean(currentUser)}
                     savedXamList={userCornerData.xam}
                   />
                 )}
@@ -3440,7 +3214,7 @@ export default function App() {
                     onSaveJournal={(text, topic, requestId) =>
                       handleSavePrivateWish(text, topic, requestId)
                     }
-                    isLoggedIn={Boolean(currentUser) || isDemoMode()}
+                    isLoggedIn={Boolean(currentUser)}
                     currentUserEmail={currentUser?.email}
                   />
                 )}
@@ -3584,7 +3358,7 @@ export default function App() {
                   <CompletionScreen
                     signal={publishedSignal}
                     isActionDone={isActionDone}
-                    isLoggedIn={Boolean(currentUser) || isDemoMode()}
+                    isLoggedIn={Boolean(currentUser)}
                     isSaved={isCurrentSignalSaved}
                     onGoToHome={() => navigateTo("today")}
                     onGoToAccount={() => navigateTo("account")}
@@ -3678,7 +3452,7 @@ export default function App() {
                 {screen === "mood-journey" && (
                   <MoodJourneyScreen
                     savedSignals={userCornerData.signals}
-                    isLoggedIn={Boolean(currentUser) || isDemoMode()}
+                    isLoggedIn={Boolean(currentUser)}
                     onBack={() => navigateTo("account")}
                     onGoToMood={() => navigateTo("mood")}
                     onGoToSignalResult={handleOpenSavedSignal}
@@ -3697,7 +3471,7 @@ export default function App() {
                   <XinKeoScreen
                     key={`${currentUser?.email || "guest"}:${xinKeoDrawId || "standalone"}`}
                     drawId={xinKeoDrawId}
-                    isLoggedIn={Boolean(currentUser) || isDemoMode()}
+                    isLoggedIn={Boolean(currentUser)}
                     onBackToExperience={() => navigateTo("experience")}
                     onGoToCulture={() => navigateTo("culture")}
                     onGoToHome={() => navigateTo("today")}
@@ -3756,16 +3530,7 @@ export default function App() {
                     onUpdateProfile={handleUpdateProfile}
                     onLogout={handleRequestLogout}
                     onClearAllLocalData={async () => {
-                      if (isDemoMode()) {
-                        clearDemoValues();
-                        setUserCornerData({ signals: [], xam: [], wishes: [] });
-                        setDemoProfileName("An Nhiên");
-                        setUserSettings(DEFAULT_USER_SETTINGS);
-                        setSelectedTopics([]);
-                        setJournalText("");
-                        setPendingSave(null);
-                        return true;
-                      }
+                      
                       if (!currentUser) return false;
                       try {
                         await apiRequest("/users/me/personal-content", {
@@ -3796,7 +3561,7 @@ export default function App() {
 
       {/* Universal Footer - Ẩn trên các màn Auth (login, register, forgot) */}
       {!["login", "register", "forgot"].includes(screen) && (
-        <AppFooter onNavigate={navigateTo} compactDemo={false} />
+        <AppFooter onNavigate={navigateTo} />
       )}
 
       <SavedSignalDialog
@@ -3809,7 +3574,6 @@ export default function App() {
         onConfirm={handleConfirmLogout}
         onCancel={handleCancelLogout}
       />
-      <DemoPremiumPurchaseDialogHost />
       <ToastContainer />
     </div>
   );

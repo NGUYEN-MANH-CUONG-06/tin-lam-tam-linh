@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import type { MoodKey, SignalData } from "../data/demoSignals";
+import type { MoodKey, SignalData } from "../data/moodTypes";
 import { Button } from "@/src/components/ui/button";
 import { TodayReminderCard } from "../components/TodayReminderCard";
 import {
@@ -29,6 +29,7 @@ import {
   getTraditionalDayDeity,
 } from "../data/calendarData";
 import "../styles/TodayScreen.css";
+import { Sanh3DGatewayBanner } from "../components/Sanh3DGatewayBanner";
 
 interface TodayScreenProps {
   signal?: SignalData | null;
@@ -582,6 +583,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             </div>
           </section>
         )}
+
+        <Sanh3DGatewayBanner className="mt-8" />
 
         {/* Nhắc lịch cá nhân nếu có */}
         <div className="mt-7">

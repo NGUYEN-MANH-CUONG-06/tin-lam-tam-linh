@@ -1,6 +1,4 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { CULTURE_ARTICLES } from "../data/cultureData";
-import { RITUAL_GUIDES } from "../data/ritualData";
 
 export type ReadingKind = "culture" | "ritual";
 
@@ -101,28 +99,6 @@ function readList(email?: string): string {
   const items: SavedReading[] = [];
   const cultureIds = new Set<string>();
   const ritualIds = new Set<string>();
-
-  for (const article of CULTURE_ARTICLES) {
-    if (readBookmark("culture", article.id, email)) {
-      cultureIds.add(article.id);
-      items.push({
-        kind: "culture",
-        id: article.id,
-        title: readBookmarkTitle("culture", article.id, email) || article.title,
-      });
-    }
-  }
-
-  for (const ritual of RITUAL_GUIDES) {
-    if (readBookmark("ritual", ritual.id, email)) {
-      ritualIds.add(ritual.id);
-      items.push({
-        kind: "ritual",
-        id: ritual.id,
-        title: readBookmarkTitle("ritual", ritual.id, email) || ritual.title,
-      });
-    }
-  }
 
   try {
     const account = email?.trim().toLowerCase() || "guest";

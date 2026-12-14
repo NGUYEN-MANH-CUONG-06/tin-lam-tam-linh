@@ -18,11 +18,9 @@ import {
 
 import {
   MOOD_CONTEXTS,
-  getSignalsByMood,
   type MoodContextKey,
-  type MoodKey,
-  type SignalData,
-} from "../data/demoSignals";
+} from "../data/moodTypes";
+import type { MoodKey, SignalData } from "../data/moodTypes";
 
 import type { CultureArticle } from "../data/cultureData";
 import { loadCultureArticles } from "../data/contentService";
@@ -125,23 +123,14 @@ export const SignalResultScreen: React.FC<SignalResultScreenProps> = ({
         }
       })
       .catch(() => {
-        if (active) {
-          const fallbackCount = getSignalsByMood(signal.mood).filter(
-            (item) => (item.contextKey ?? "general") === contextKey
-          ).length;
-          setAvailableCount(fallbackCount);
-        }
+        if (active) setAvailableCount(0);
       });
     return () => {
       active = false;
     };
   }, [signal.mood, contextKey]);
 
-  const fallbackCount = getSignalsByMood(signal.mood).filter(
-    (item) => (item.contextKey ?? "general") === contextKey
-  ).length;
-
-  const canRefresh = availableCount !== null ? availableCount > 1 : fallbackCount > 1;
+  const canRefresh = availableCount !== null && availableCount > 1;
 
   const handleRefreshClick = async () => {
     if (!canRefresh || isRefreshing) return;

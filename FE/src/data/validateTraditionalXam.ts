@@ -25,10 +25,6 @@ function validateMetadata(
   }
 
   if (metadata.editorialStatus === "approved") {
-    if (metadata.contentKind === "demo") {
-      errors.push(`${label}: nội dung mẫu không được ghi đã duyệt.`);
-    }
-
     if (
       !metadata.reviewedBy?.trim() ||
       !metadata.reviewedOn?.trim()

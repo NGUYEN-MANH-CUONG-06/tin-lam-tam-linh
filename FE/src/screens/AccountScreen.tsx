@@ -21,7 +21,7 @@ import {
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Card } from "../components/ui/card";
-import { MoodKey, type MoodContextKey, type SignalData } from "../data/demoSignals";
+import type { MoodKey, MoodContextKey, SignalData } from "../data/moodTypes";
 import { SavedItemActions } from "../components/SavedItemActions";
 import { AppDialog } from "../components/AppDialog";
 

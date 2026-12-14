@@ -11,15 +11,11 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
-import { isDemoMode } from "../data/demoMode";
-import { readDemoValue, writeDemoValue } from "../data/demoStorage";
-import { DetailedReadingUnlock } from "../components/DetailedReadingUnlock";
 import { Badge } from "@/src/components/ui/badge";
 import { Card } from "@/src/components/ui/card";
 import {
   castXinKeo,
-  createXinKeoSession,
-  interpretDemoXinKeo,
+  createXinKeoSession,
   loadXinKeoOutcomeCatalog,
   loadXinKeoSession,
 } from "../data/reflectionService";
@@ -436,7 +432,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
   const selectedTopicLabel =
     KEO_TOPICS.find((topic) => topic.id === selectedTopic)?.label ||
     "Bình an & Tâm trí";
-  const requiresLogin = !isLoggedIn && (!isDemoMode() || Boolean(drawId));
+  const requiresLogin = !isLoggedIn;
   const [reflectionText, setReflectionText] = useState("");
   const [outcomeCatalog, setOutcomeCatalog] = useState<
     XinKeoOutcomeCatalogItem[]
@@ -501,13 +497,9 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     setIsRequestingKeo(false);
     setRequestError("");
 
-    const savedSessionId =
-      new URLSearchParams(window.location.search).get("keoSessionId") ||
-      (isDemoMode()
-        ? readDemoValue<string | null>("xin-keo-last-session-id", null)
-        : null);
+    const savedSessionId = new URLSearchParams(window.location.search).get("keoSessionId");
 
-    const canRestoreSession = isLoggedIn || isDemoMode();
+    const canRestoreSession = isLoggedIn;
     setSessionLoading(Boolean(canRestoreSession && savedSessionId));
     setSessionReady(!canRestoreSession || !savedSessionId);
 
@@ -586,9 +578,6 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     const url = new URL(window.location.href);
     url.searchParams.delete("keoSessionId");
 
-    if (isDemoMode()) {
-      writeDemoValue("xin-keo-last-session-id", null);
-    }
 
     window.history.replaceState(
       window.history.state,
@@ -611,7 +600,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
       return;
     }
 
-    if (!isLoggedIn && !isDemoMode()) {
+    if (!isLoggedIn) {
       setRequestError(
         "Vui lòng đăng nhập để gieo và lưu kết quả trên máy chủ.",
       );
@@ -637,7 +626,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     let outcomeId: string;
 
     try {
-      if (isLoggedIn || isDemoMode()) {
+      if (isLoggedIn) {
         if (!nextSessionId) {
           const topicLabel =
             KEO_TOPICS.find((item) => item.id === selectedTopic)?.label ||
@@ -659,8 +648,6 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
 
           nextSessionId = session.id;
           setSessionId(session.id);
-          if (isDemoMode())
-            writeDemoValue("xin-keo-last-session-id", session.id);
 
           const url = new URL(window.location.href);
           url.searchParams.set("keoSessionId", session.id);
@@ -1336,51 +1323,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   )}
                 </div>
 
-                {isDemoMode() && castResultId && (
-                  <DetailedReadingUnlock
-                    key={`keo:${castResultId}`}
-                    kind="keo"
-                    resultId={castResultId}
-                    onInterpretation={async () => {
-                      if (!castResult.resultToken)
-                        throw new Error(
-                          "Thiếu mã kết quả Xin keo do máy chủ ký.",
-                        );
-                      const result = await interpretDemoXinKeo(
-                        castResult.resultToken,
-                      );
-                      return [
-                        { title: "Tổng quan", content: cleanKeoInterpretationText(result.summary) },
-                        {
-                          title: "Ý nghĩa và biểu tượng",
-                          content: cleanKeoInterpretationText(`${result.traditionalMeaning}\n\n${result.symbolicAnalysis}`),
-                        },
-                        {
-                          title: "Liên hệ câu hỏi",
-                          content: cleanKeoInterpretationText(result.contextualInterpretation),
-                        },
-                        ...result.practicalAdvice.map((content, index) => ({
-                          title: `Gợi ý thực tế ${index + 1}`,
-                          content: cleanKeoInterpretationText(content),
-                        })),
-                        ...result.cautions.map((content, index) => ({
-                          title: `Điều cần lưu ý ${index + 1}`,
-                          content: cleanKeoInterpretationText(content),
-                        })),
-                      ];
-                    }}
-                    sections={[
-                      {
-                        title: "Kết quả lượt gieo",
-                        content: `${castResult.title} — ${castResult.statusLabel}. ${castResult.meaning}`,
-                      },
-                      {
-                        title: "Gợi mở theo phương diện đã chọn",
-                        content: castResult.guidance,
-                      },
-                    ]}
-                  />
-                )}
+                
               </div>
             </div>
           ) : (

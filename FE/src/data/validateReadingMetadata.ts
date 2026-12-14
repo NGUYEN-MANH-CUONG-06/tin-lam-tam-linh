@@ -68,7 +68,7 @@ export function validateReadingMetadata(
   if (metadata.editorialStatus === "approved") {
     if (metadata.contentKind !== "editorial") {
       errors.push(
-        `${id}: nội dung demo không được đánh dấu đã duyệt.`
+        `${id}: chỉ nội dung biên tập mới được đánh dấu đã duyệt.`
       );
     }
 

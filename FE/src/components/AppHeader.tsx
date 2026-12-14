@@ -51,7 +51,6 @@ interface AppHeaderProps {
   onLoginClick?: () => void;
   user?: { name: string; email: string; role?: string } | null;
   onLogout?: () => void;
-  demoMode?: boolean;
 }
 
 const navItems: { label: string; target: NavScreen; screens: NavScreen[] }[] = [
@@ -70,7 +69,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onLoginClick,
   user,
   onLogout,
-  demoMode = false,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -127,7 +125,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </button>
         );
       })}
-      {mobile && !user && !demoMode && (
+      <a
+        href="/sanh"
+        className="nav-link"
+        onClick={closeMenu}
+      >
+        Sảnh Chùa 3D
+      </a>
+      {mobile && !user && (
         <Button
           variant="default"
           className="mt-2 w-full"
@@ -228,13 +233,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 </button>
               )}
             </>
-          ) : demoMode ? (
+          ) : currentScreen === "login" ? (
             <button
               type="button"
-              className="hidden sm:inline-flex min-h-10 items-center rounded-full border border-amber-400/40 px-3 text-xs font-semibold text-amber-200"
-              onClick={() => goTo("account")}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-serif text-xs font-medium text-amber-900/80 dark:text-amber-200/80 hover:text-amber-950 dark:hover:text-amber-100 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-600/25 transition-all cursor-pointer"
+              onClick={() => onNavigate("today")}
+              title="Quay về trang chủ"
             >
-              Bản demo
+              <span>← Về trang chủ</span>
             </button>
           ) : (
             <button

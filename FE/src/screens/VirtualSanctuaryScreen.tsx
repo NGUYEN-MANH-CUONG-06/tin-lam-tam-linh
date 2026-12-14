@@ -17,9 +17,6 @@ import { Card } from "@/src/components/ui/card";
 import { SceneErrorBoundary } from "../components/SceneErrorBoundary";
 import { useJadeDecoration } from "../hooks/useJadeDecoration";
 import { JadeDecorationControl } from "../components/JadeDecorationControl";
-import { isDemoMode } from "../data/demoMode";
-
-
 const SanctuaryScene = lazy(() =>
   import("../components/SanctuaryScene").then((module) => ({
     default: module.SanctuaryScene,
@@ -100,6 +97,14 @@ export const VirtualSanctuaryScreen: React.FC<
                 <Landmark className="w-4 h-4" />
                 <span>Ghé bàn thờ gia tiên</span>
               </Button>
+              <a
+                href="/sanh"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-amber-600/40 bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-950 dark:text-amber-100 hover:bg-amber-500/20 transition-colors"
+              >
+                <Compass className="w-4 h-4 text-amber-700 dark:text-amber-300" />
+                <span>Vào Sảnh Chánh Điện 3D</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
             </div>
           </div>
 
@@ -170,7 +175,7 @@ export const VirtualSanctuaryScreen: React.FC<
             </Button>
           </div>
 
-          {(currentUserEmail || isDemoMode()) && (
+          {currentUserEmail && (
             <JadeDecorationControl state={jadeDecoration} />
           )}
 

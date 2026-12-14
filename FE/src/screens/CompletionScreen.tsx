@@ -10,7 +10,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import type { SignalData } from "../data/demoSignals";
+import type { SignalData } from "../data/moodTypes";
 
 interface CompletionScreenProps {
   signal: SignalData;

@@ -76,7 +76,7 @@ function toXamMetadata(xam) {
   const approved = xam.verified === true;
   const stickNumber = String(xam.stick_number).padStart(2, "0");
   return {
-    contentKind: approved ? "editorial" : "demo",
+    contentKind: "editorial",
     editorialStatus: approved ? "approved" : "draft",
     sources: source
       ? [{
@@ -268,10 +268,6 @@ async function saveXamDraw(userId, input) {
 
   // Khách rút trước rồi mới đăng nhập.
   const receipt = readXamResult(input.resultToken);
-  if (receipt.demo === true) {
-    throw new ApiError(403, "Kết quả Xin xăm Demo chỉ được lưu trong bộ nhớ cục bộ của phiên Demo.");
-  }
-
   // Retry cùng lượt: trả lại bản đã tạo cho tài khoản này.
   const existing = await xinXamRepository.findDraw(
     receipt.drawId,

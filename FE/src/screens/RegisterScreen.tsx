@@ -44,6 +44,16 @@ function getRegistrationErrorMessage(message?: string): string {
     : cleanMessage;
 }
 
+const ZEN_BLESSINGS = [
+  "Khởi đầu thiện duyên, gieo mầm an lạc.",
+  "Thân an tâm lạc, vạn sự hanh thông.",
+  "Tâm tĩnh như nước, sáng suốt tự tại.",
+  "Mỗi bước chân đi, an lành theo lối.",
+  "Gieo hạt mầm lành, gặt hái phúc duyên.",
+  "Tĩnh tại cõi lòng, khởi nguồn an nhiên.",
+  "Duyên lành hội tụ, bình an soi đường.",
+];
+
 export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   onBack,
   onGoToLogin,
@@ -60,7 +70,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [verificationPending, setVerificationPending] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
+  const [isRinging, setIsRinging] = useState(false);
+  const [zenBlessing, setZenBlessing] = useState<string | null>(null);
   const registerPanelRef = useRef<HTMLElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioElementRef = useRef<HTMLAudioElement | null>(null);
+  const blessingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const passwordRequirements = [
     { label: "Ít nhất 8 ký tự", met: password.length >= 8 },
@@ -78,10 +93,70 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   const confirmPasswordHasInput = confirmPassword.length > 0;
   const confirmPasswordMatches = confirmPassword === password;
 
+  const playSynthesizedBell = (ctx: AudioContext, now: number) => {
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.001, now);
+    masterGain.gain.linearRampToValueAtTime(0.28, now + 0.05);
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 8.0);
+    masterGain.connect(ctx.destination);
+
+    const freqs = [216, 432, 648, 864, 1296];
+    const decays = [8.0, 5.8, 4.4, 3.2, 2.0];
+    const amps = [0.38, 0.22, 0.14, 0.07, 0.03];
+
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(amps[idx], now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + decays[idx]);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + decays[idx]);
+    });
+  };
+
   const handleRingBell = () => {
-    const bell = new Audio("/audio/meditation-bowl.mp3");
-    bell.volume = 0.8;
-    void bell.play().catch(() => {});
+    setIsRinging(true);
+    setZenBlessing((prev) => {
+      const candidates = ZEN_BLESSINGS.filter((b) => b !== prev);
+      return candidates[Math.floor(Math.random() * candidates.length)] || ZEN_BLESSINGS[0];
+    });
+
+    if (blessingTimerRef.current) clearTimeout(blessingTimerRef.current);
+    blessingTimerRef.current = setTimeout(() => {
+      setIsRinging(false);
+    }, 1800);
+
+    try {
+      const bell = new Audio("/audio/meditation-bowl.mp3");
+      bell.volume = 0.85;
+      audioElementRef.current = bell;
+      const playPromise = bell.play();
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          try {
+            const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+            if (AudioCtx) {
+              const ctx = new AudioCtx();
+              audioCtxRef.current = ctx;
+              playSynthesizedBell(ctx, ctx.currentTime);
+            }
+          } catch {}
+        });
+      }
+    } catch {
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioCtxRef.current = ctx;
+          playSynthesizedBell(ctx, ctx.currentTime);
+        }
+      } catch {}
+    }
   };
 
   const registerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -229,58 +304,77 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   };
 
   return (
-    <div className="split-login-viewport register-auth-viewport relative flex-col lg:flex-row">
+    <div className="split-login-viewport register-auth-viewport relative flex-col lg:flex-row h-screen min-h-screen lg:h-dvh lg:min-h-dvh">
       <CelestialAuthLeft onBack={onBack} />
 
-      {/* CỘT PHẢI: FORM KHỞI TẠO HỒ SƠ — CHỈN CHU, SANG TRỌNG, VỪA KHÍT KHUNG HÌNH */}
       {/* CỘT PHẢI: FORM ĐĂNG KÝ KHỞI TẠO HỒ SƠ — CARD SƠN MÀI SANG TRỌNG */}
       <section
         ref={registerPanelRef}
         aria-label="Biểu mẫu đăng ký tài khoản"
-        className={`split-login-right relative w-full lg:w-[40%] shrink-0 flex flex-col justify-center items-center lg:h-full px-4 sm:px-6 py-4 ${errorMessage ? "register-form-has-error" : ""}`}
+        className={`split-login-right relative w-full lg:w-[40%] shrink-0 flex flex-col justify-center items-center h-full px-4 sm:px-6 py-4 overflow-y-auto ${errorMessage ? "register-form-has-error" : ""}`}
       >
-        {/* Topbar: Thỉnh chuông tĩnh tâm */}
-        <div className="w-full max-w-[430px] flex justify-end mb-2.5 sm:mb-3 relative z-20">
-          <button
-            type="button"
-            onClick={handleRingBell}
-            className="group inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-stone-900/80 hover:bg-white dark:hover:bg-stone-850 border border-amber-600/35 hover:border-amber-500 text-amber-900 dark:text-amber-200 text-xs font-medium shadow-xs hover:shadow-md transition-all hover:scale-[1.02] cursor-pointer backdrop-blur-md"
-            title="Thỉnh một tiếng chuông an định tâm hồn"
-            aria-label="Thỉnh chuông tĩnh tâm"
-          >
-            <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 group-hover:rotate-12 transition-transform" />
-            <span>Thỉnh chuông</span>
-          </button>
-        </div>
-
         {/* THẺ BÀI KHỞI TẠO HỒ SƠ (SANCTUARY CARD) */}
-        <div className="relative z-10 w-full max-w-[430px] rounded-3xl p-5 sm:p-6 bg-white/90 dark:bg-[#1a1417]/90 backdrop-blur-xl border border-amber-900/10 dark:border-amber-400/20 shadow-[0_20px_50px_-10px_rgba(45,20,10,0.1),0_0_0_1px_rgba(212,175,55,0.22)] transition-all">
+        <div className="relative z-10 w-full max-w-[430px] my-auto rounded-3xl p-5 sm:p-6 bg-white/90 dark:bg-[#1a1417]/90 backdrop-blur-xl border border-amber-900/10 dark:border-amber-400/20 shadow-[0_20px_50px_-10px_rgba(45,20,10,0.1),0_0_0_1px_rgba(212,175,55,0.22)] transition-all">
           {/* 4 Góc kim chi hoa văn cổ điển (Ornamental Brass Corner Brackets) */}
           <div className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t-2 border-l-2 border-amber-500/40 rounded-tl-sm pointer-events-none" />
           <div className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t-2 border-r-2 border-amber-500/40 rounded-tr-sm pointer-events-none" />
           <div className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b-2 border-l-2 border-amber-500/40 rounded-bl-sm pointer-events-none" />
           <div className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b-2 border-r-2 border-amber-500/40 rounded-br-sm pointer-events-none" />
 
-          {/* TIÊU ĐỀ TRANG NHÃ KÈM DẤU ẤN TRIỆN SON KHẮC GỖ */}
-          <div className="split-form-header mb-3">
-            <div className="split-form-title-row flex items-center gap-3">
-              <div 
-                className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#a62432] via-[#851924] to-[#5c1018] border border-amber-400/70 ring-2 ring-amber-400/30 shadow-[0_3px_10px_rgba(166,36,50,0.35)] flex items-center justify-center shrink-0 select-none"
-                title="Triện son Tâm"
+          {/* TIÊU ĐỀ TRANG NHÃ KÈM DẤU ẤN TRIỆN SON KHẮC GỖ VÀ NÚT THỈNH CHUÔNG */}
+          <div className="split-form-header mb-3 sm:mb-3.5">
+            <div className="split-form-title-row flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div 
+                  className="w-8.5 h-8.5 rounded-xl bg-gradient-to-br from-[#9e2431] via-[#851924] to-[#5a1017] border border-amber-400/80 ring-2 ring-amber-400/30 shadow-[0_3px_10px_rgba(158,36,49,0.38)] flex items-center justify-center shrink-0 select-none"
+                  title="Triện son Tâm"
+                >
+                  <span className="font-serif font-black text-amber-100 text-sm tracking-tight leading-none">
+                    心
+                  </span>
+                </div>
+                <div>
+                  <h1 className="font-serif text-[1.45rem] sm:text-[1.65rem] font-bold text-ink tracking-tight leading-tight">
+                    Tạo tài khoản
+                  </h1>
+                </div>
+              </div>
+
+              {/* Nút thỉnh chuông tĩnh tâm tích hợp trang nhã trong Card */}
+              <button
+                type="button"
+                onClick={handleRingBell}
+                className={`group relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all duration-300 cursor-pointer backdrop-blur-md shrink-0 ${
+                  isRinging
+                    ? "bg-amber-500/25 border-amber-500/80 text-amber-950 dark:text-amber-100 shadow-[0_0_18px_rgba(245,158,11,0.4)] scale-105"
+                    : "bg-amber-500/10 hover:bg-amber-500/20 border-amber-600/30 hover:border-amber-500 text-amber-900 dark:text-amber-200 shadow-2xs hover:scale-[1.02]"
+                }`}
+                title="Thỉnh một tiếng chuông an định tâm hồn"
+                aria-label="Thỉnh chuông tĩnh tâm"
               >
-                <span className="font-serif font-black text-amber-100 text-sm tracking-tight leading-none">
-                  心
+                {isRinging && (
+                  <span className="absolute inset-0 rounded-full border border-amber-400/70 animate-ping pointer-events-none" />
+                )}
+                <Bell className={`w-3.5 h-3.5 text-amber-600 dark:text-amber-400 transition-transform ${isRinging ? "rotate-12 scale-110" : "group-hover:rotate-12"}`} />
+                <span className="font-serif text-[11px] font-semibold tracking-wide">
+                  {isRinging ? "Tĩnh tâm…" : "Thỉnh chuông"}
                 </span>
-              </div>
-              <div>
-                <h1 className="font-serif text-[1.6rem] sm:text-[1.8rem] font-bold text-ink tracking-tight leading-tight">
-                  Tạo tài khoản
-                </h1>
-              </div>
+              </button>
             </div>
-            <p className="text-xs sm:text-[13px] text-muted mt-1 leading-relaxed">
-              Tạo tài khoản để lưu và xem lại nội dung bạn đã chọn trong Tin Lắm Tâm Linh.
-            </p>
+
+            {/* DÒNG THỞ ĐỘNG (DYNAMIC BREATHING LINE) */}
+            <div className="mt-1.5 min-h-[1.25rem] flex items-center overflow-hidden">
+              {zenBlessing ? (
+                <p className="text-xs font-serif italic text-amber-800 dark:text-amber-300 tracking-wide animate-fade-in transition-all">
+                  ✦ {zenBlessing} ✦
+                </p>
+              ) : (
+                <p className="text-xs text-muted leading-relaxed transition-all">
+                  Khởi đầu thiện duyên, gieo mầm an lạc.
+                </p>
+              )}
+            </div>
+
             {/* Đường chỉ hoa văn ánh kim */}
             <div className="flex items-center gap-2 mt-2">
               <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-500/30 to-amber-500/10" />

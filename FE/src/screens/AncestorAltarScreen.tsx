@@ -29,8 +29,6 @@ import {
   DECORATION_CATALOG,
   type OfferingCardItem,
 } from "../components/JadeDecorationControl";
-import { isDemoMode } from "../data/demoMode";
-import { loadDemoCommerceState, consumeDemoInventory } from "../data/demoCommerceService";
 import type { DecorationId } from "../components/createDigitalDecoration";
 
 const ALL_OFFERINGS: OfferingCardItem[] = [...MAIN_OFFERING_CATALOG];
@@ -226,46 +224,7 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
     let itemErrorMessage = "";
 
     // Step 1: Kiểm tra quyền sở hữu và tiêu hao lễ vật tương ứng
-    if (isDemoMode()) {
-      const commerce = loadDemoCommerceState();
-      const missingOfferings: string[] = [];
-
-      for (const code of selectedCodes) {
-        if (code === "BOILED_CHICKEN" && (commerce.inventory.virtualChickens ?? 0) < 1) {
-          missingOfferings.push("Đĩa gà luộc");
-        } else if (code === "STICKY_RICE" && (commerce.inventory.stickyRice ?? 0) < 1) {
-          missingOfferings.push("Đĩa xôi gấc");
-        } else if (code === "WATERMELON" && (commerce.inventory.watermelons ?? 0) < 1) {
-          missingOfferings.push("Cặp dưa hấu");
-        } else if (code === "FRUIT_PLATE" && (commerce.inventory.fruitPlates ?? 0) < 1) {
-          missingOfferings.push("Mâm ngũ quả");
-        }
-      }
-
-      if (missingOfferings.length > 0) {
-        itemSuccess = false;
-        itemErrorMessage = `Bạn chưa thỉnh: ${missingOfferings.join(", ")}. Vui lòng thỉnh trước khi dâng lên bàn thờ.`;
-      } else {
-        try {
-          for (const code of selectedCodes) {
-            if (code === "BOILED_CHICKEN") {
-              consumeDemoInventory("virtualChickens", 1, `altar-chicken:${crypto.randomUUID()}`);
-            } else if (code === "STICKY_RICE") {
-              consumeDemoInventory("stickyRice", 1, `altar-sticky-rice:${crypto.randomUUID()}`);
-            } else if (code === "WATERMELON") {
-              consumeDemoInventory("watermelons", 1, `altar-watermelon:${crypto.randomUUID()}`);
-            } else if (code === "FRUIT_PLATE") {
-              consumeDemoInventory("fruitPlates", 1, `altar-fruit-plate:${crypto.randomUUID()}`);
-            }
-          }
-          window.dispatchEvent(new Event("tltl-demo-inventory-change"));
-        } catch (err) {
-          itemSuccess = false;
-          itemErrorMessage =
-            err instanceof Error ? err.message : "Chưa thể tiêu hao lễ vật trong kho.";
-        }
-      }
-    } else {
+    {
       if (selectedCodes.includes("BOILED_CHICKEN")) {
         try {
           await jadeDecoration.change("BOILED_CHICKEN");
@@ -424,7 +383,6 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
             {/* 1. CHỌN LỄ VẬT (Hỗ trợ chọn nhiều món, gà, xôi, dưa hấu, trái cây) */}
             <JadeDecorationControl
               state={jadeDecoration}
-              allowDemoChickenOffering
               selectedCodes={selectedCodes}
               onToggleCode={handleToggleCode}
               placedCodes={placedCodes}
@@ -620,7 +578,7 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                     <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
                       <ShieldCheck className="w-3 h-3" />
                       <span>
-                        {isLoggedIn && !isDemoMode()
+                        {isLoggedIn
                           ? "Đã lưu vào tài khoản"
                           : "Đã lưu trong trình duyệt"}
                       </span>

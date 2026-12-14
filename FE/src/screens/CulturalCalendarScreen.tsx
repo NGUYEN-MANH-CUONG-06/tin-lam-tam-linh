@@ -32,8 +32,6 @@ import {
   saveCalendarPersonalNotes,
 } from "../data/calendarData";
 import { loadCalendarEvents, type RemoteContentItem } from "../data/contentService";
-import { isDemoMode } from "../data/demoMode";
-
 interface CulturalCalendarScreenProps {
   onGoToToday?: () => void;
   onGoToHome?: () => void;

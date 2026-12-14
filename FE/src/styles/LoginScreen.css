@@ -17,8 +17,10 @@
 }
 
 .split-login-viewport.register-auth-viewport {
-  height: calc(100dvh - 73px);
-  min-height: calc(100dvh - 73px);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* ==========================================================================
@@ -34,6 +36,13 @@
   overflow: hidden;
   background: #140d0a;
   flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+  .split-login-left:not(.login-success-screen) {
+    -webkit-mask-image: linear-gradient(to right, black 0%, black calc(100% - 80px), rgba(0, 0, 0, 0.5) calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, black 0%, black calc(100% - 80px), rgba(0, 0, 0, 0.5) calc(100% - 20px), transparent 100%);
+  }
 }
 
 /* Nẹp chỉ vàng đồng mỏng ngăn cách 2 cột */
@@ -214,7 +223,7 @@
   width: 40%;
   height: 100%;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   overflow-y: auto;
   overflow-x: hidden;
@@ -222,7 +231,7 @@
     radial-gradient(ellipse at 80% 12%, rgba(245, 205, 140, 0.22) 0%, transparent 50%),
     radial-gradient(ellipse at 15% 88%, rgba(180, 45, 55, 0.08) 0%, transparent 45%),
     linear-gradient(165deg, #fdfbf7 0%, #f6f0e4 50%, #f1eae0 100%);
-  padding: 32px 36px;
+  padding: 12px 20px;
   box-sizing: border-box;
 }
 

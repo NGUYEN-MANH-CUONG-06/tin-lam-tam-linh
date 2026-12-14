@@ -295,23 +295,47 @@ async function verifyEmail(email, code) {
   return { email: user.email, verified: true };
 }
 
+async function getValidResetToken(transaction, userId, code) {
+  const now = new Date();
+  await transaction.$queryRaw`
+    SELECT id FROM password_reset_tokens
+    WHERE user_id = ${userId} AND used_at IS NULL AND expires_at > ${now}
+    ORDER BY created_at DESC LIMIT 1 FOR UPDATE
+  `;
+  const reset = await transaction.password_reset_tokens.findFirst({
+    where: { user_id: userId, used_at: null, expires_at: { gt: now } },
+    orderBy: { created_at: "desc" },
+  });
+  if (!reset || reset.attempt_count >= 5) return null;
+
+  const expectedHash = createHmac("sha256", env.JWT_ACCESS_SECRET)
+    .update(`${userId}:${code}:${reset.expires_at.toISOString()}`)
+    .digest();
+  const storedHash = Buffer.from(reset.token_hash, "hex");
+  const isValid = storedHash.length === expectedHash.length && timingSafeEqual(storedHash, expectedHash);
+  if (!isValid) {
+    const attemptCount = reset.attempt_count + 1;
+    await transaction.password_reset_tokens.updateMany({
+      where: { id: reset.id, used_at: null, attempt_count: reset.attempt_count },
+      data: {
+        attempt_count: attemptCount,
+        ...(attemptCount >= 5 ? { used_at: now } : {}),
+      },
+    });
+    return null;
+  }
+
+  return reset;
+}
+
 async function verifyResetCode(email, code) {
   const user = await userRepository.findByEmail(email);
   if (!user) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
 
-  const reset = await prisma.password_reset_tokens.findFirst({
-    where: { user_id: user.id, used_at: null, expires_at: { gt: new Date() } },
-  });
+  const reset = await prisma.$transaction((transaction) =>
+    getValidResetToken(transaction, user.id, code),
+  );
   if (!reset) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
-
-  const expectedHash = createHmac("sha256", env.JWT_ACCESS_SECRET)
-    .update(`${user.id}:${code}:${reset.expires_at.toISOString()}`)
-    .digest();
-  const storedHash = Buffer.from(reset.token_hash, "hex");
-  if (storedHash.length !== expectedHash.length || !timingSafeEqual(storedHash, expectedHash)) {
-    throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
-  }
-
   return { valid: true };
 }
 
@@ -319,28 +343,20 @@ async function resetPassword(email, code, newPassword) {
   const user = await userRepository.findByEmail(email);
   if (!user) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
 
-  const passwordHash = await hashPassword(newPassword);
-  await prisma.$transaction(async (transaction) => {
-    await transaction.$queryRaw`SELECT id FROM password_reset_tokens WHERE user_id = ${user.id} AND used_at IS NULL AND expires_at > NOW() FOR UPDATE`;
-    const reset = await transaction.password_reset_tokens.findFirst({
-      where: { user_id: user.id, used_at: null, expires_at: { gt: new Date() } },
-    });
-    if (!reset) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
-    const expectedHash = createHmac("sha256", env.JWT_ACCESS_SECRET)
-      .update(`${user.id}:${code}:${reset.expires_at.toISOString()}`)
-      .digest();
-    const storedHash = Buffer.from(reset.token_hash, "hex");
-    if (storedHash.length !== expectedHash.length || !timingSafeEqual(storedHash, expectedHash)) {
-      throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
-    }
+  const reset = await prisma.$transaction(async (transaction) => {
+    const validToken = await getValidResetToken(transaction, user.id, code);
+    if (!validToken) return false;
+    const passwordHash = await hashPassword(newPassword);
     const consumed = await transaction.password_reset_tokens.updateMany({
-      where: { id: reset.id, used_at: null, expires_at: { gt: new Date() } },
+      where: { id: validToken.id, used_at: null, expires_at: { gt: new Date() }, attempt_count: { lt: 5 } },
       data: { used_at: new Date() },
     });
-    if (consumed.count !== 1) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
-    await userRepository.updatePassword(reset.user_id, passwordHash, transaction);
-    await refreshTokenRepository.revokeAllForUser(reset.user_id, transaction);
+    if (consumed.count !== 1) return false;
+    await userRepository.updatePassword(validToken.user_id, passwordHash, transaction);
+    await refreshTokenRepository.revokeAllForUser(validToken.user_id, transaction);
+    return true;
   });
+  if (!reset) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
 }
 
 module.exports = { register, login, loginWithGoogle, refresh, logout, logoutAll, getCurrentUser, changePassword, requestPasswordReset, verifyResetCode, resetPassword, requestEmailVerification, verifyEmail };

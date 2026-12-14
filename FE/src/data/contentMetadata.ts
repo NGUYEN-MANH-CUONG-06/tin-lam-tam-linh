@@ -18,7 +18,7 @@ export interface ContentSource {
 }
 
 export interface ContentMetadata {
-  contentKind: "demo" | "editorial" | "folk" | "ai-generated";
+  contentKind: "editorial" | "folk" | "ai-generated";
   editorialStatus: EditorialStatus;
   contentType?: "GROUP_AUTHORED" | "FACT" | "LEGEND" | "QUOTATION";
   contentAuthor?: string;
@@ -46,13 +46,3 @@ export interface ContentMetadata {
   editorialNote?: string;
 }
 
-export function createDemoMetadata(): ContentMetadata {
-  return {
-    contentKind: "demo",
-    editorialStatus: "draft",
-    sources: [],
-    quotationVerified: false,
-    editorialNote:
-      "Nội dung minh họa do ứng dụng biên soạn; chưa được đối chiếu nguồn hoặc duyệt biên tập.",
-  };
-}

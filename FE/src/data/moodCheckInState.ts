@@ -1,5 +1,5 @@
 import checkInCatalog from "../../../shared/checkin-catalog.json";
-import type { MoodContextKey, MoodKey, SignalData } from "./demoSignals";
+import type { MoodContextKey, MoodKey, SignalData } from "./moodTypes";
 
 export const supportedMoodLabels = checkInCatalog.moods.map(({ label }) => label) as MoodKey[];
 

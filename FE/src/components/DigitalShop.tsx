@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiRequest } from "../lib/api";
-import { isDemoMode } from "../data/demoMode";
-import { readDemoValue, writeDemoValue } from "../data/demoStorage";
 import {
   submitSePayCheckout,
   type SePayCheckoutResponse,
@@ -97,7 +95,6 @@ function readAttempt(key: string): Attempt | null {
 }
 
 export function DigitalShop({ email }: { email?: string }) {
-  const demoMode = isDemoMode();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [ownedCodes, setOwnedCodes] = useState<string[]>([]);
@@ -132,26 +129,7 @@ export function DigitalShop({ email }: { email?: string }) {
 
     const load = async () => {
       try {
-        if (isDemoMode()) {
-          const nextCatalog: Catalog = {
-            checkoutAvailable: true,
-            currency: "VND",
-            items: [
-              { code: "BOILED_CHICKEN", name: "Đĩa gà luộc", kind: "PERMANENT", description: "Gà trống thiến luộc vàng óng ngậm hoa hồng, bày trang nghiêm ở tiền bái bên trái.", price: 10000, quantity: 1 },
-              { code: "FRUIT_PLATE", name: "Đĩa trái cây (Mâm ngũ quả)", kind: "PERMANENT", description: "Mâm ngũ quả tươi ngon biểu trưng ngũ hành sung túc hai bên bàn thờ.", price: 10000, quantity: 1 },
-              { code: "WATERMELON", name: "Cặp dưa hấu khắc chữ", kind: "PERMANENT", description: "Cặp dưa hấu xanh mướt lòng đỏ ngọt lành trên đế gỗ trang nghiêm.", price: 8000, quantity: 1 },
-              { code: "STICKY_RICE", name: "Đĩa xôi gấc hoa mai", kind: "PERMANENT", description: "Đĩa xôi gấc tạo hình hoa mai 5 cánh, điểm nhụy vàng dâng cúng tổ tiên.", price: 6000, quantity: 1 },
-              { code: "ROYAL_LANTERN", name: "Đèn Tâm An", kind: "PERMANENT", description: "Vật phẩm trang trí không gian 3D.", price: 49000, quantity: 1 },
-              { code: "GOLDEN_LOTUS", name: "Sen vàng", kind: "PERMANENT", description: "Biểu tượng thanh tịnh để trang trí bàn thờ ảo.", price: 39000, quantity: 1 },
-              { code: "INCENSE_BURNER", name: "Nén hương thành tâm", kind: "CONSUMABLE", description: "Vật phẩm dâng hương dùng thử trong bản demo.", price: 9000, quantity: 5 },
-            ],
-          };
-          const owned = readDemoValue<string[]>("owned-items", ["ROYAL_LANTERN"]);
-          setOwnedCodes(owned);
-          setCatalog(nextCatalog);
-          setMessage("Chế độ demo: thao tác mua chỉ lưu vật phẩm trên trình duyệt, không phát sinh thanh toán thật.");
-          return;
-        }
+        
         const nextCatalog = await apiRequest<Catalog>("/shop");
 
         let nextOrder: Order | null = null;
@@ -260,12 +238,7 @@ export function DigitalShop({ email }: { email?: string }) {
     };
   }, [email, storageKey, reload]);
 
-  useEffect(() => {
-    if (!isDemoMode()) return;
-    const refreshDemoShop = () => setReload((value) => value + 1);
-    window.addEventListener("tltl-demo-inventory-change", refreshDemoShop);
-    return () => window.removeEventListener("tltl-demo-inventory-change", refreshDemoShop);
-  }, []);
+  
 
   const selected = catalog?.items.find(
     (item) => item.code === selectedCode
@@ -296,7 +269,7 @@ export function DigitalShop({ email }: { email?: string }) {
     if (
       lockRef.current ||
       loading ||
-      (!demoMode && (!email || !storageKey)) ||
+      ((!email || !storageKey)) ||
       !catalog?.checkoutAvailable ||
       !selected ||
       selectedOwned ||
@@ -312,17 +285,7 @@ export function DigitalShop({ email }: { email?: string }) {
     const version = versionRef.current;
 
     try {
-      if (demoMode) {
-        const owned = readDemoValue<string[]>("owned-items", ["ROYAL_LANTERN"]);
-        if (!owned.includes(selected.code)) {
-          const nextOwned = [...owned, selected.code];
-          writeDemoValue("owned-items", nextOwned);
-          setOwnedCodes(nextOwned);
-          window.dispatchEvent(new Event("tltl-demo-inventory-change"));
-        }
-        setMessage(`Đã mô phỏng mua ${selected.name}. Vật phẩm đã vào kho demo; không có thanh toán thật.`);
-        return;
-      }
+      
 
       if (!storageKey) {
         throw new Error("Hãy đăng nhập để mua và lưu vật phẩm vào kho tài khoản.");
@@ -636,7 +599,7 @@ export function DigitalShop({ email }: { email?: string }) {
         </div>
       )}
 
-      {catalog && !catalog.checkoutAvailable && !demoMode && (
+      {catalog && !catalog.checkoutAvailable && (
         <p className="mt-3 text-sm text-muted">
           Cửa hàng chưa mở thanh toán.
         </p>
@@ -696,13 +659,13 @@ export function DigitalShop({ email }: { email?: string }) {
         </div>
       )}
 
-      {!email && !demoMode && (
+      {!email && (
         <p className="mt-3 text-sm">
           Đăng nhập để mua và kiểm tra kho của tài khoản.
         </p>
       )}
 
-      {(email || demoMode) && catalog?.checkoutAvailable && (
+      {email && catalog?.checkoutAvailable && (
         <button
           type="button"
           className={`${buttonClass} mt-4`}
@@ -719,9 +682,7 @@ export function DigitalShop({ email }: { email?: string }) {
             ? "Đang mở thanh toán…"
             : selectedOwned
               ? "Đã sở hữu vật phẩm"
-            : demoMode
-              ? "Mô phỏng mua (không thanh toán)"
-              : resumable
+            : resumable
                 ? "Mở lại thanh toán đơn hiện tại"
                 : orderBlocksPurchase
                   ? "Cần kiểm tra đơn hiện tại"

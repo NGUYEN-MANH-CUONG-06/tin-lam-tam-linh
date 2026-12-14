@@ -34,16 +34,12 @@ import {
 } from "../data/xinXamData";
 import {
   drawXinXam,
-  interpretDemoXinXam,
   loadXinXamAvailability,
   loadXinXamOptions,
   type XinXamAvailability,
 } from "../data/reflectionService";
 import { ApiError } from "../lib/api";
 import { isPublishableXamCard, normalizeXamPoemLines } from "../../../shared/xin-xam-publication.mjs";
-import { enterDemoMode, isDemoMode } from "../data/demoMode";
-import { readDemoValue, writeDemoValue } from "../data/demoStorage";
-import { DetailedReadingUnlock } from "../components/DetailedReadingUnlock";
 
 export type XinXamDrawResult = XinXamResult & {
   drawId: string;
@@ -60,41 +56,6 @@ function cleanXinXamInterpretationText(value: string) {
     .replace(/\s+([,.;!?])/g, "$1")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
-}
-
-interface DemoXinXamSnapshot {
-  drawId: string;
-  result: XinXamResult;
-}
-
-function loadDemoXinXamSnapshot(): DemoXinXamSnapshot | null {
-  if (!isDemoMode()) return null;
-  const value = readDemoValue<unknown>("xin-xam-current-result-db-v2", null);
-  if (!value || typeof value !== "object") return null;
-  const snapshot = value as Partial<DemoXinXamSnapshot>;
-  const result = snapshot.result;
-  if (typeof snapshot.drawId !== "string" || !result || typeof result !== "object") return null;
-  const isText = (item: unknown): item is string => typeof item === "string";
-  if (!isText(result.resultToken) || result.verified !== true
-    || result.metadata?.editorialStatus !== "approved"
-    || (result.reflectionQuestion !== undefined && !isText(result.reflectionQuestion))) return null;
-  if (!isText(result.stickNumber) || !isText(result.sealText) || !isText(result.title) || !isText(result.quote)
-    || !isText(result.regionSub) || !isText(result.topicTag) || !isText(result.insight)
-    || !isText(result.culturalAspect) || !isText(result.relatedArticleId) || !isText(result.relatedArticleTitle)
-    || !result.poem || ![result.poem.line1, result.poem.line2, result.poem.line3, result.poem.line4].every(isText)
-    || !Array.isArray(result.reflectionParagraphs) || !result.reflectionParagraphs.every(isText)
-    || !Array.isArray(result.tips) || !result.tips.every((tip) => tip && isText(tip.title) && isText(tip.desc))
-    || !result.microAction || !isText(result.microAction.title) || !isText(result.microAction.desc) || !isText(result.microAction.duration)
-    || !result.metadata || typeof result.metadata !== "object") return null;
-  return {
-    ...snapshot,
-    result: {
-      ...result,
-      reflectionParagraphs: result.reflectionParagraphs.filter(
-        (paragraph) => paragraph !== "Thông tin chỉ dùng để tham khảo và chiêm nghiệm văn hóa; không cổ súy mê tín, không dự đoán chắc chắn tương lai.",
-      ),
-    },
-  } as DemoXinXamSnapshot;
 }
 
 interface XinXamScreenProps {
@@ -122,13 +83,12 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
   isLoggedIn = false,
   savedXamList,
 }) => {
-  const [demoSnapshot] = useState(loadDemoXinXamSnapshot);
-  const [step, setStep] = useState<1 | 2 | 3>(demoSnapshot ? 3 : 1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isZenMode, setIsZenMode] = useState(false);
   const [selectedRegion, setSelectedRegion] = useState<string>("");
   const [topicOptions, setTopicOptions] = useState<string[]>([]);
-  const [selectedTopic, setSelectedTopic] = useState<TopicType>(demoSnapshot?.result.topic ?? "");
-  const [reflectionQuestion, setReflectionQuestion] = useState(demoSnapshot?.result.reflectionQuestion ?? "");
+  const [selectedTopic, setSelectedTopic] = useState<TopicType>("");
+  const [reflectionQuestion, setReflectionQuestion] = useState("");
 
   const [availability, setAvailability] =
     useState<XinXamAvailability | null>(null);
@@ -151,9 +111,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
         setSelectedTopic((current) => topics.includes(current) ? current : topics[0] || "");
         setSelectedRegion((current) => regions.includes(current)
           ? current
-          : regions.includes(demoSnapshot?.result.region || "")
-            ? demoSnapshot!.result.region
-            : defaultRegion || regions[0] || "");
+          : defaultRegion || regions[0] || "");
       })
       .catch(() => {
         if (!active) return;
@@ -229,7 +187,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
   // Step 3 State
   const [isActionDone, setIsActionDone] = useState(false);
   const [currentDrawId, setCurrentDrawId] =
-    useState<string | null>(demoSnapshot?.drawId ?? null);
+    useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
   const [drawNotice, setDrawNotice] = useState("");
 
@@ -251,7 +209,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
 
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [currentResult, setCurrentResult] = useState<XinXamResult | null>(demoSnapshot?.result ?? null);
+  const [currentResult, setCurrentResult] = useState<XinXamResult | null>(null);
   const lastSelectedTopicRef = useRef(selectedTopic);
 
   const cancelDrawRequest = () => {
@@ -286,7 +244,6 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     setIsActionDone(false);
     setSaveError("");
     setDrawNotice("");
-    if (isDemoMode()) writeDemoValue("xin-xam-current-result-db-v2", null);
   };
 
   // Đổi vùng/chủ đề: hủy lượt cũ và xóa kết quả cũ.
@@ -297,7 +254,6 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
 
     setCurrentResult(null);
     setCurrentDrawId(null);
-    if (isDemoMode()) writeDemoValue("xin-xam-current-result-db-v2", null);
     setIsRequestingDraw(false);
     setIsShaking(false);
     setDrawPhase("idle");
@@ -404,7 +360,6 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     setIsRequestingDraw(true);
     setCurrentResult(null);
     setCurrentDrawId(null);
-    if (isDemoMode()) writeDemoValue("xin-xam-current-result-db-v2", null);
     setIsShaking(true);
     setIsActionDone(false);
     setDrawPhase("shaking");
@@ -607,12 +562,6 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     setCurrentDrawId(nextDrawId);
     requestLockRef.current = false;
 
-    if (isDemoMode()) {
-      writeDemoValue("xin-xam-current-result-db-v2", {
-        drawId: nextDrawId,
-        result: chosen,
-      } satisfies DemoXinXamSnapshot);
-    }
 
     playStickRisenSound();
 
@@ -728,15 +677,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
             >
               Thử lại
             </button>
-            {!isDemoMode() && (
-              <button
-                type="button"
-                className="ml-3 font-semibold underline underline-offset-2"
-                onClick={enterDemoMode}
-              >
-                Mở bản demo
-              </button>
-            )}
+            
           </p>
         )}
         {saveError && (
@@ -923,15 +864,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                 !canContinueDraw && (
                   <p role="status" className="mb-5 text-sm text-muted">
                     Chủ đề này hiện chưa mở được. Hãy chọn một chủ đề khác để tiếp tục.
-                    {!isDemoMode() && (
-                      <button
-                        type="button"
-                        className="ml-2 font-semibold text-accent underline underline-offset-2"
-                        onClick={enterDemoMode}
-                      >
-                        Mở bản demo
-                      </button>
-                    )}
+                    
                   </p>
                 )}
             </div>
@@ -1535,42 +1468,15 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
 
                 </section>
 
-                {!isDemoMode() && <div className="w-full h-px bg-line/60" />}
+                
 
                 {/* 3. Luận giải chuyên sâu đa tầng (Được bố trí như lời mời đào sâu tri thức tự nhiên) */}
-                {isDemoMode() && currentDrawId && (
-                  <div className="pt-1">
-                    <DetailedReadingUnlock
-                      key={`xam:${currentDrawId}`}
-                      kind="xam"
-                      resultId={currentDrawId}
-                      sections={[
-                        { title: "Ý nghĩa trên lá xăm", content: currentResult.insight },
-                        { title: "Góc nhìn văn hóa", content: currentResult.culturalAspect },
-                        ...currentResult.reflectionParagraphs.map((content, index) => ({ title: `Gợi mở ${index + 1}`, content })),
-                        ...currentResult.tips.map((tip) => ({ title: tip.title, content: tip.desc })),
-                        { title: currentResult.microAction.title, content: `${currentResult.microAction.desc} (${currentResult.microAction.duration})` },
-                      ].filter((section) => section.content.trim())}
-                      onInterpretation={async () => {
-                        if (!currentResult.resultToken) throw new Error("Thiếu mã lượt Xin xăm do máy chủ ký.");
-                        const result = await interpretDemoXinXam(currentResult.resultToken, currentResult.topic, currentResult.reflectionQuestion);
-                        return [
-                          { title: "Tổng quan", content: cleanXinXamInterpretationText(result.summary) },
-                          { title: "Ý nghĩa truyền thống", content: cleanXinXamInterpretationText(result.traditionalMeaning) },
-                          { title: "Phân tích biểu tượng", content: cleanXinXamInterpretationText(result.symbolicAnalysis) },
-                          { title: "Liên hệ câu hỏi", content: cleanXinXamInterpretationText(result.contextualInterpretation) },
-                          ...result.practicalAdvice.map((content, index) => ({ title: `Gợi ý thực tế ${index + 1}`, content: cleanXinXamInterpretationText(content) })),
-                          ...result.cautions.map((content, index) => ({ title: `Điều cần lưu ý ${index + 1}`, content: cleanXinXamInterpretationText(content) })),
-                        ];
-                      }}
-                    />
-                  </div>
-                )}
+                
 
-                {!isDemoMode() && <div className="w-full h-px bg-line/60" />}
+                
 
                 {/* 3. Bài học cuộc sống (Tips) - MỞ HOÀN TOÀN */}
-                {!isDemoMode() && currentResult.tips.length > 0 && (
+                {currentResult.tips.length > 0 && (
                   <section className="space-y-3.5">
                     <div className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-accent inline-block" />

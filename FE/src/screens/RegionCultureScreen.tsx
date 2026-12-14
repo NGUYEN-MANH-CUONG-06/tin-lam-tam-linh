@@ -74,9 +74,9 @@ export const RegionCultureScreen: React.FC<RegionCultureScreenProps> = ({
             Mở không gian trải nghiệm
           </Button>
         </div>
-        <section className="mb-5" aria-labelledby="region-demo-articles">
-          <h2 id="region-demo-articles" className="mb-3 font-semibold text-ink">Bài viết nổi bật · {REGION_LABELS[region]}</h2>
-          {loadingArticles ? <p role="status" className="text-sm text-muted">Đang tải bài viết…</p> : regionArticles.length ? <div className="grid gap-3 sm:grid-cols-2">{regionArticles.map((item) => <button key={item.id} type="button" onClick={() => onSelectArticle(item.id)} className="rounded-xl border border-line bg-surface-soft p-4 text-left transition hover:border-accent"><span className="font-semibold text-ink">{item.title}</span>{typeof item.excerpt === "string" && <span className="mt-2 block text-sm text-muted">{item.excerpt}</span>}</button>)}</div> : <p className="text-sm text-muted">Chưa có bài viết đã xác minh cho vùng này trong dữ liệu demo.</p>}
+        <section className="mb-5" aria-labelledby="region-articles">
+          <h2 id="region-articles" className="mb-3 font-semibold text-ink">Bài viết nổi bật · {REGION_LABELS[region]}</h2>
+          {loadingArticles ? <p role="status" className="text-sm text-muted">Đang tải bài viết…</p> : regionArticles.length ? <div className="grid gap-3 sm:grid-cols-2">{regionArticles.map((item) => <button key={item.id} type="button" onClick={() => onSelectArticle(item.id)} className="rounded-xl border border-line bg-surface-soft p-4 text-left transition hover:border-accent"><span className="font-semibold text-ink">{item.title}</span>{typeof item.excerpt === "string" && <span className="mt-2 block text-sm text-muted">{item.excerpt}</span>}</button>)}</div> : <p className="text-sm text-muted">Chưa có bài viết đã xác minh cho vùng này.</p>}
         </section>
         <div className="flex items-start gap-3 rounded-xl border border-line bg-surface-soft p-4 text-sm text-muted">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />

@@ -18,11 +18,8 @@ import {
   Flower2,
 } from "lucide-react";
 import {
-  getDemoRoyalLanternStock,
   useRoyalLantern,
 } from "../data/inventoryService";
-import { isDemoMode } from "../data/demoMode";
-import { DemoCommercePurchaseDialog } from "./DemoCommercePurchaseDialog";
 import { disposeThreeScene } from "./threeSceneUtils";
 import type { ReleasedLanternWish } from "../data/wishReleaseSession";
 
@@ -392,10 +389,6 @@ export function SouthernRiverScene({
   const [sessionWishes, setSessionWishes] = useState<string[]>([]);
   const [customWish, setCustomWish] = useState("");
   const [showInputModal, setShowInputModal] = useState(false);
-  const [showLanternPurchase, setShowLanternPurchase] = useState(false);
-  const [royalLanternStock, setRoyalLanternStock] = useState(() =>
-    isDemoMode() ? getDemoRoyalLanternStock() : 0,
-  );
 
   const [lanternStyle, setLanternStyle] = useState<"standard" | "royal">(
     "standard",
@@ -415,17 +408,6 @@ export function SouthernRiverScene({
     };
   }, []);
 
-  useEffect(() => {
-    if (!isDemoMode()) return;
-    const refreshDemoStock = () =>
-      setRoyalLanternStock(getDemoRoyalLanternStock());
-    window.addEventListener("tltl-demo-inventory-change", refreshDemoStock);
-    return () =>
-      window.removeEventListener(
-        "tltl-demo-inventory-change",
-        refreshDemoStock,
-      );
-  }, []);
 
   const releaseLanternRef = useRef<
     | ((
@@ -2378,7 +2360,7 @@ export function SouthernRiverScene({
       return;
     }
 
-    if (!currentUserEmail && !isDemoMode()) {
+    if (!currentUserEmail) {
       setRoyalError(
         "Hãy đăng nhập để dùng đèn trong kho. Đèn thường vẫn miễn phí.",
       );
@@ -2388,7 +2370,7 @@ export function SouthernRiverScene({
     royalLockRef.current = true;
     setUsingRoyal(true);
 
-    const accountEmail = currentUserEmail ?? "demo@tinlamtamlinh.local";
+    const accountEmail = currentUserEmail;
     const storageKey = `tltl-royal-lantern-request:${accountEmail.trim().toLowerCase()}`;
 
     try {
@@ -2408,7 +2390,6 @@ export function SouthernRiverScene({
       sessionStorage.setItem(storageKey, requestId);
 
       await useRoyalLantern(requestId);
-      if (isDemoMode()) setRoyalLanternStock(getDemoRoyalLanternStock());
 
       if (!aliveRef.current) return;
 
@@ -2646,23 +2627,10 @@ export function SouthernRiverScene({
                   <div className="flex items-center gap-2 min-w-0">
                     <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span className="font-medium">
-                      {isDemoMode()
-                        ? `Số dư kho: ${royalLanternStock} hoa đăng Thượng phẩm`
-                        : "Đèn hoàng gia dùng 1 lượt trong kho hội viên Tâm An."}
+                      Đèn hoàng gia dùng 1 lượt trong kho hội viên Tâm An.
                     </span>
                   </div>
-                  {isDemoMode() && (
-                    <button
-                      type="button"
-                      className="font-bold text-accent hover:underline text-xs shrink-0 cursor-pointer px-2 py-1 rounded-md hover:bg-amber-500/10 transition-colors"
-                      onClick={() => {
-                        setShowInputModal(false);
-                        setShowLanternPurchase(true);
-                      }}
-                    >
-                      + Thỉnh thêm
-                    </button>
-                  )}
+                  
                 </div>
               )}
             </fieldset>
@@ -2747,16 +2715,6 @@ export function SouthernRiverScene({
             </div>
           </div>
         </AppDialog>
-      )}
-
-      {showLanternPurchase && isDemoMode() && (
-        <DemoCommercePurchaseDialog
-          sku="ROYAL_LANTERN_BUNDLE"
-          onClose={() => setShowLanternPurchase(false)}
-          onPurchaseComplete={(state) =>
-            setRoyalLanternStock(state.inventory.royalLanterns)
-          }
-        />
       )}
 
       {error && (

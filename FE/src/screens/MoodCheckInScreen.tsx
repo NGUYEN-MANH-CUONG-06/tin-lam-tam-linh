@@ -20,13 +20,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import {
-  MoodKey,
-  MOODS_LIST,
-  MOOD_CONTEXTS,
-  type MoodContextKey,
-} from "../data/demoSignals";
-import { isDemoMode } from "../data/demoMode";
+import { MOODS_LIST } from "../data/moodCatalog";
+import { MOOD_CONTEXTS, type MoodContextKey, type MoodKey } from "../data/moodTypes";
 import { Button } from "@/src/components/ui/button";
 import { Textarea } from "@/src/components/ui/textarea";
 import "../styles/MoodCheckInScreen.css";
@@ -395,9 +390,7 @@ export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
           </summary>
           <div className="mt-2.5 pt-2.5 border-t border-line/50 space-y-1.5 text-xs leading-relaxed text-muted">
             <p>
-              • {isDemoMode()
-                ? "Dữ liệu tâm tư chỉ lưu cục bộ trên trình duyệt cá nhân của bạn, hoàn toàn không gửi lên máy chủ bên ngoài."
-                : "Không gian an toàn, riêng tư. Mọi chia sẻ cảm xúc chỉ phục vụ mục đích chiêm nghiệm cá nhân của bạn."}
+              • {"Không gian an toàn, riêng tư. Mọi chia sẻ cảm xúc chỉ phục vụ mục đích chiêm nghiệm cá nhân của bạn."}
             </p>
             <p>
               • Lời gợi mở mang tính nuôi dưỡng tinh thần và nâng đỡ cảm xúc an lành, không thay thế tư vấn y khoa chuyên môn.

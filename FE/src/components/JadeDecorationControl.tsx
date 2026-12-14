@@ -1,14 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import type { useJadeDecoration } from "../hooks/useJadeDecoration";
-import { isDemoMode } from "../data/demoMode";
-import { DemoCommercePurchaseDialog, type DemoPurchasableSku } from "./DemoCommercePurchaseDialog";
-import { loadDemoCommerceState, type DemoCommerceState } from "../data/demoCommerceService";
 import {
   Utensils,
   RotateCcw,
   CheckCircle2,
   Check,
-  Plus,
   Sparkles,
   ChevronDown,
 } from "lucide-react";
@@ -19,9 +15,6 @@ export interface OfferingCardItem {
   subtitle: string;
   category: "main" | "decoration";
   description: string;
-  priceVnd: number;
-  unitLabel: string;
-  sku: DemoPurchasableSku;
 }
 
 // Bộ icon vector đồng nhất phong cách mỹ thuật tâm linh truyền thống
@@ -330,9 +323,6 @@ export const MAIN_OFFERING_CATALOG: OfferingCardItem[] = [
     category: "main",
     description:
       "Gà trống thiến luộc vàng óng ngậm hoa hồng, bày trang nghiêm ở tiền bái bên trái.",
-    priceVnd: 10000,
-    unitLabel: "mâm",
-    sku: "VIRTUAL_CHICKEN",
   },
   {
     code: "STICKY_RICE",
@@ -341,9 +331,6 @@ export const MAIN_OFFERING_CATALOG: OfferingCardItem[] = [
     category: "main",
     description:
       "Đĩa xôi gấc tạo hình hoa mai đỏ thắm, điểm nhụy vàng, đặt trang trọng trên bàn thờ.",
-    priceVnd: 6000,
-    unitLabel: "đĩa",
-    sku: "OFFERING_STICKY_RICE",
   },
   {
     code: "WATERMELON",
@@ -352,9 +339,6 @@ export const MAIN_OFFERING_CATALOG: OfferingCardItem[] = [
     category: "main",
     description:
       "Cặp dưa hấu xanh mướt khắc chữ Tài Lộc trên đế gỗ trang nghiêm.",
-    priceVnd: 8000,
-    unitLabel: "cặp",
-    sku: "OFFERING_WATERMELON",
   },
   {
     code: "FRUIT_PLATE",
@@ -363,9 +347,6 @@ export const MAIN_OFFERING_CATALOG: OfferingCardItem[] = [
     category: "main",
     description:
       "Mâm ngũ quả tươi ngon đủ sắc thái, biểu trưng ngũ hành sung túc hai bên bàn thờ.",
-    priceVnd: 10000,
-    unitLabel: "mâm",
-    sku: "OFFERING_FRUIT_PLATE",
   },
 ];
 
@@ -374,64 +355,23 @@ export const DECORATION_CATALOG: OfferingCardItem[] = [];
 
 export function JadeDecorationControl({
   state,
-  allowDemoChickenOffering = false,
   selectedCodes = [],
   onToggleCode,
   placedCodes = [],
   onClearPlaced,
 }: {
   state: ReturnType<typeof useJadeDecoration>;
-  allowDemoChickenOffering?: boolean;
   selectedCodes?: string[];
   onToggleCode?: (code: string) => void;
   placedCodes?: string[];
   onClearPlaced?: () => void;
 }) {
-  const [purchaseConfig, setPurchaseConfig] = useState<{
-    sku: DemoPurchasableSku;
-    showAll: boolean;
-  } | null>(null);
-  const [commerceState, setCommerceState] = useState(() =>
-    isDemoMode() ? loadDemoCommerceState() : null
-  );
-
-  useEffect(() => {
-    if (!isDemoMode()) return;
-    const updateCommerce = () => setCommerceState(loadDemoCommerceState());
-    window.addEventListener("tltl-demo-inventory-change", updateCommerce);
-    return () =>
-      window.removeEventListener("tltl-demo-inventory-change", updateCommerce);
-  }, []);
-
-  const getOfferingStock = (sku: DemoPurchasableSku) => {
-    if (!isDemoMode() || !commerceState) return 99;
-    switch (sku) {
-      case "VIRTUAL_CHICKEN":
-        return commerceState.inventory.virtualChickens ?? 0;
-      case "OFFERING_STICKY_RICE":
-        return commerceState.inventory.stickyRice ?? 0;
-      case "OFFERING_WATERMELON":
-        return commerceState.inventory.watermelons ?? 0;
-      case "OFFERING_FRUIT_PLATE":
-        return commerceState.inventory.fruitPlates ?? 0;
-      default:
-        return 0;
-    }
-  };
-
   const isOfferingAvailable = (item: OfferingCardItem) => {
-    if (isDemoMode()) {
-      return getOfferingStock(item.sku) > 0;
-    }
     return state.items.some((i) => i.code === item.code);
   };
 
   const handleCardClick = (item: OfferingCardItem) => {
-    // Nếu chưa thỉnh vật phẩm (kho = 0), bấm vào thẻ (hoặc dấu +) sẽ mở mua ĐÚNG món đó thôi
-    if (!isOfferingAvailable(item)) {
-      setPurchaseConfig({ sku: item.sku, showAll: false });
-      return;
-    }
+    if (!isOfferingAvailable(item)) return;
 
     if (onToggleCode) {
       onToggleCode(item.code);
@@ -445,7 +385,6 @@ export function JadeDecorationControl({
     const isSelected = onToggleCode
       ? selectedCodes.includes(item.code)
       : state.selected === item.code;
-    const stock = getOfferingStock(item.sku);
     const available = isOfferingAvailable(item);
 
     return (
@@ -476,26 +415,6 @@ export function JadeDecorationControl({
               <h4 className="text-xs sm:text-[13px] font-bold text-ink whitespace-normal break-words leading-snug font-serif">
                 {item.name}
               </h4>
-              <span className="font-mono font-bold text-[10px] text-amber-800 dark:text-amber-300 bg-amber-500/12 border border-amber-500/25 px-1.5 py-0.2 rounded shrink-0">
-                {item.priceVnd.toLocaleString("vi-VN")}đ
-              </span>
-              {isDemoMode() && (
-                available ? (
-                  <span
-                    className="font-mono text-[9px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-1 py-0.2 rounded shrink-0"
-                    title={`Có sẵn ${stock} ${item.unitLabel} trong kho`}
-                  >
-                    Có: {stock}
-                  </span>
-                ) : (
-                  <span
-                    className="text-[9px] font-medium text-stone-500 dark:text-stone-400 bg-stone-500/10 border border-stone-500/20 px-1.5 py-0.2 rounded shrink-0"
-                    title="Chưa có trong kho — Bấm vào để thỉnh"
-                  >
-                    Chưa có
-                  </span>
-                )
-              )}
             </div>
             <div className="flex items-center gap-1 mt-1">
               <p className="text-[10px] sm:text-[11px] text-muted whitespace-normal break-words leading-snug truncate">
@@ -566,20 +485,6 @@ export function JadeDecorationControl({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {isDemoMode() && allowDemoChickenOffering && (
-            <button
-              type="button"
-              onClick={() => setPurchaseConfig({ sku: "OFFERING_COMBO_FULL", showAll: true })}
-              className="group relative inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-gradient-to-r from-red-800 via-amber-800 to-amber-700 px-3.5 py-1.5 text-xs font-semibold text-amber-50 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:from-red-700 hover:to-amber-600 hover:shadow-sm active:translate-y-0 active:scale-[0.98] cursor-pointer"
-              title="Thỉnh lễ vật dâng cúng tổ tiên (Combo trọn gói hoặc từng món)"
-            >
-              <div className="w-4 h-4 rounded-full bg-white/20 flex items-center justify-center transition-transform duration-200 group-hover:rotate-90">
-                <Plus className="w-3 h-3 text-amber-100" />
-              </div>
-              <span className="tracking-wide">Thỉnh lễ</span>
-            </button>
-          )}
-
           <button
             type="button"
             disabled={state.loading || state.busy}
@@ -593,17 +498,6 @@ export function JadeDecorationControl({
         </div>
       </div>
 
-      {purchaseConfig && isDemoMode() && (
-        <DemoCommercePurchaseDialog
-          sku={purchaseConfig.sku}
-          showAll={purchaseConfig.showAll}
-          onClose={() => setPurchaseConfig(null)}
-          onPurchaseComplete={(newCommerceState) => {
-            setCommerceState(newCommerceState);
-            state.syncDemoCommerceState(newCommerceState);
-          }}
-        />
-      )}
     </div>
   );
 }

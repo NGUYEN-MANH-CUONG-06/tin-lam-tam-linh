@@ -21,7 +21,7 @@ import {
 import { Button } from "@/src/components/ui/button";
 import { Badge } from "@/src/components/ui/badge";
 import { Card } from "@/src/components/ui/card";
-import { adaptRemoteRitual, getRitualById, type RitualGuideItem } from "../data/ritualData";
+import { adaptRemoteRitual, type RitualGuideItem } from "../data/ritualData";
 import { reconcileChecklistProgress, updateChecklistProgress } from "../data/ritualChecklistProgress";
 import { clearRitualChecklistProgress, getRitualChecklistStorageKey } from "../data/ritualChecklistStorage";
 import { ApiError } from "../lib/api";
@@ -74,10 +74,7 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
     () => new Set(detail.checklists.map((item) => item.id)),
     [detail.checklists]
   );
-  const previousChecklist = useMemo(
-    () => getRitualById(ritual.id)?.detail?.checklists || [],
-    [ritual.id],
-  );
+  const previousChecklist = useMemo(() => [], []);
 
   const readChecklist = (key: string): string[] => {
     try {

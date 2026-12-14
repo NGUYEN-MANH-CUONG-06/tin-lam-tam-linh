@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import "../styles/GuestScreen.css";
+import { Sanh3DGatewayBanner } from "../components/Sanh3DGatewayBanner";
 
 interface GuestScreenProps {
   onSelectMood: () => void;
@@ -381,6 +382,8 @@ export const GuestScreen: React.FC<GuestScreenProps> = ({
             </figure>
           </div>
         </section>
+
+        <Sanh3DGatewayBanner className="mt-12 sm:mt-16" />
 
         {/* ========================================================= */}
         {/* 2. BA TRỤ CỘT HỆ SINH THÁI — CHẤT LIỆU THẺ BÀI CỔ PHONG     */}

@@ -1,5 +1,20 @@
 {
+  "redirects": [
+    {
+      "source": "/preview-san-tuong-tac.html",
+      "destination": "/sanh",
+      "permanent": true
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/sanh",
+      "destination": "/sanh.html"
+    },
+    {
+      "source": "/sanh/",
+      "destination": "/sanh.html"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"

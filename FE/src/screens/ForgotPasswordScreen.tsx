@@ -21,6 +21,15 @@ export interface ForgotPasswordScreenProps {
   onImmersiveChange?: (immersive: boolean) => void;
 }
 
+const ZEN_BLESSINGS = [
+  "Bình tâm tĩnh trí, khôi phục lối vào.",
+  "Tâm an vạn sự an, định tĩnh sinh trí tuệ.",
+  "Mỗi khó khăn là một bài học chuyển hóa.",
+  "Trở về với chính mình, an nhiên tự tại.",
+  "Gió thoảng mây bay, lòng sáng như gương.",
+  "Thiện duyên bền chặt, lối sáng luôn chờ.",
+];
+
 export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   onBackToLogin,
   onImmersiveChange,
@@ -40,9 +49,11 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   const [errorMessage, setErrorMessage] = useState("");
   const [noticeMessage, setNoticeMessage] = useState("");
   const [bellRinging, setBellRinging] = useState(false);
+  const [zenBlessing, setZenBlessing] = useState<string | null>(null);
 
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const blessingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     onImmersiveChange?.(true);
@@ -128,8 +139,17 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
 
   const handleRingBell = () => {
     setBellRinging(true);
+    setZenBlessing((prev) => {
+      const candidates = ZEN_BLESSINGS.filter((b) => b !== prev);
+      return candidates[Math.floor(Math.random() * candidates.length)] || ZEN_BLESSINGS[0];
+    });
+
+    if (blessingTimerRef.current) clearTimeout(blessingTimerRef.current);
+    blessingTimerRef.current = setTimeout(() => {
+      setBellRinging(false);
+    }, 1800);
+
     playZenBellSound();
-    setTimeout(() => setBellRinging(false), 900);
   };
 
   // Bước 0: Gửi email yêu cầu đặt lại mật khẩu
@@ -244,7 +264,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   };
 
   return (
-    <div className="split-login-viewport" role="main">
+    <div className="split-login-viewport flex-col lg:flex-row h-screen min-h-screen lg:h-dvh lg:min-h-dvh" role="main">
       {/* =====================================================================
           CỘT TRÁI (~60%): TRANH TIÊN CẢNH NGHỆ THUẬT & LƯ HƯƠNG TAM THẾ
           ===================================================================== */}
@@ -253,7 +273,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       {/* =====================================================================
           CỘT PHẢI (~40%): NỀN GIẤY DÓ THANH NHÃ & SANCTUARY CARD
           ===================================================================== */}
-      <div className="split-login-right">
+      <div className="split-login-right relative flex flex-col justify-center items-center h-full px-4 sm:px-6 py-4 overflow-y-auto">
         {/* Họa tiết mây dập chìm góc trên bên phải */}
         <svg
           className="split-corner-cloud-tr"
@@ -281,60 +301,74 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
           <circle cx="55" cy="45" r="4" />
         </svg>
 
-        {/* Thanh công cụ góc trên: Nút Thỉnh chuông */}
-        <div className="split-right-topbar">
-          <button
-            type="button"
-            onClick={handleRingBell}
-            className={`split-topbar-btn split-bell-btn ${
-              bellRinging ? "split-bell-btn--active" : ""
-            }`}
-            title="Thỉnh một tiếng chuông tĩnh tâm"
-            aria-label="Thỉnh chuông tĩnh tâm"
-          >
-            <Bell
-              className={`w-3.5 h-3.5 text-amber-700 ${
-                bellRinging ? "split-bell-shake" : ""
-              }`}
-            />
-            <span>Thỉnh chuông</span>
-          </button>
-        </div>
-
         {/* =================================================================
             THẺ BÀI AN YÊN (SANCTUARY CARD) VỚI GÓC KIM CHI ÁNH KIM
             ================================================================= */}
-        <div className="w-full max-w-[420px] bg-white/85 dark:bg-stone-900/85 backdrop-blur-md rounded-2xl p-6 sm:p-7 shadow-[0_12px_40px_rgba(40,20,10,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)] border border-amber-900/15 dark:border-amber-400/15 relative z-10">
+        <div className="w-full max-w-[430px] my-auto bg-white/90 dark:bg-[#1a1417]/90 backdrop-blur-xl rounded-3xl p-5 sm:p-6 shadow-[0_20px_50px_-10px_rgba(45,20,10,0.1),0_0_0_1px_rgba(212,175,55,0.22)] border border-amber-900/10 dark:border-amber-400/20 relative z-10 transition-all">
           {/* 4 Góc kim chi hoa văn cổ điển (Ornamental Brass Corner Brackets) */}
           <div className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t-2 border-l-2 border-amber-500/40 rounded-tl-sm pointer-events-none" />
           <div className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t-2 border-r-2 border-amber-500/40 rounded-tr-sm pointer-events-none" />
           <div className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b-2 border-l-2 border-amber-500/40 rounded-bl-sm pointer-events-none" />
           <div className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b-2 border-r-2 border-amber-500/40 rounded-br-sm pointer-events-none" />
 
-          {/* TIÊU ĐỀ TRANG NHÃ KÈM DẤU ẤN TRIỆN SON KHẮC GỖ */}
-          <div className="split-form-header mb-4">
-            <div className="split-form-title-row flex items-center gap-3">
-              <div
-                className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#a62432] via-[#851924] to-[#5c1018] border border-amber-400/70 ring-2 ring-amber-400/30 shadow-[0_3px_10px_rgba(166,36,50,0.35)] flex items-center justify-center shrink-0 select-none"
-                title="Triện son Định"
+          {/* TIÊU ĐỀ TRANG NHÃ KÈM DẤU ẤN TRIỆN SON KHẮC GỖ VÀ NÚT THỈNH CHUÔNG */}
+          <div className="split-form-header mb-3 sm:mb-3.5">
+            <div className="split-form-title-row flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="w-8.5 h-8.5 rounded-xl bg-gradient-to-br from-[#9e2431] via-[#851924] to-[#5a1017] border border-amber-400/80 ring-2 ring-amber-400/30 shadow-[0_3px_10px_rgba(158,36,49,0.38)] flex items-center justify-center shrink-0 select-none"
+                  title="Triện son Định"
+                >
+                  <span className="font-serif font-black text-amber-100 text-sm tracking-tight leading-none">
+                    定
+                  </span>
+                </div>
+                <div>
+                  <h1 className="font-serif text-[1.45rem] sm:text-[1.65rem] font-bold text-ink tracking-tight leading-tight">
+                    Khôi phục mật khẩu
+                  </h1>
+                </div>
+              </div>
+
+              {/* Nút thỉnh chuông tĩnh tâm tích hợp trang nhã trong Card */}
+              <button
+                type="button"
+                onClick={handleRingBell}
+                className={`group relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all duration-300 cursor-pointer backdrop-blur-md shrink-0 ${
+                  bellRinging
+                    ? "bg-amber-500/25 border-amber-500/80 text-amber-950 dark:text-amber-100 shadow-[0_0_18px_rgba(245,158,11,0.4)] scale-105"
+                    : "bg-amber-500/10 hover:bg-amber-500/20 border-amber-600/30 hover:border-amber-500 text-amber-900 dark:text-amber-200 shadow-2xs hover:scale-[1.02]"
+                }`}
+                title="Thỉnh một tiếng chuông an định tâm hồn"
+                aria-label="Thỉnh chuông tĩnh tâm"
               >
-                <span className="font-serif font-black text-amber-100 text-sm tracking-tight leading-none">
-                  定
+                {bellRinging && (
+                  <span className="absolute inset-0 rounded-full border border-amber-400/70 animate-ping pointer-events-none" />
+                )}
+                <Bell className={`w-3.5 h-3.5 text-amber-600 dark:text-amber-400 transition-transform ${bellRinging ? "rotate-12 scale-110" : "group-hover:rotate-12"}`} />
+                <span className="font-serif text-[11px] font-semibold tracking-wide">
+                  {bellRinging ? "Tĩnh tâm…" : "Thỉnh chuông"}
                 </span>
-              </div>
-              <div>
-                <h1 className="font-serif text-[1.6rem] sm:text-[1.8rem] font-bold text-ink tracking-tight leading-tight">
-                  Khôi Phục Hồ Sơ
-                </h1>
-              </div>
+              </button>
             </div>
-            <p className="text-xs sm:text-[13px] text-muted mt-1 leading-relaxed">
-              {!submitted
-                ? "Nhập email tài khoản để nhận mã xác minh khôi phục mật khẩu."
-                : !isCodeVerified
-                ? "Nhập mã 6 chữ số trong hộp thư để xác minh quyền sở hữu."
-                : "Nhập mật khẩu mới để hoàn tất khôi phục tài khoản."}
-            </p>
+
+            {/* DÒNG THỞ ĐỘNG (DYNAMIC BREATHING LINE) */}
+            <div className="mt-1.5 min-h-[1.25rem] flex items-center overflow-hidden">
+              {zenBlessing ? (
+                <p className="text-xs font-serif italic text-amber-800 dark:text-amber-300 tracking-wide animate-fade-in transition-all">
+                  ✦ {zenBlessing} ✦
+                </p>
+              ) : (
+                <p className="text-xs text-muted leading-relaxed transition-all">
+                  {!submitted
+                    ? "Nhập email tài khoản để nhận mã xác minh khôi phục mật khẩu."
+                    : !isCodeVerified
+                    ? "Nhập mã 6 chữ số trong hộp thư để xác minh quyền sở hữu."
+                    : "Nhập mật khẩu mới để hoàn tất khôi phục tài khoản."}
+                </p>
+              )}
+            </div>
+
             {/* Đường chỉ hoa văn ánh kim */}
             <div className="flex items-center gap-2 mt-2">
               <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-500/30 to-amber-500/10" />
@@ -383,12 +417,12 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
               <button
                 type="button"
                 onClick={onBackToLogin}
-                className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-amber-100 tracking-wider shadow-[0_4px_16px_rgba(139,26,26,0.35)] transition-all duration-300 group cursor-pointer flex items-center justify-center gap-2 border border-amber-400/40 hover:border-amber-300/70 hover:shadow-[0_6px_22px_rgba(139,26,26,0.45)] active:scale-[0.99] bg-gradient-to-r from-[#6b1414] via-[#8f1d1d] to-[#591010]"
+                className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-[#fffaf0] tracking-wider shadow-[0_4px_18px_rgba(143,32,43,0.32),0_0_10px_rgba(212,175,55,0.18)] hover:shadow-[0_6px_26px_rgba(143,32,43,0.46),0_0_16px_rgba(212,175,55,0.32)] transition-all duration-300 group cursor-pointer flex items-center justify-center gap-2 border border-amber-300/50 hover:border-amber-200/80 active:scale-[0.99] bg-gradient-to-r from-[#8f202b] via-[#a62432] to-[#781721] hover:from-[#7e1923] hover:via-[#95202c] hover:to-[#68131b]"
               >
                 <span className="split-sheen" />
                 <ButtonOrnament className="split-btn-ornament split-btn-ornament--left" />
                 <ButtonOrnament className="split-btn-ornament split-btn-ornament--right" />
-                <KeyRound className="w-4 h-4" />
+                <KeyRound className="w-4 h-4 text-amber-200" />
                 <span>TRỞ LẠI ĐĂNG NHẬP NGAY</span>
               </button>
             </div>
@@ -423,13 +457,13 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-amber-100 tracking-wider shadow-[0_4px_16px_rgba(139,26,26,0.35)] transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer flex items-center justify-center gap-2 border border-amber-400/40 hover:border-amber-300/70 hover:shadow-[0_6px_22px_rgba(139,26,26,0.45)] active:scale-[0.99] bg-gradient-to-r from-[#6b1414] via-[#8f1d1d] to-[#591010]"
+                className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-[#fffaf0] tracking-wider shadow-[0_4px_18px_rgba(143,32,43,0.32),0_0_10px_rgba(212,175,55,0.18)] hover:shadow-[0_6px_26px_rgba(143,32,43,0.46),0_0_16px_rgba(212,175,55,0.32)] transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer flex items-center justify-center gap-2 border border-amber-300/50 hover:border-amber-200/80 active:scale-[0.99] bg-gradient-to-r from-[#8f202b] via-[#a62432] to-[#781721] hover:from-[#7e1923] hover:via-[#95202c] hover:to-[#68131b]"
               >
                 <span className="split-sheen" />
                 <ButtonOrnament className="split-btn-ornament split-btn-ornament--left" />
                 <ButtonOrnament className="split-btn-ornament split-btn-ornament--right" />
                 <span>{isSubmitting ? "ĐANG GỬI MÃ…" : "GỬI MÃ XÁC MINH"}</span>
-                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                <ArrowRight className="w-4 h-4 text-amber-200 transition-transform group-hover:translate-x-1" />
               </button>
             </form>
           ) : !isCodeVerified ? (
@@ -481,13 +515,13 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting || code.length !== 6}
-                  className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-amber-100 tracking-wider shadow-[0_4px_16px_rgba(139,26,26,0.35)] transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer flex items-center justify-center gap-2 border border-amber-400/40 hover:border-amber-300/70 hover:shadow-[0_6px_22px_rgba(139,26,26,0.45)] active:scale-[0.99] bg-gradient-to-r from-[#6b1414] via-[#8f1d1d] to-[#591010]"
+                  className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-[#fffaf0] tracking-wider shadow-[0_4px_18px_rgba(143,32,43,0.32),0_0_10px_rgba(212,175,55,0.18)] hover:shadow-[0_6px_26px_rgba(143,32,43,0.46),0_0_16px_rgba(212,175,55,0.32)] transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer flex items-center justify-center gap-2 border border-amber-300/50 hover:border-amber-200/80 active:scale-[0.99] bg-gradient-to-r from-[#8f202b] via-[#a62432] to-[#781721] hover:from-[#7e1923] hover:via-[#95202c] hover:to-[#68131b]"
                 >
                   <span className="split-sheen" />
                   <ButtonOrnament className="split-btn-ornament split-btn-ornament--left" />
                   <ButtonOrnament className="split-btn-ornament split-btn-ornament--right" />
                   <span>{isSubmitting ? "ĐANG KIỂM TRA MÃ…" : "XÁC MINH MÃ"}</span>
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight className="w-4 h-4 text-amber-200 transition-transform group-hover:translate-x-1" />
                 </button>
               </form>
 
@@ -607,13 +641,13 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-amber-100 tracking-wider shadow-[0_4px_16px_rgba(139,26,26,0.35)] transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer flex items-center justify-center gap-2 border border-amber-400/40 hover:border-amber-300/70 hover:shadow-[0_6px_22px_rgba(139,26,26,0.45)] active:scale-[0.99] bg-gradient-to-r from-[#6b1414] via-[#8f1d1d] to-[#591010]"
+                  className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-[#fffaf0] tracking-wider shadow-[0_4px_18px_rgba(143,32,43,0.32),0_0_10px_rgba(212,175,55,0.18)] hover:shadow-[0_6px_26px_rgba(143,32,43,0.46),0_0_16px_rgba(212,175,55,0.32)] transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer flex items-center justify-center gap-2 border border-amber-300/50 hover:border-amber-200/80 active:scale-[0.99] bg-gradient-to-r from-[#8f202b] via-[#a62432] to-[#781721] hover:from-[#7e1923] hover:via-[#95202c] hover:to-[#68131b]"
                 >
                   <span className="split-sheen" />
                   <ButtonOrnament className="split-btn-ornament split-btn-ornament--left" />
                   <ButtonOrnament className="split-btn-ornament split-btn-ornament--right" />
                   <span>{isSubmitting ? "ĐANG LƯU MẬT KHẨU…" : "LƯU MẬT KHẨU MỚI & HOÀN TẤT"}</span>
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight className="w-4 h-4 text-amber-200 transition-transform group-hover:translate-x-1" />
                 </button>
               </form>
             </div>

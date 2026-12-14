@@ -15,6 +15,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { UnverifiedImage } from "../components/UnverifiedImage";
 import "../styles/ExperienceScreen.css";
+import { Sanh3DGatewayBanner } from "../components/Sanh3DGatewayBanner";
 
 interface ExperienceScreenProps {
   onGoToXinXam: () => void;
@@ -210,6 +211,8 @@ export const ExperienceScreen: React.FC<ExperienceScreenProps> = ({
             <div className="h-px w-14 bg-gradient-to-l from-transparent to-accent/40" />
           </div>
         </header>
+
+        <Sanh3DGatewayBanner className="mb-12 sm:mb-14" />
 
         {/* ========================================================= */}
         {/* 2. CÁC NHÓM TRẢI NGHIỆM THỰC HÀNH 10/10                  */}

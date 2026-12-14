@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#160e0a">
+  <title>Sảnh Chánh Điện 3D · Tin Lắm Tâm Linh</title>
+  <meta name="description" content="Bước qua Cổng Tam Quan, dạo sân chùa, thắp hương lễ Phật, thỉnh đại hồng chung, gõ mõ tụng kinh và gieo quẻ xin xăm trong không gian Chánh Điện 3D Việt Nam thanh tịnh.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="vi_VN">
+  <meta property="og:title" content="Sảnh Chánh Điện 3D · Tin Lắm Tâm Linh">
+  <meta property="og:description" content="Không gian chùa Việt 3D thanh tịnh ngay trên trình duyệt: dâng hương, thỉnh chuông, gõ mõ, cầu nguyện và xin xăm linh ứng.">
+  <meta property="og:image" content="/images/temple_bac_bo.jpg">
+  <link rel="icon" type="image/png" href="/app-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/prototypes/sanh-goc/sanh.css">
+</head>
+<body>
+  <div id="templeLoader" class="temple-loader" role="status" aria-live="polite">
+    <div class="loader-card">
+      <svg class="loader-lotus" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M32 10C27 19 25 27 32 38C39 27 37 19 32 10Z" stroke="currentColor" stroke-width="2" fill="rgba(229,194,133,0.16)"/>
+        <path d="M18 19C17 28 21 35 32 38C28 28 24 22 18 19Z" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M46 19C47 28 43 35 32 38C36 28 40 22 46 19Z" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M10 31C14 38 22 41 32 40C24 34 17 31 10 31Z" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M54 31C50 38 42 41 32 40C40 34 47 31 54 31Z" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M18 46H46" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <p class="loader-eyebrow">Tin Lắm Tâm Linh</p>
+      <h2 class="loader-title">Sảnh Chánh Điện 3D</h2>
+      <p class="loader-subtitle">Không gian chùa Việt thanh tịnh giữa rừng trúc &amp; hồ sen</p>
+      <div class="loader-track" aria-hidden="true">
+        <div id="loaderBar" class="loader-bar"></div>
+      </div>
+      <p id="loaderStatus" class="loader-status">Đang khởi tạo không gian chánh điện…</p>
+      <div id="loaderFallback" class="loader-fallback-actions" hidden>
+        <button id="retryBootBtn" type="button" class="loader-retry-btn">Thử tải lại 3D</button>
+      </div>
+      <a href="/" class="loader-escape">← Về giao diện Web nhanh</a>
+    </div>
+  </div>
+
+  <main id="templeStage">
+    <canvas id="temple3dCanvas" aria-label="Không gian Sảnh Chánh Điện 3D tương tác"></canvas>
+  </main>
+
+  <header class="temple-header">
+    <div class="temple-brand-group">
+      <a href="/" class="temple-home-link" aria-label="Quay về trang chủ Tin Lắm Tâm Linh">
+        <span aria-hidden="true">←</span>
+        <span>Trang chủ</span>
+      </a>
+      <h1 class="temple-brand-title">Chánh Điện 3D · Tin Lắm Tâm Linh</h1>
+    </div>
+
+    <div class="temple-tools">
+      <button
+        id="soundToggleBtn"
+        type="button"
+        class="temple-tool-btn temple-icon-btn"
+        aria-pressed="false"
+        aria-label="Tắt âm thanh chánh điện"
+        title="Bật/Tắt âm thanh"
+      >
+        <svg id="soundOnIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="soundOffIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+
+      <button
+        id="wardrobeBtn"
+        type="button"
+        class="temple-tool-btn"
+        aria-controls="wardrobe"
+        aria-expanded="false"
+        hidden
+      >
+        Nhân vật
+      </button>
+
+      <details id="templeNavMenu" class="temple-menu">
+        <summary aria-label="Mở danh mục không gian và tính năng">
+          <span>Không gian</span>
+          <span class="temple-menu-chevron" aria-hidden="true"></span>
+        </summary>
+        <nav class="temple-menu-panel" aria-label="Điều hướng nhanh">
+          <p class="menu-section-label">Di chuyển nhanh</p>
+          <button type="button" data-teleport="hall">
+            <span>Vào thẳng Chính Điện</span>
+            <span class="menu-badge">3D</span>
+          </button>
+          <button type="button" data-teleport="courtyard">
+            <span>Dạo sân chùa &amp; hồ sen</span>
+            <span class="menu-badge">3D</span>
+          </button>
+          <button type="button" data-teleport="gate">
+            <span>Ra Cổng Tam Quan</span>
+            <span class="menu-badge">3D</span>
+          </button>
+          <button id="ambientToggleBtn" type="button">
+            <span>Nhạc thiền &amp; gió trúc</span>
+            <span id="ambientBadge" class="menu-badge">Đang bật</span>
+          </button>
+
+          <div class="menu-divider" role="separator"></div>
+          <p class="menu-section-label">Nghi thức &amp; Ứng dụng</p>
+          <a href="/xinxam">Xin Xăm Linh Ứng</a>
+          <a href="/xinkeo">Xin Keo Âm Dương</a>
+          <a href="/zen">Góc An Yên &amp; Gõ Mõ</a>
+          <a href="/wish">Thả Hoa Đăng Cầu Nguyện</a>
+          <a href="/ancestor-altar">Gia Tiên &amp; Tưởng Niệm</a>
+          <a href="/good-days">Lịch Âm &amp; Ngày Lành</a>
+
+          <div class="menu-divider" role="separator"></div>
+          <button id="openCreditsBtn" type="button">
+            <span>Nguồn tư liệu 3D</span>
+          </button>
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <aside id="wardrobe" aria-label="Tùy chỉnh diện mạo nhân vật" hidden>
+    <h2>Diện mạo hành hương</h2>
+    <p class="wardrobe-desc">Chọn trang phục trang nhã khi bước vào lễ Phật.</p>
+
+    <h3 id="avatarModelLabel">Mẫu nhân vật</h3>
+    <div class="hairOptions modelOptions" role="group" aria-labelledby="avatarModelLabel">
+      <button type="button" data-model="male" aria-pressed="false">
+        <img data-portrait="male" alt="" hidden>
+        <span>Nam</span>
+      </button>
+      <button type="button" data-model="original" aria-pressed="false">
+        <img data-portrait="original" alt="" hidden>
+        <span>Nữ</span>
+      </button>
+    </div>
+
+    <h3>Kiểu tóc</h3>
+    <div class="hairOptions" role="group" aria-label="Chọn kiểu tóc">
+      <button type="button" data-hair="long" aria-pressed="false">Tóc dài</button>
+      <button type="button" data-hair="short" aria-pressed="false">Tóc ngắn</button>
+      <button type="button" data-hair="bun" aria-pressed="false">Tóc búi</button>
+    </div>
+
+    <h3>Màu áo lam / áo lễ <span id="selectedRobeColor"></span></h3>
+    <div class="colorOptions" role="group" aria-label="Chọn màu áo">
+      <button type="button" data-color="739b91" style="background:#739b91" aria-label="Xanh ngọc"></button>
+      <button type="button" data-color="c9bba5" style="background:#c9bba5" aria-label="Kem"></button>
+      <button type="button" data-color="b88282" style="background:#b88282" aria-label="Hồng đất"></button>
+      <button type="button" data-color="738ba6" style="background:#738ba6" aria-label="Xanh lam"></button>
+      <button type="button" data-color="9982a4" style="background:#9982a4" aria-label="Tím nhạt"></button>
+      <button type="button" data-color="89634b" style="background:#89634b" aria-label="Nâu"></button>
+    </div>
+
+    <button id="saveAppearance" type="button">Lưu diện mạo</button>
+    <button id="cancelAppearance" type="button">Hủy thay đổi</button>
+  </aside>
+
+  <div id="templeWelcome" aria-hidden="true">
+    <div class="welcomeLine"></div>
+    <h2>Chúc bạn một ngày an lành</h2>
+    <p>Ghé lại một chút, để lòng mình thảnh thơi.</p>
+    <div class="welcomeLine"></div>
+  </div>
+
+  <footer class="temple-footer">
+    <div class="ritual-actions">
+      <button id="quickEnterHallBtn" type="button" class="ritual-btn">
+        Vào thẳng Chính Điện →
+      </button>
+      <button id="incense" type="button" class="ritual-btn ritual-btn--primary" disabled hidden>
+        Dâng hương
+      </button>
+      <a id="xam" href="/xinxam" class="ritual-btn ritual-btn--gold" hidden>
+        Xem lời giải quẻ xăm →
+      </a>
+      <span id="prayerSeatControls" hidden>
+        <button type="button" data-seat-action="sit">Ngồi xuống</button>
+        <button type="button" data-seat-action="pray" aria-pressed="false" hidden>Cầu nguyện</button>
+        <button type="button" data-seat-action="bow" hidden>Lạy một lạy</button>
+        <button type="button" data-seat-action="stand" hidden>Đứng dậy</button>
+      </span>
+    </div>
+    <p id="hint" role="status" aria-live="polite">Đang mở sảnh chánh điện…</p>
+  </footer>
+
+  <dialog id="creditsDialog" class="credits-dialog" aria-labelledby="creditsTitle">
+    <h2 id="creditsTitle">Nguồn tư liệu &amp; Mô hình 3D</h2>
+    <p>Không gian kiến trúc Chánh Điện, Cổng Tam Quan, bàn thờ, đại hồng chung, mõ gỗ và nghi thức hành lễ được chế tác riêng cho <strong>Tin Lắm Tâm Linh</strong>, kết hợp cùng các tư liệu 3D bản quyền mở:</p>
+    <ul>
+      <li><strong>Tượng Phật vàng cổ &amp; hào quang đài sen</strong>: The Cleveland Museum of Art — 1973.85 (CC0 Open Access) &amp; Minneapolis Institute of Art (CC0).</li>
+      <li><strong>Thuyền gỗ miền sông nước</strong> (<em>Mekong Delta Wooden Rowboat</em>): Andrei Milin trên Sketchfab (CC-BY-4.0).</li>
+      <li><strong>Hoa sen hồng</strong> (<em>Pink Lotus Flower</em>): animations.for.all.2022 trên Sketchfab (CC-BY-4.0).</li>
+      <li><strong>Hoa quả, cây cảnh &amp; bầu trời rừng thông mờ sương</strong>: Poly Haven (CC0 Public Domain).</li>
+    </ul>
+    <button id="closeCreditsBtn" type="button" class="credits-close-btn">Đóng</button>
+  </dialog>
+
+  <script type="module" src="/src/prototypes/sanh-goc/sanh-ui.js"></script>
+</body>
+</html>

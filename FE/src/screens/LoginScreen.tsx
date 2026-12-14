@@ -4,6 +4,7 @@ import {
   Mail,
   Eye,
   EyeOff,
+  Sparkles,
   LogIn,
   Loader2,
   Volume2,
@@ -114,6 +115,21 @@ interface SparkParticle {
 
 const REMEMBERED_EMAIL_KEY = "tltl_remembered_email";
 
+const ZEN_BLESSINGS = [
+  "Thân tâm thanh tịnh, vạn sự tùy duyên.",
+  "Một niệm an lành, hóa giải âu lo.",
+  "Hít vào tĩnh lặng, thở ra an nhiên.",
+  "Gieo mầm bình an, gặt điều may mắn.",
+  "Lắng lòng chiêm nghiệm, mọi sự hanh thông.",
+];
+
+const getTimeBasedGreeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Chào buổi sáng, mong bạn khởi đầu ngày mới an lành.";
+  if (hour < 18) return "Chào buổi chiều, dành một phút để lắng lại nhé.";
+  return "Chào buổi tối, chúc bạn một khoảng nghỉ bình yên.";
+};
+
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onBack,
   onSuccess,
@@ -134,6 +150,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [googleButtonState, setGoogleButtonState] = useState<GoogleButtonState>("loading");
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const googleLoginHandlerRef = useRef<(credential: string) => void>(() => {});
+
+  // Nghi thức thỉnh chuông an định tâm hồn
+  const [zenBlessing, setZenBlessing] = useState<string | null>(null);
+  const [isRinging, setIsRinging] = useState(false);
+  const blessingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Chỉ khi người dùng CHỦ ĐỘNG CLICK / CHẠM thì nhang mới châm lửa
   const [isIncenseLit, setIsIncenseLit] = useState(false);
@@ -249,7 +270,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           type: "standard",
           theme: "outline",
           size: "large",
-          text: "signin_with",
+          text: "continue_with",
           shape: "rectangular",
           logo_alignment: "left",
           width,
@@ -359,8 +380,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     } catch {}
   }, []);
 
-  // Cleanup khi unmount
+  // Bật chế độ không gian nhập vai toàn màn hình (Ẩn Header web chung để không gian tĩnh lặng, không xao nhãng)
   useEffect(() => {
+    onImmersiveChange?.(true);
     return () => {
       timeoutRefs.current.forEach((id) => clearTimeout(id));
       timeoutRefs.current = [];
@@ -470,6 +492,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
+  const handleRingBell = useCallback(() => {
+    playZenBellSound();
+    setIsRinging(true);
+    // Chọn câu chúc khác câu hiện tại để mỗi lần thỉnh chuông là một điềm lành mới
+    setZenBlessing((prev) => {
+      const candidates = ZEN_BLESSINGS.filter((b) => b !== prev);
+      return candidates[Math.floor(Math.random() * candidates.length)] || ZEN_BLESSINGS[0];
+    });
+
+    if (blessingTimerRef.current) clearTimeout(blessingTimerRef.current);
+    blessingTimerRef.current = setTimeout(() => {
+      setIsRinging(false);
+    }, 1800);
+  }, [isMuted]);
+
   useEffect(() => {
     if (audioElementRef.current) {
       audioElementRef.current.muted = isMuted;
@@ -513,8 +550,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     // Sinh chùm tia lửa mồi rực rỡ khi chạm
     const canvas = canvasRef.current;
     if (canvas) {
-      const imgNativeW = 1672;
-      const imgNativeH = 941;
+      const imgNativeW = 1376;
+      const imgNativeH = 768;
       const scale = Math.max(canvas.width / imgNativeW, canvas.height / imgNativeH);
       const imgOffsetX = (canvas.width - imgNativeW * scale) / 2;
       const imgOffsetY = (canvas.height - imgNativeH * scale) / 2;
@@ -555,7 +592,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     handleCompleteLogin,
   ]);
 
-  // CANVAS VẼ BÀN THỜ 2.5D: ĐÈN DẦU LUNG LINH, BỤI VÀNG LINH THIÊNG, 3 NÉN NHANG & KHÓI TRẦM
+        // =========================================================================
+  // BỨC TRANH SỐNG THIỀN VỊ THUẦN VIỆT (ORGANIC CINEMATIC LIVING CANVAS):
+  // Hiệu ứng vật lý tự nhiên, thanh thoát, chân thực 100%:
+  // 1. Từng cuộn khói trầm mỏng manh, mềm mại như lụa bốc lên từ lòng Lư Hương
+  // 2. Bụi nắng mai li ti (Atmospheric Sunlit Motes) lấp lánh như nắng rọi qua cửa chùa
+  // 3. Vài cánh sen thanh khiết khẽ chao nghiêng theo làn gió sớm
+  // 4. Hơi ấm bảng lảng bên chén trà sen
+  // 5. Mặt hồ sen gợn ánh bình minh lấp lánh tự nhiên
+  // =========================================================================
   useEffect(() => {
     const canvas = canvasRef.current;
     const section = leftSectionRef.current;
@@ -569,22 +614,68 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     let width = (canvas.width = section.clientWidth);
     let height = (canvas.height = section.clientHeight);
 
-    // Khởi tạo 42 hạt bụi vàng linh thiêng bay bổng trong không gian
-    const dustMotes = Array.from({ length: 42 }, () => ({
-      x: Math.random(),
+    // 5 cánh sen rơi thật mỏng, nhẹ và thưa thớt, tự nhiên
+    const lotusPetals = Array.from({ length: 6 }, () => ({
+      x: Math.random() * 0.9,
       y: Math.random(),
-      size: 1.0 + Math.random() * 1.8,
-      speedY: 0.00025 + Math.random() * 0.00045,
-      speedX: (Math.random() - 0.5) * 0.0002,
-      pulseSpeed: 0.002 + Math.random() * 0.003,
-      seed: Math.random() * 100,
-      baseAlpha: 0.28 + Math.random() * 0.45,
+      speedY: 0.00022 + Math.random() * 0.0003,
+      speedX: 0.00012 + Math.random() * 0.0002,
+      size: 4.5 + Math.random() * 3.5,
+      rotation: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.008,
+      swaySeed: Math.random() * 100,
     }));
 
-    // Hạt tàn lửa nhỏ bay từ đèn dầu
-    const lampSparks: { x: number; y: number; vx: number; vy: number; life: number; maxLife: number; size: number }[] = [];
+    // Bụi nắng mai li ti (kích thước siêu nhỏ 0.8 - 1.8px, chân thực như nắng rọi qua kẽ lá)
+    const sunlitMotes = Array.from({ length: 42 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      size: 0.8 + Math.random() * 1.2,
+      speedY: 0.0002 + Math.random() * 0.00035,
+      pulseSpeed: 0.0018 + Math.random() * 0.0028,
+      seed: Math.random() * 100,
+      baseAlpha: 0.25 + Math.random() * 0.45,
+    }));
 
-    const particles: SmokeParticle[] = [];
+    // Gợn sóng lấp lánh trên mặt nước hồ sen (rất mảnh và tinh tế)
+    const waterGlints = Array.from({ length: 12 }, () => ({
+      xRel: 0.46 + Math.random() * 0.26,
+      yRel: 0.62 + Math.random() * 0.16,
+      width: 4 + Math.random() * 8,
+      height: 1.0 + Math.random() * 1.0,
+      pulseSpeed: 0.0025 + Math.random() * 0.0035,
+      seed: Math.random() * 100,
+    }));
+
+    // Các cụm khói trầm hữu cơ (không dùng nét vẽ vector cứng)
+    const smokePuffs: {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      radius: number;
+      maxRadius: number;
+      alpha: number;
+      maxAlpha: number;
+      age: number;
+      maxAge: number;
+      swayFreq: number;
+      swayAmp: number;
+      seed: number;
+    }[] = [];
+
+    // Hơi nước chén trà
+    const teaSteam: {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      radius: number;
+      alpha: number;
+      maxAlpha: number;
+      age: number;
+      maxAge: number;
+    }[] = [];
 
     const render = (now: number) => {
       animId = null;
@@ -599,169 +690,234 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         height = canvas.height = section.clientHeight;
       }
 
-      // Làm mượt tọa độ parallax (spring interpolation)
       parallaxRef.current.x += (parallaxRef.current.targetX - parallaxRef.current.x) * 0.08;
       parallaxRef.current.y += (parallaxRef.current.targetY - parallaxRef.current.y) * 0.08;
 
       const px = parallaxRef.current.x;
       const py = parallaxRef.current.y;
 
-      // Độ dịch chuyển của các vật gắn trên ảnh nền bàn thờ (-16px, -12px)
-      const imgShiftX = px * -16;
-      const imgShiftY = py * -12;
+      const imgShiftX = px * -12;
+      const imgShiftY = py * -8;
 
       ctx.clearRect(0, 0, width, height);
 
-      // Tọa độ hình học trên ảnh gốc 1672 x 941
-      const imgNativeW = 1672;
-      const imgNativeH = 941;
+      const imgNativeW = 1376;
+      const imgNativeH = 768;
       const scale = Math.max(width / imgNativeW, height / imgNativeH);
-      const imgOffsetX = (width - imgNativeW * scale) / 2;
-      const imgOffsetY = (height - imgNativeH * scale) / 2;
+      const imgOffsetX = (width - imgNativeW * scale) * 0.32;
+      const imgOffsetY = (height - imgNativeH * scale) * 0.5;
 
       // ==========================================
-      // 1. NGỌN LỬA ĐÈN DẦU BẰNG ĐỒNG HAI BÊN BÀN THỜ
+      // 1. ÁNH NẮNG MAI & VẦNG QUANG CHIẾU QUA MÁI CHÙA (THOANG THOẢNG, ÊM DỊU)
       // ==========================================
-      const lamps = [
-        { x: imgOffsetX + 272 * scale + imgShiftX, y: imgOffsetY + 388 * scale + imgShiftY, seed: 12.3 },
-        { x: imgOffsetX + 1400 * scale + imgShiftX, y: imgOffsetY + 388 * scale + imgShiftY, seed: 45.6 },
-      ];
+      const sunX = imgOffsetX + 850 * scale + imgShiftX;
+      const sunY = imgOffsetY + 320 * scale + imgShiftY;
+      const sunBreathe = 0.88 + 0.12 * Math.sin(now * 0.0008);
 
-      lamps.forEach(({ x: lampX, y: lampY, seed }) => {
-        // Kiểm tra nếu nằm trong viewport
-        if (lampX < -100 || lampX > width + 100 || lampY < -100 || lampY > height + 100) return;
+      ctx.save();
+      const sunGlow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 260 * scale);
+      sunGlow.addColorStop(0, `rgba(255, 245, 215, ${0.18 * sunBreathe})`);
+      sunGlow.addColorStop(0.4, `rgba(255, 220, 150, ${0.08 * sunBreathe})`);
+      sunGlow.addColorStop(1, "rgba(255, 200, 100, 0)");
+      ctx.fillStyle = sunGlow;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 260 * scale, 0, Math.PI * 2);
+      ctx.fill();
 
-        const flicker =
-          Math.sin(now * 0.008 + seed) * 0.12 +
-          Math.cos(now * 0.018 + seed * 2) * 0.07 +
-          (Math.random() - 0.5) * 0.04;
+      // Vạt nắng nhẹ quét qua hồ
+      const rayAngle = -0.58 + Math.sin(now * 0.0005) * 0.02;
+      ctx.beginPath();
+      ctx.moveTo(sunX, sunY);
+      ctx.lineTo(sunX + Math.cos(rayAngle - 0.2) * 500 * scale, sunY + Math.sin(rayAngle - 0.2) * 500 * scale);
+      ctx.lineTo(sunX + Math.cos(rayAngle + 0.2) * 500 * scale, sunY + Math.sin(rayAngle + 0.2) * 500 * scale);
+      ctx.closePath();
+      const rayGrad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 500 * scale);
+      rayGrad.addColorStop(0, `rgba(255, 250, 225, ${0.12 * sunBreathe})`);
+      rayGrad.addColorStop(0.5, `rgba(255, 230, 160, ${0.04 * sunBreathe})`);
+      rayGrad.addColorStop(1, "rgba(255, 230, 160, 0)");
+      ctx.fillStyle = rayGrad;
+      ctx.fill();
+      ctx.restore();
 
-        const flameH = (23 + flicker * 6) * scale;
-        const flameW = (10 + flicker * 2.2) * scale;
-        const tipWobble = Math.sin(now * 0.009 + seed) * 2.4 * scale;
+      // ==========================================
+      // 2. GỢN SÁNG LĂN TĂN TRÊN MẶT HỒ SEN (TỰ NHIÊN, KHÔNG GIẢ TẠO)
+      // ==========================================
+      ctx.save();
+      waterGlints.forEach((glint) => {
+        const gx = imgOffsetX + glint.xRel * imgNativeW * scale + imgShiftX * 0.5;
+        const gy = imgOffsetY + glint.yRel * imgNativeH * scale + imgShiftY * 0.5;
+        if (gx < -20 || gx > width + 20 || gy < -20 || gy > height + 20) return;
 
-        ctx.save();
+        const pulse = 0.5 + 0.5 * Math.sin(now * glint.pulseSpeed + glint.seed);
+        if (pulse < 0.35) return;
 
-        // 1.1 Vầng quang phổ ấm tỏa ra xung quanh ngọn đèn
-        const haloR = (62 + flicker * 14) * scale;
-        const halo = ctx.createRadialGradient(lampX, lampY - flameH * 0.35, 0, lampX, lampY - flameH * 0.35, haloR);
-        halo.addColorStop(0, "rgba(255, 185, 65, 0.44)");
-        halo.addColorStop(0.35, "rgba(245, 130, 25, 0.18)");
-        halo.addColorStop(0.7, "rgba(200, 75, 12, 0.05)");
-        halo.addColorStop(1, "rgba(180, 50, 0, 0)");
-        ctx.fillStyle = halo;
+        const glintAlpha = (pulse - 0.35) * 0.45;
         ctx.beginPath();
-        ctx.arc(lampX, lampY - flameH * 0.35, haloR, 0, Math.PI * 2);
+        ctx.ellipse(gx, gy, glint.width * scale * pulse, glint.height * scale, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 240, ${glintAlpha})`;
+        ctx.shadowColor = "#fef08a";
+        ctx.shadowBlur = 3 * scale;
         ctx.fill();
-
-        // 1.2 Thân ngọn lửa hình giọt nước sống động uốn lượn
-        ctx.beginPath();
-        ctx.moveTo(lampX - flameW * 0.5, lampY);
-        ctx.bezierCurveTo(
-          lampX - flameW * 0.65,
-          lampY - flameH * 0.4,
-          lampX - flameW * 0.25,
-          lampY - flameH * 0.75,
-          lampX + tipWobble,
-          lampY - flameH
-        );
-        ctx.bezierCurveTo(
-          lampX + flameW * 0.25,
-          lampY - flameH * 0.75,
-          lampX + flameW * 0.65,
-          lampY - flameH * 0.4,
-          lampX + flameW * 0.5,
-          lampY
-        );
-        ctx.closePath();
-
-        const flameGrad = ctx.createLinearGradient(lampX, lampY, lampX, lampY - flameH);
-        flameGrad.addColorStop(0, "rgba(255, 60, 5, 0.95)");
-        flameGrad.addColorStop(0.28, "rgba(255, 155, 20, 0.98)");
-        flameGrad.addColorStop(0.72, "rgba(255, 230, 95, 0.96)");
-        flameGrad.addColorStop(1, "rgba(255, 255, 240, 0.98)");
-        ctx.fillStyle = flameGrad;
-        ctx.shadowColor = "#ff9800";
-        ctx.shadowBlur = 10 * scale;
-        ctx.fill();
-
-        // 1.3 Tim lửa trắng sáng bên trong
-        const coreH = flameH * 0.48;
-        const coreW = flameW * 0.42;
-        ctx.beginPath();
-        ctx.ellipse(
-          lampX + tipWobble * 0.2,
-          lampY - coreH * 0.42,
-          coreW * 0.5,
-          coreH * 0.5,
-          0,
-          0,
-          Math.PI * 2
-        );
-        const coreGrad = ctx.createRadialGradient(
-          lampX + tipWobble * 0.2,
-          lampY - coreH * 0.42,
-          0,
-          lampX + tipWobble * 0.2,
-          lampY - coreH * 0.42,
-          coreH * 0.5
-        );
-        coreGrad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-        coreGrad.addColorStop(0.65, "rgba(255, 245, 190, 0.85)");
-        coreGrad.addColorStop(1, "rgba(255, 195, 50, 0)");
-        ctx.fillStyle = coreGrad;
-        ctx.shadowBlur = 4 * scale;
-        ctx.fill();
-
-        ctx.restore();
-
-        // Đôi khi sinh ra một mẩu tàn lửa bay lên từ tim đèn
-        if (Math.random() < 0.02) {
-          lampSparks.push({
-            x: lampX + tipWobble + (Math.random() - 0.5) * 2 * scale,
-            y: lampY - flameH,
-            vx: (Math.random() - 0.5) * 0.3 * scale,
-            vy: -(0.5 + Math.random() * 0.7) * scale,
-            life: 0,
-            maxLife: 24 + Math.random() * 20,
-            size: (0.7 + Math.random() * 0.8) * scale,
-          });
-        }
       });
+      ctx.restore();
 
-      // Vẽ tàn lửa nhỏ của đèn dầu
-      for (let sIdx = lampSparks.length - 1; sIdx >= 0; sIdx--) {
-        const sp = lampSparks[sIdx];
-        sp.life++;
-        if (sp.life >= sp.maxLife) {
-          lampSparks.splice(sIdx, 1);
-          continue;
-        }
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        const spProgress = sp.life / sp.maxLife;
-        const spAlpha = (1 - spProgress) * 0.75;
+      // ==========================================
+      // 3. KHÓI TRẦM HƯƠNG HỮU CƠ (ORGANIC VOLUMETRIC SMOKE)
+      // TUYỆT ĐỐI KHÔNG DÙNG ĐƯỜNG KẺ VECTOR CỨNG, MÀ LÀ TỪNG CỤM KHÓI MỜ BẢNG LẢNG
+      // ==========================================
+      const censerMouthX = imgOffsetX + 368 * scale + imgShiftX;
+      const censerMouthY = imgOffsetY + 468 * scale + imgShiftY;
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 205, 80, ${spAlpha})`;
-        ctx.shadowColor = "#ffb300";
-        ctx.shadowBlur = 4;
-        ctx.fill();
-        ctx.restore();
+      // Sinh cụm khói mờ mới theo nhịp thở của trầm
+      if (Math.random() < 0.6) {
+        smokePuffs.push({
+          x: censerMouthX + (Math.random() - 0.5) * 5 * scale,
+          y: censerMouthY - 4 * scale,
+          vx: (Math.random() - 0.5) * 0.12,
+          vy: -(0.75 + Math.random() * 0.45) * scale,
+          radius: 3.0 * scale,
+          maxRadius: (18 + Math.random() * 16) * scale,
+          alpha: 0,
+          maxAlpha: 0.18 + Math.random() * 0.12,
+          age: 0,
+          maxAge: 240 + Math.random() * 80,
+          swayFreq: 0.0016 + Math.random() * 0.0008,
+          swayAmp: 0.45 + Math.random() * 0.35,
+          seed: Math.random() * 100,
+        });
       }
 
-      // ==========================================
-      // 2. KHÔNG GIAN BỤI VÀNG LINH THIÊNG (ATMOSPHERIC GOLDEN DUST)
-      // Chuyển động Parallax lớp tiền cảnh (+26px, +20px) tạo chiều sâu 3D
-      // ==========================================
-      const dustShiftX = px * 28;
-      const dustShiftY = py * 22;
+      ctx.save();
+      // Hòa trộn mềm mại với ảnh nền (không đè bẹp ảnh gốc)
+      for (let i = smokePuffs.length - 1; i >= 0; i--) {
+        const p = smokePuffs[i];
+        p.age++;
 
-      dustMotes.forEach((mote) => {
+        if (p.age >= p.maxAge) {
+          smokePuffs.splice(i, 1);
+          continue;
+        }
+
+        const prog = p.age / p.maxAge;
+        const naturalSway = Math.sin(now * p.swayFreq + p.seed + p.y * 0.008) * p.swayAmp * (1 + prog * 1.5) * scale;
+
+        p.x += p.vx + naturalSway;
+        p.y += p.vy;
+        p.radius = 3.0 * scale + (p.maxRadius - 3.0 * scale) * Math.pow(prog, 0.65);
+
+        // Đường cong mờ dần tự nhiên theo thời gian
+        if (prog < 0.2) {
+          p.alpha = (prog / 0.2) * p.maxAlpha;
+        } else {
+          p.alpha = Math.max(0, (1 - (prog - 0.2) / 0.8) * p.maxAlpha);
+        }
+
+        const smokeGrad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
+        smokeGrad.addColorStop(0, `rgba(248, 246, 242, ${p.alpha})`);
+        smokeGrad.addColorStop(0.45, `rgba(240, 236, 230, ${p.alpha * 0.55})`);
+        smokeGrad.addColorStop(0.85, `rgba(235, 230, 222, ${p.alpha * 0.15})`);
+        smokeGrad.addColorStop(1, "rgba(230, 225, 218, 0)");
+
+        ctx.fillStyle = smokeGrad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // ==========================================
+      // 4. HƠI NƯỚC ẤM BÊN CHÉN TRÀ SEN (MỎNG MANH, DỊU DÀNG)
+      // ==========================================
+      const teaCupX = imgOffsetX + 505 * scale + imgShiftX;
+      const teaCupY = imgOffsetY + 620 * scale + imgShiftY;
+
+      if (Math.random() < 0.3) {
+        teaSteam.push({
+          x: teaCupX + (Math.random() - 0.5) * 4 * scale,
+          y: teaCupY - 2 * scale,
+          vx: (Math.random() - 0.5) * 0.1,
+          vy: -(0.55 + Math.random() * 0.3) * scale,
+          radius: 1.8 * scale,
+          alpha: 0,
+          maxAlpha: 0.16 + Math.random() * 0.1,
+          age: 0,
+          maxAge: 70 + Math.random() * 30,
+        });
+      }
+
+      ctx.save();
+      for (let t = teaSteam.length - 1; t >= 0; t--) {
+        const tp = teaSteam[t];
+        tp.age++;
+        if (tp.age >= tp.maxAge) {
+          teaSteam.splice(t, 1);
+          continue;
+        }
+        const prog = tp.age / tp.maxAge;
+        tp.x += tp.vx + Math.sin(now * 0.003 + tp.age * 0.05) * 0.2 * scale;
+        tp.y += tp.vy;
+        tp.alpha = (1 - prog) * tp.maxAlpha;
+
+        const steamGrad = ctx.createRadialGradient(tp.x, tp.y, 0, tp.x, tp.y, tp.radius * (1 + prog * 2.0));
+        steamGrad.addColorStop(0, `rgba(255, 255, 255, ${tp.alpha})`);
+        steamGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+
+        ctx.fillStyle = steamGrad;
+        ctx.beginPath();
+        ctx.arc(tp.x, tp.y, tp.radius * (1 + prog * 2.0), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // ==========================================
+      // 5. CÁNH SEN RƠI THANH THOÁT (TỰ NHIÊN, KHÔNG LỐ BỊCH)
+      // ==========================================
+      ctx.save();
+      lotusPetals.forEach((petal) => {
+        petal.y += petal.speedY;
+        petal.x += petal.speedX + Math.sin(now * 0.0014 + petal.swaySeed) * 0.00025;
+        petal.rotation += petal.rotSpeed;
+
+        if (petal.y > 1.05) {
+          petal.y = -0.05;
+          petal.x = Math.random() * 0.85;
+        }
+        if (petal.x > 1.05) petal.x = -0.05;
+
+        const drawX = petal.x * width + imgShiftX * 0.6;
+        const drawY = petal.y * height + imgShiftY * 0.6;
+
+        if (drawX < -20 || drawX > width + 20 || drawY < -20 || drawY > height + 20) return;
+
+        ctx.save();
+        ctx.translate(drawX, drawY);
+        ctx.rotate(petal.rotation);
+
+        ctx.beginPath();
+        ctx.moveTo(0, -petal.size * scale);
+        ctx.bezierCurveTo(petal.size * 0.5 * scale, -petal.size * 0.3 * scale, petal.size * 0.55 * scale, petal.size * 0.5 * scale, 0, petal.size * scale);
+        ctx.bezierCurveTo(-petal.size * 0.55 * scale, petal.size * 0.5 * scale, -petal.size * 0.5 * scale, -petal.size * 0.3 * scale, 0, -petal.size * scale);
+
+        const petalGrad = ctx.createLinearGradient(0, -petal.size * scale, 0, petal.size * scale);
+        petalGrad.addColorStop(0, "rgba(255, 200, 210, 0.55)");
+        petalGrad.addColorStop(0.6, "rgba(255, 235, 240, 0.45)");
+        petalGrad.addColorStop(1, "rgba(255, 255, 255, 0.65)");
+        ctx.fillStyle = petalGrad;
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+
+      // ==========================================
+      // 6. BỤI NẮNG MAI LI TI (SUNLIT DUST MOTES - NHỎ, THẬT NHƯ ÁNH SÁNG NGOÀI ĐỜI)
+      // ==========================================
+      const dustShiftX = px * 20;
+      const dustShiftY = py * 16;
+
+      ctx.save();
+      sunlitMotes.forEach((mote) => {
         mote.y -= mote.speedY;
-        mote.x += Math.sin(now * 0.0008 + mote.seed) * 0.00025;
+        mote.x += Math.sin(now * 0.0008 + mote.seed) * 0.0002;
         if (mote.y < -0.05) {
           mote.y = 1.05;
           mote.x = Math.random();
@@ -770,248 +926,46 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         const moteDrawX = mote.x * width + dustShiftX;
         const moteDrawY = mote.y * height + dustShiftY;
 
-        if (moteDrawX < -20 || moteDrawX > width + 20 || moteDrawY < -20 || moteDrawY > height + 20) return;
+        if (moteDrawX < -10 || moteDrawX > width + 10 || moteDrawY < -10 || moteDrawY > height + 10) return;
 
         const pulse = 0.5 + 0.5 * Math.sin(now * mote.pulseSpeed + mote.seed);
-        const moteAlpha = mote.baseAlpha * pulse;
+        const moteAlpha = mote.baseAlpha * pulse * 0.65;
+
+        ctx.beginPath();
+        ctx.arc(moteDrawX, moteDrawY, mote.size * scale, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 245, 210, ${moteAlpha})`;
+        ctx.shadowColor = "rgba(254, 240, 138, 0.5)";
+        ctx.shadowBlur = 2 * scale;
+        ctx.fill();
+      });
+      ctx.restore();
+
+      // ==========================================
+      // 7. HOA LỬA HOA SEN RỰC RỠ KHI CHẠM / CLICK
+      // ==========================================
+      for (let j = sparksRef.current.length - 1; j >= 0; j--) {
+        const s = sparksRef.current[j];
+        s.life++;
+        if (s.life >= s.maxLife) {
+          sparksRef.current.splice(j, 1);
+          continue;
+        }
+        s.x += s.vx;
+        s.y += s.vy;
+        const sProgress = s.life / s.maxLife;
+        const sAlpha = (1 - sProgress) * 0.85;
 
         ctx.save();
-        const moteGrad = ctx.createRadialGradient(moteDrawX, moteDrawY, 0, moteDrawX, moteDrawY, mote.size * 2.6);
-        moteGrad.addColorStop(0, `rgba(255, 238, 180, ${moteAlpha})`);
-        moteGrad.addColorStop(0.45, `rgba(245, 190, 80, ${moteAlpha * 0.65})`);
-        moteGrad.addColorStop(1, "rgba(220, 150, 40, 0)");
-
-        ctx.fillStyle = moteGrad;
         ctx.beginPath();
-        ctx.arc(moteDrawX, moteDrawY, mote.size * 2.6, 0, Math.PI * 2);
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, ${220 - sProgress * 50}, 110, ${sAlpha})`;
+        ctx.shadowColor = "#f59e0b";
+        ctx.shadowBlur = 4;
         ctx.fill();
         ctx.restore();
-      });
-
-      // ==========================================
-      // 3. 3 NÉN NHANG & KHÓI TRẦM KHI ĐĂNG NHẬP THÀNH CÔNG
-      // ==========================================
-      if (isSuccess) {
-        // Tâm miệng lư hương (điểm cắm nhang vào tro)
-        const censerMouthX = imgOffsetX + 837 * scale + imgShiftX;
-        const censerMouthY = imgOffsetY + 673 * scale + imgShiftY;
-        const stickLength = 120 * scale;
-
-        // 3 nén nhang cắm trang nghiêm trong miệng lư đồng
-        const stickConfigs = [
-          { baseXOffset: -3.5 * scale, tipXOffset: -9.5 * scale },
-          { baseXOffset: 0, tipXOffset: 0 },
-          { baseXOffset: 3.5 * scale, tipXOffset: 9.5 * scale },
-        ];
-
-        const tips: { x: number; y: number }[] = [];
-
-        stickConfigs.forEach((cfg) => {
-          const baseX = censerMouthX + cfg.baseXOffset;
-          const baseY = censerMouthY;
-          const tipX = censerMouthX + cfg.tipXOffset;
-          const tipY = censerMouthY - stickLength;
-
-          tips.push({ x: tipX, y: tipY });
-
-          ctx.save();
-
-          // Bóng mờ chân thực
-          ctx.beginPath();
-          ctx.moveTo(baseX + 1, baseY);
-          ctx.lineTo(tipX + 1, tipY);
-          ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
-          ctx.lineWidth = 2.2 * scale;
-          ctx.stroke();
-
-          // Thân nén nhang màu trầm hương tự nhiên
-          ctx.beginPath();
-          ctx.moveTo(baseX, baseY);
-          ctx.lineTo(tipX, tipY);
-          const stickGrad = ctx.createLinearGradient(baseX, baseY, tipX, tipY);
-          stickGrad.addColorStop(0, "#422813");
-          stickGrad.addColorStop(0.3, "#6e4525");
-          stickGrad.addColorStop(0.8, "#80532e");
-          stickGrad.addColorStop(1, "#503217");
-          ctx.strokeStyle = stickGrad;
-          ctx.lineWidth = 2.0 * scale;
-          ctx.lineCap = "round";
-          ctx.stroke();
-
-          // Chân tăm đỏ son truyền thống ở gốc cắm
-          ctx.beginPath();
-          ctx.moveTo(baseX, baseY);
-          ctx.lineTo(baseX + (tipX - baseX) * 0.18, baseY + (tipY - baseY) * 0.18);
-          ctx.strokeStyle = "#8b1e28";
-          ctx.lineWidth = 1.8 * scale;
-          ctx.stroke();
-
-          // ĐẦU NÉN NHANG
-          if (isIncenseLit) {
-            // KHI ĐÃ ĐƯỢC CHÂM LỬA: Than đỏ rực, có mẩu tàn tro và hào quang ấm
-            const emberPulse = 0.85 + 0.18 * Math.sin(now * 0.0055 + cfg.tipXOffset);
-
-            // Mẩu tàn tro mảnh
-            ctx.beginPath();
-            ctx.moveTo(tipX, tipY);
-            ctx.lineTo(tipX + (cfg.tipXOffset > 0 ? 0.8 : -0.8) * scale, tipY - 3.8 * scale);
-            ctx.strokeStyle = "rgba(220, 218, 214, 0.95)";
-            ctx.lineWidth = 1.6 * scale;
-            ctx.lineCap = "round";
-            ctx.stroke();
-
-            // Đốm than đỏ hồng âm ỉ
-            ctx.beginPath();
-            ctx.arc(tipX, tipY - 0.5 * scale, 1.6 * scale, 0, Math.PI * 2);
-            const emberGrad = ctx.createRadialGradient(
-              tipX,
-              tipY - 0.5 * scale,
-              0,
-              tipX,
-              tipY - 0.5 * scale,
-              2.2 * scale
-            );
-            emberGrad.addColorStop(0, `rgba(255, 250, 225, ${emberPulse})`);
-            emberGrad.addColorStop(0.35, `rgba(255, 95, 20, ${emberPulse * 0.95})`);
-            emberGrad.addColorStop(0.85, `rgba(195, 25, 0, ${emberPulse * 0.8})`);
-            emberGrad.addColorStop(1, "rgba(195, 25, 0, 0)");
-            ctx.fillStyle = emberGrad;
-            ctx.fill();
-
-            // Ánh hào quang ấm lung linh
-            ctx.beginPath();
-            ctx.arc(tipX, tipY - 0.5 * scale, 7.5 * scale, 0, Math.PI * 2);
-            const haloGrad = ctx.createRadialGradient(
-              tipX,
-              tipY - 0.5 * scale,
-              0,
-              tipX,
-              tipY - 0.5 * scale,
-              7.5 * scale
-            );
-            haloGrad.addColorStop(0, `rgba(255, 140, 30, ${emberPulse * 0.4})`);
-            haloGrad.addColorStop(1, "rgba(255, 90, 0, 0)");
-            ctx.fillStyle = haloGrad;
-            ctx.fill();
-          } else {
-            // KHI CHƯA CHÂM: Đầu nhang có vòng ánh sáng vàng ấm nhịp thở mời gọi chạm
-            const breathPulse = 0.5 + 0.5 * Math.sin(now * 0.0035);
-            ctx.beginPath();
-            ctx.arc(tipX, tipY - 1.5 * scale, 4.5 * scale, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(251, 191, 36, ${0.45 * breathPulse})`;
-            ctx.fill();
-
-            ctx.beginPath();
-            ctx.arc(tipX, tipY - 1.5 * scale, 1.5 * scale, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(254, 240, 138, ${0.8 * breathPulse})`;
-            ctx.fill();
-          }
-
-          ctx.restore();
-        });
-
-
-
-        // KHÓI TRẦM VẬT LÝ HẠT MỜ (Khi đã thắp)
-        if (isIncenseLit && tips.length === 3) {
-          tips.forEach((tip) => {
-            if (Math.random() < 0.65) {
-              particles.push({
-                x: tip.x + (Math.random() - 0.5) * 1.0 * scale,
-                y: tip.y - 3.8 * scale,
-                vx: (Math.random() - 0.5) * 0.09,
-                vy: -(0.9 + Math.random() * 0.5) * scale,
-                radius: 0.9 * scale,
-                maxRadius: (7 + Math.random() * 8) * scale,
-                alpha: 0,
-                maxAlpha: 0.065 + Math.random() * 0.035,
-                age: 0,
-                maxAge: 230 + Math.random() * 90,
-                swirlSpeed: 0.85 + Math.random() * 0.6,
-                seed: Math.random() * 100,
-                shade: 242 + Math.floor(Math.random() * 12),
-              });
-            }
-
-            if (Math.random() < 0.015) {
-              sparksRef.current.push({
-                x: tip.x + (Math.random() - 0.5) * 1.5 * scale,
-                y: tip.y - 3.8 * scale,
-                vx: (Math.random() - 0.5) * 0.35,
-                vy: -(1.1 + Math.random() * 0.9) * scale,
-                size: (0.7 + Math.random() * 0.5) * scale,
-                life: 0,
-                maxLife: 26 + Math.random() * 18,
-              });
-            }
-          });
-
-          // Vẽ hạt khói trầm
-          for (let i = particles.length - 1; i >= 0; i--) {
-            const p = particles[i];
-            p.age++;
-
-            if (p.age >= p.maxAge) {
-              particles.splice(i, 1);
-              continue;
-            }
-
-            const progress = p.age / p.maxAge;
-            const turbulence =
-              Math.sin(now * 0.0014 * p.swirlSpeed + p.seed + p.y * 0.011) * 0.38 +
-              Math.sin(now * 0.0025 + p.y * 0.023) * 0.16;
-
-            p.x += p.vx + turbulence * (0.2 + progress * 0.85) * scale;
-            p.y += p.vy;
-            p.radius = 0.9 * scale + (p.maxRadius - 0.9 * scale) * Math.pow(progress, 0.7);
-
-            if (progress < 0.18) {
-              p.alpha = (progress / 0.18) * p.maxAlpha;
-            } else {
-              p.alpha = Math.max(0, (1 - (progress - 0.18) / 0.82) * p.maxAlpha);
-            }
-
-            ctx.save();
-            const smokeGrad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
-            smokeGrad.addColorStop(0, `rgba(${p.shade}, ${p.shade - 2}, ${p.shade - 5}, ${p.alpha})`);
-            smokeGrad.addColorStop(0.5, `rgba(${p.shade - 8}, ${p.shade - 10}, ${p.shade - 12}, ${p.alpha * 0.45})`);
-            smokeGrad.addColorStop(1, "rgba(220, 216, 210, 0)");
-
-            ctx.fillStyle = smokeGrad;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-
-          // Vẽ tàn lửa li ti & chùm tia lửa mồi
-          for (let j = sparksRef.current.length - 1; j >= 0; j--) {
-            const s = sparksRef.current[j];
-            s.life++;
-            if (s.life >= s.maxLife) {
-              sparksRef.current.splice(j, 1);
-              continue;
-            }
-            s.x += s.vx;
-            s.y += s.vy;
-            const sProgress = s.life / s.maxLife;
-            const sAlpha = (1 - sProgress) * 0.85;
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(255, ${180 - sProgress * 80}, 50, ${sAlpha})`;
-            ctx.shadowColor = "#ff7043";
-            ctx.shadowBlur = 4;
-            ctx.fill();
-            ctx.restore();
-          }
-        }
       }
 
-      if (!reducedMotion) {
-        animId = requestAnimationFrame(render);
-      }
+      animId = requestAnimationFrame(render);
     };
 
     const stopAnimation = () => {
@@ -1023,12 +977,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
     const startAnimation = () => {
       if (disposed || document.hidden || animId !== null) return;
-
-      if (reducedMotion) {
-        render(0);
-      } else {
-        animId = requestAnimationFrame(render);
-      }
+      animId = requestAnimationFrame(render);
     };
 
     const handleVisibilityChange = () => {
@@ -1039,25 +988,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       }
     };
 
-    document.addEventListener(
-      "visibilitychange",
-      handleVisibilityChange
-    );
-
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     startAnimation();
 
     return () => {
       disposed = true;
       stopAnimation();
-
-      document.removeEventListener(
-        "visibilitychange",
-        handleVisibilityChange
-      );
-
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
-  }, [isSuccess, isIncenseLit, reducedMotion]);
+  }, [isSuccess, isIncenseLit]);
 
   // Xử lý submit email
   const handleSubmit = (e: React.FormEvent) => {
@@ -1134,7 +1074,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       className={`split-login-viewport relative flex-col lg:flex-row text-ink transition-all duration-700 motion-reduce:transition-none ${
         isSuccess
           ? "login-success-screen min-h-screen fixed inset-0 z-50 bg-stone-950"
-          : "min-h-[calc(100vh-73px)] lg:h-[calc(100dvh-73px)] lg:max-h-[calc(100dvh-73px)]"
+          : "h-screen min-h-screen lg:h-dvh lg:min-h-dvh lg:max-h-dvh"
       }`}
     >
       {/* KHÔNG GIAN BÀN THỜ GIA TIÊN & LƯ HƯƠNG (CINEMATIC TUYỆT ĐỐI KHÔNG CHỮ KHI THÀNH CÔNG) */}
@@ -1143,26 +1083,40 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         aria-label="Không gian thanh tịnh bàn thờ và lư hương"
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        onClick={isSuccess ? handleLightIncense : undefined}
         className={`split-login-left login-cinematic-left relative flex-col justify-end select-none bg-stone-950 transition-all duration-1000 ease-out motion-reduce:transition-none overflow-hidden ${
           isSuccess
-            ? "w-full h-full min-h-screen z-30 cursor-pointer"
+            ? "w-full h-full min-h-screen z-30"
             : "w-full lg:w-[60%] h-48 sm:h-64 lg:h-full shrink-0 min-h-[200px] lg:min-h-0"
         }`}
       >
-        {onBack && !isSuccess && (
-          <div className="split-left-back-wrapper">
+        {/* Cụm Điều hướng & Nhận diện Thương hiệu Logo Lư Hương Thuần Việt */}
+        <div className="absolute top-5 left-5 z-30 flex items-center gap-2.5">
+          {onBack && !isSuccess && (
             <button
               type="button"
               onClick={onBack}
-              className="split-back-btn"
-              title="Quay lại"
-              aria-label="Quay lại"
+              className="split-back-btn shrink-0"
+              title="Quay lại trang chủ"
+              aria-label="Quay lại trang chủ"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-          </div>
-        )}
+          )}
+
+          {!isSuccess && (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-stone-950/50 hover:bg-stone-950/70 backdrop-blur-md border border-amber-400/35 shadow-lg select-none transition-all">
+              <img src="/logo.png" alt="Logo Lư Hương" className="w-5 h-5 object-contain shrink-0 drop-shadow-sm" />
+              <div className="flex flex-col leading-none">
+                <span className="font-serif text-xs font-bold text-amber-100 tracking-wide">
+                  Tin Lắm Tâm Linh
+                </span>
+                <span className="text-[9px] text-amber-300/80 font-serif italic mt-0.5">
+                  Vạn sự tùy duyên
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Nút bật/tắt tiếng chuông chỉ hiện trong cảnh sau đăng nhập */}
         <div className={`absolute top-4 right-4 z-40 flex items-center gap-2 ${isSuccess ? "" : "hidden"}`}>
@@ -1200,7 +1154,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
         )}
 
-        {/* NÚT VÀO NGAY GÓC PHẢI DƯỚI (SIÊU NHỎ GỌN, KHÔNG CHỮ RƯỜM RÀ, KHÔNG CHE LƯ HƯƠNG) */}
+        {/* NÚT VÀO NGAY GÓC PHẢI DƯỚI */}
         {isSuccess && (
           <div className="absolute bottom-6 right-6 z-40">
             <button
@@ -1219,10 +1173,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
         )}
 
-        {/* Ảnh nền bàn thờ gia tiên với hiệu ứng Parallax 2.5D */}
+        {/* Bức tranh Chốn Thiền Tự Thuần Việt với hiệu ứng Parallax 2.5D */}
         <img
-          src="/images/login-celestial-left.jpg"
-          alt="Tin vào những điều tốt lành - không gian mây ngàn tiên cảnh thanh tịnh"
+          src="/images/login-vietnamese-sanctuary.jpg"
+          alt="Chốn Thiền Tự Thuần Việt - Tin Lắm Tâm Linh"
           style={{
             transform: reducedMotion
               ? "scale(1.02)"
@@ -1231,7 +1185,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               ? "none"
               : "transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1)",
           }}
-          className={`absolute inset-0 w-full h-full object-cover object-center pointer-events-none will-change-transform ${
+          className={`absolute inset-0 w-full h-full object-cover object-[32%_center] pointer-events-none will-change-transform ${
             isSuccess ? "filter brightness(1.05)" : ""
           }`}
         />
@@ -1248,13 +1202,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           className="absolute inset-0 w-full h-full pointer-events-none z-20"
         />
 
-        {/* Lớp bóng đổ & đường nẹp chỉ đồng kim phân cách giữa 2 cột */}
-        {!isSuccess && (
-          <>
-            <div className="absolute inset-y-0 right-0 w-12 bg-gradient-to-r from-transparent to-black/40 pointer-events-none hidden lg:block z-20" />
-            <div className="absolute inset-y-0 right-0 w-[1.5px] bg-gradient-to-b from-transparent via-amber-400/60 to-transparent shadow-[0_0_8px_rgba(251,191,36,0.35)] hidden lg:block z-30 pointer-events-none" />
-          </>
-        )}
+
 
       </section>
 
@@ -1264,58 +1212,72 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         className={`split-login-right relative transition-all duration-700 ease-in-out motion-reduce:transition-none ${
           isSuccess
             ? "opacity-0 translate-x-12 pointer-events-none w-0 h-0 p-0 overflow-hidden flex-none"
-            : "w-full lg:w-[40%] shrink-0 flex flex-col justify-center items-center opacity-100 translate-x-0 lg:h-full lg:max-h-full px-4 sm:px-8 py-6"
+            : "w-full lg:w-[40%] shrink-0 flex flex-col justify-start items-center opacity-100 translate-x-0 lg:h-full lg:max-h-full px-3.5 sm:px-6 py-2.5 sm:py-4 overflow-y-auto"
         }`}
       >
-        {/* Topbar: Thỉnh chuông tĩnh tâm */}
-        <div className="w-full max-w-[430px] flex justify-end mb-3 sm:mb-4 relative z-20">
-          <button
-            type="button"
-            onClick={playZenBellSound}
-            className="group inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-stone-900/80 hover:bg-white dark:hover:bg-stone-850 border border-amber-600/35 hover:border-amber-500 text-amber-900 dark:text-amber-200 text-xs font-medium shadow-xs hover:shadow-md transition-all hover:scale-[1.02] cursor-pointer backdrop-blur-md"
-            title="Thỉnh một tiếng chuông an định tâm hồn"
-            aria-label="Thỉnh chuông tĩnh tâm"
-          >
-            <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 group-hover:rotate-12 transition-transform" />
-            <span>Thỉnh chuông</span>
-          </button>
-        </div>
+        <div className="my-auto w-full max-w-[420px] flex flex-col items-center py-1">
+          {/* THẺ BÀI AN YÊN (SANCTUARY CARD) — KHUNG SƠN MÀI / GIẤY DÓ ÉP KIM SANG TRỌNG */}
+          <div className="relative z-10 w-full rounded-2.5xl p-5 sm:p-6 bg-white/88 dark:bg-[#181316]/88 backdrop-blur-2xl border border-amber-900/10 dark:border-amber-400/20 shadow-[0_20px_50px_-10px_rgba(45,20,10,0.12),0_0_0_1px_rgba(212,175,55,0.22)] transition-all">
+            {/* 4 Góc kim chi hoa văn cổ điển */}
+            <div className="absolute top-2 left-2 w-3.5 h-3.5 border-t-2 border-l-2 border-amber-500/40 rounded-tl-sm pointer-events-none" />
+            <div className="absolute top-2 right-2 w-3.5 h-3.5 border-t-2 border-r-2 border-amber-500/40 rounded-tr-sm pointer-events-none" />
+            <div className="absolute bottom-2 left-2 w-3.5 h-3.5 border-b-2 border-l-2 border-amber-500/40 rounded-bl-sm pointer-events-none" />
+            <div className="absolute bottom-2 right-2 w-3.5 h-3.5 border-b-2 border-r-2 border-amber-500/40 rounded-br-sm pointer-events-none" />
 
-        {/* THẺ BÀI AN YÊN (SANCTUARY CARD) — KHUNG SƠN MÀI / GIẤY DÓ ÉP KIM SANG TRỌNG */}
-        <div className="relative z-10 w-full max-w-[430px] rounded-3xl p-6 sm:p-7.5 bg-white/90 dark:bg-[#1a1417]/90 backdrop-blur-xl border border-amber-900/10 dark:border-amber-400/20 shadow-[0_20px_50px_-10px_rgba(45,20,10,0.1),0_0_0_1px_rgba(212,175,55,0.22)] transition-all">
-          {/* 4 Góc kim chi hoa văn cổ điển (Ornamental Brass Corner Brackets) */}
-          <div className="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t-2 border-l-2 border-amber-500/40 rounded-tl-sm pointer-events-none" />
-          <div className="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t-2 border-r-2 border-amber-500/40 rounded-tr-sm pointer-events-none" />
-          <div className="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b-2 border-l-2 border-amber-500/40 rounded-bl-sm pointer-events-none" />
-          <div className="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b-2 border-r-2 border-amber-500/40 rounded-br-sm pointer-events-none" />
+            {/* TIÊU ĐỀ TRANG NHÃ KÈM DẤU ẤN TRIỆN SON KHẮC GỖ VÀ NÚT THỈNH CHUÔNG */}
+            <div className="split-form-header mb-3 sm:mb-3.5">
+              <div className="split-form-title-row flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div 
+                    className="w-8.5 h-8.5 rounded-xl bg-gradient-to-br from-[#9e2431] via-[#851924] to-[#5a1017] border border-amber-400/80 ring-2 ring-amber-400/30 shadow-[0_3px_10px_rgba(158,36,49,0.38)] flex items-center justify-center shrink-0 select-none"
+                    title="Triện son An"
+                  >
+                    <span className="font-serif font-black text-amber-100 text-sm tracking-tight leading-none">
+                      安
+                    </span>
+                  </div>
+                  <div>
+                    <h1 className="font-serif text-[1.45rem] sm:text-[1.65rem] font-bold text-ink tracking-tight leading-tight">
+                      Trở về an yên
+                    </h1>
+                  </div>
+                </div>
 
-          {/* TIÊU ĐỀ TRANG NHÃ KÈM DẤU ẤN TRIỆN SON KHẮC GỖ */}
-          <div className="split-form-header mb-4 sm:mb-5">
-            <div className="split-form-title-row flex items-center gap-3">
-              <div 
-                className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#a62432] via-[#851924] to-[#5c1018] border border-amber-400/70 ring-2 ring-amber-400/30 shadow-[0_3px_10px_rgba(166,36,50,0.35)] flex items-center justify-center shrink-0 select-none"
-                title="Triện son An"
-              >
-                <span className="font-serif font-black text-amber-100 text-sm tracking-tight leading-none">
-                  安
-                </span>
+                {/* Nút thỉnh chuông tĩnh tâm tích hợp trang nhã trong Card */}
+                <button
+                  type="button"
+                  onClick={handleRingBell}
+                  className={`group relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all duration-300 cursor-pointer backdrop-blur-md shrink-0 ${
+                    isRinging
+                      ? "bg-amber-500/25 border-amber-500/80 text-amber-950 dark:text-amber-100 shadow-[0_0_18px_rgba(245,158,11,0.4)] scale-105"
+                      : "bg-amber-500/10 hover:bg-amber-500/20 border-amber-600/30 hover:border-amber-500 text-amber-900 dark:text-amber-200 shadow-2xs hover:scale-[1.02]"
+                  }`}
+                  title="Thỉnh một tiếng chuông an định tâm hồn"
+                  aria-label="Thỉnh chuông tĩnh tâm"
+                >
+                  {isRinging && (
+                    <span className="absolute inset-0 rounded-full border border-amber-400/70 animate-ping pointer-events-none" />
+                  )}
+                  <Bell className={`w-3.5 h-3.5 text-amber-600 dark:text-amber-400 transition-transform ${isRinging ? "rotate-12 scale-110" : "group-hover:rotate-12"}`} />
+                  <span className="font-serif text-[11px] font-semibold tracking-wide">
+                    {isRinging ? "Tĩnh tâm…" : "Thỉnh chuông"}
+                  </span>
+                </button>
               </div>
-              <div>
-                <h1 className="font-serif text-[1.65rem] sm:text-[1.85rem] font-bold text-ink tracking-tight leading-tight">
-                  Đăng nhập
-                </h1>
+
+              {/* DÒNG THỞ ĐỘNG (DYNAMIC BREATHING LINE) — KHÔNG ĐẺ THÊM CHỮ, BIẾN HÓA ÊM ĐỀM */}
+              <div className="mt-1.5 min-h-[1.25rem] flex items-center overflow-hidden">
+                {zenBlessing ? (
+                  <p className="text-xs font-serif italic text-amber-800 dark:text-amber-300 tracking-wide animate-fade-in transition-all">
+                    ✦ {zenBlessing} ✦
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted leading-relaxed transition-all">
+                    {getTimeBasedGreeting()}
+                  </p>
+                )}
               </div>
             </div>
-            <p className="text-xs sm:text-[13px] text-muted mt-1 leading-relaxed">
-              Đăng nhập để truy cập nội dung và dữ liệu bạn đã lưu trong tài khoản.
-            </p>
-            {/* Đường chỉ hoa văn ánh kim */}
-            <div className="flex items-center gap-2 mt-2.5">
-              <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-500/30 to-amber-500/10" />
-              <span className="text-amber-600/70 dark:text-amber-400/70 text-[9px]">✤</span>
-              <span className="h-px flex-1 bg-gradient-to-l from-transparent via-amber-500/30 to-amber-500/10" />
-            </div>
-          </div>
 
           {/* THÔNG BÁO TÁC VỤ ĐANG CHỜ (NẾU CÓ) */}
           {pendingSignalMood && (
@@ -1365,16 +1327,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
 
           {/* FORM NHẬP LIỆU GỌN GÀNG, ĐẸP MẮT */}
-          <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-3.5">
+          <form onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
             <div>
               <label
                 htmlFor="login-email"
-                className="block text-xs font-semibold text-ink mb-1 tracking-wide"
+                className="block text-[11px] sm:text-xs font-semibold text-ink mb-1 tracking-wide"
               >
                 Email
               </label>
               <div className="relative group">
-                <Mail className="w-4 h-4 text-stone-400 group-focus-within:text-amber-600 dark:group-focus-within:text-amber-400 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="w-4 h-4 text-stone-400 group-focus-within:text-amber-600 dark:group-focus-within:text-amber-400 transition-colors absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="login-email"
                   name="email"
@@ -1385,7 +1347,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="tenban@domain.com"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-base sm:text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-xs disabled:opacity-60"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-2xs disabled:opacity-60"
                 />
               </div>
             </div>
@@ -1394,7 +1356,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <div className="flex items-center justify-between mb-1">
                 <label
                   htmlFor="login-password"
-                  className="text-xs font-semibold text-ink tracking-wide"
+                  className="text-[11px] sm:text-xs font-semibold text-ink tracking-wide"
                 >
                   Mật khẩu
                 </label>
@@ -1403,14 +1365,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     type="button"
                     onClick={onGoToForgotPassword}
                     disabled={isSubmitting}
-                    className="text-xs text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 hover:underline cursor-pointer disabled:opacity-50 font-medium"
+                    className="text-[11px] text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 hover:underline cursor-pointer disabled:opacity-50 font-medium"
                   >
                     Quên mật khẩu?
                   </button>
                 )}
               </div>
               <div className="relative group">
-                <Lock className="w-4 h-4 text-stone-400 group-focus-within:text-amber-600 dark:group-focus-within:text-amber-400 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="w-4 h-4 text-stone-400 group-focus-within:text-amber-600 dark:group-focus-within:text-amber-400 transition-colors absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="login-password"
                   name="password"
@@ -1421,22 +1383,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full h-11 pl-10 pr-11 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-base sm:text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-xs disabled:opacity-60"
+                  className="w-full h-10 pl-9 pr-10 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-2xs disabled:opacity-60"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                   disabled={isSubmitting}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 cursor-pointer disabled:opacity-50 transition-colors p-1"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 cursor-pointer disabled:opacity-50 transition-colors p-1"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
 
-            {/* Checkbox nhớ tài khoản / ghi nhớ đăng nhập */}
-            <div className="flex flex-col gap-1 pt-0.5 pb-0.5">
+            {/* Checkbox nhớ tài khoản / duy trì đăng nhập an tâm */}
+            <div className="pt-0.5 pb-0.5">
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -1444,25 +1406,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   checked={rememberEmail}
                   disabled={isSubmitting}
                   onChange={(e) => setRememberEmail(e.target.checked)}
-                  className="w-4 h-4 rounded border-stone-300 text-accent accent-[#8f202b] focus:ring-amber-500/30 cursor-pointer"
+                  className="w-3.5 h-3.5 rounded border-stone-300 text-accent accent-[#8f202b] focus:ring-amber-500/30 cursor-pointer"
                 />
                 <label
                   htmlFor="remember-email"
                   className="text-xs text-muted cursor-pointer select-none font-medium"
                 >
-                  Ghi nhớ email và duy trì đăng nhập trên thiết bị này
+                  Duy trì đăng nhập an tâm trên thiết bị này
                 </label>
               </div>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400 pl-6 leading-relaxed">
-                Chỉ bật tính năng này trên thiết bị cá nhân.
-              </p>
             </div>
 
             {/* Nút bấm Đăng nhập chính sơn mài ánh kim cao cấp */}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="group relative w-full h-11.5 rounded-xl bg-gradient-to-r from-[#8f202b] via-[#a62432] to-[#781721] hover:from-[#7e1923] hover:via-[#95202c] hover:to-[#68131b] border border-amber-300/50 text-[#fffaf0] font-serif text-[15px] font-semibold tracking-wide flex items-center justify-center gap-2 transition-all motion-reduce:transition-none shadow-[0_4px_18px_rgba(143,32,43,0.32),0_0_10px_rgba(212,175,55,0.18)] hover:shadow-[0_6px_26px_rgba(143,32,43,0.46),0_0_16px_rgba(212,175,55,0.32)] overflow-hidden cursor-pointer disabled:opacity-60 active:scale-[0.99]"
+              className="group relative w-full h-10.5 sm:h-11 rounded-xl bg-gradient-to-r from-[#8f202b] via-[#a62432] to-[#781721] hover:from-[#7e1923] hover:via-[#95202c] hover:to-[#68131b] border border-amber-300/60 text-[#fffaf0] font-serif text-[14.5px] font-semibold tracking-wide flex items-center justify-center gap-2 transition-all motion-reduce:transition-none shadow-[0_3px_16px_rgba(143,32,43,0.32),0_0_10px_rgba(212,175,55,0.18)] hover:shadow-[0_5px_22px_rgba(143,32,43,0.45),0_0_14px_rgba(212,175,55,0.28)] overflow-hidden cursor-pointer disabled:opacity-60 active:scale-[0.99]"
             >
               {/* Ánh kim lướt nhẹ */}
               <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
@@ -1470,28 +1429,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-amber-200" />
-                  <span>Đang đăng nhập...</span>
+                  <span>Đang kết nối...</span>
                 </>
               ) : (
                 <>
-                  <LogIn className="w-4 h-4 text-amber-200" />
-                  <span>Đăng nhập</span>
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>Bước vào không gian</span>
                 </>
               )}
             </button>
 
             {/* Phân cách Hoặc */}
-            <div className="relative my-3 text-center">
+            <div className="relative my-2 text-center">
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-amber-900/10 dark:border-amber-400/15" />
               </div>
-              <span className="relative bg-white/95 dark:bg-[#1a1417] px-3 font-serif text-xs text-muted">
+              <span className="relative bg-white/95 dark:bg-[#181316] px-2.5 font-serif text-[11px] text-muted">
                 ✦ Hoặc ✦
               </span>
             </div>
 
             {/* Nút Đăng nhập bằng Google */}
-            <div className="relative w-full min-h-11 flex justify-center" aria-label="Đăng nhập bằng Google">
+            <div className="relative w-full min-h-9.5 flex justify-center" aria-label="Đăng nhập bằng Google">
               <div
                 ref={googleButtonRef}
                 className={`w-full flex justify-center ${googleButtonState === "ready" ? "" : "hidden"} ${isSubmitting ? "pointer-events-none opacity-60" : ""}`}
@@ -1502,7 +1461,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   type="button"
                   onClick={handleGoogleClick}
                   disabled={isSubmitting}
-                  className="w-full h-11 rounded-xl border border-stone-300 dark:border-stone-700 bg-white hover:bg-stone-50 dark:bg-stone-900 dark:hover:bg-stone-850 text-stone-700 dark:text-stone-200 font-medium text-sm flex items-center justify-center gap-2.5 transition-all shadow-2xs hover:shadow-xs hover:border-stone-400 cursor-pointer disabled:opacity-60 active:scale-[0.99]"
+                  className="w-full h-10 rounded-xl border border-stone-300 dark:border-stone-700 bg-white hover:bg-stone-50 dark:bg-stone-900 dark:hover:bg-stone-850 text-stone-700 dark:text-stone-200 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-2xs hover:shadow-xs hover:border-stone-400 cursor-pointer disabled:opacity-60 active:scale-[0.99]"
                 >
                   <svg className="w-4.5 h-4.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                     <path
@@ -1522,14 +1481,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                     />
                   </svg>
-                  <span>Tiếp tục với Google</span>
+                  <span>Tiếp tục cùng Google</span>
                 </button>
               )}
             </div>
           </form>
 
           {/* Chuyển sang Đăng ký */}
-          <div className="text-center text-xs text-muted mt-4 sm:mt-5 pt-3 border-t border-amber-900/10 dark:border-amber-400/15">
+          <div className="text-center text-xs text-muted mt-3 pt-2.5 border-t border-amber-900/10 dark:border-amber-400/15">
             <span>Chưa có tài khoản? </span>
             <button
               type="button"
@@ -1540,6 +1499,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               Tạo tài khoản →
             </button>
           </div>
+        </div>
         </div>
       </section>
     </div>
