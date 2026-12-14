@@ -1,5 +1,5 @@
 {
-  "name": "be",
+  "name": "tin-lam-tam-linh-be",
   "version": "1.0.0",
   "description": "Backend API for Tin Lam Tam Linh",
   "main": "src/server.js",
@@ -56,5 +56,10 @@
   "devDependencies": {
     "nodemon": "^3.1.14",
     "prisma": "^7.10.0"
-  }
+  },
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "packageManager": "npm@11.6.2"
 }

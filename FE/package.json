@@ -1,5 +1,5 @@
 {
-  "name": "react-example",
+  "name": "tin-lam-tam-linh-fe",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -41,5 +41,9 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
-  }
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "packageManager": "npm@11.6.2"
 }
