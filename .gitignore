@@ -1,0 +1,72 @@
+# Tin Lam Tam Linh
+
+# Environment
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Dependencies
+node_modules/
+
+# Build
+/dist/
+/FE/dist/
+/BE/dist/
+/FE/build/
+/BE/build/
+
+# Testing
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# Cache
+.cache/
+.vite/
+.turbo/
+.eslintcache
+*.tsbuildinfo
+
+# Logs
+*.log
+
+# Temporary files
+*.swp
+*.swo
+*.tmp
+*.bak
+*~
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local backups
+/*.zip
+/*.tar.gz
+/*.rar
+/*.7z
+/FE-ban-thu-cu-*/
+/TLTL-BACKUPS/
+
+# Deployment
+.vercel/
+
+# Database backups
+/*.dump
+/*.sql.gz
+
+# Backend uploads
+/BE/uploads/*
+!/BE/uploads/.gitkeep
+
+# Prisma generated files
+/BE/src/generated/prisma/*
+!/BE/src/generated/prisma/.gitkeep
+
+# Development tools
+.agents/
+.codex/
