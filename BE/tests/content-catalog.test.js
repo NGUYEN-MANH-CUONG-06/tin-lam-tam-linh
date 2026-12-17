@@ -118,7 +118,7 @@ test("culture pages continue past records that fail publication eligibility", as
     editorial_status: "PUBLISHED", members_only: false, image_url: null,
     content: {
       ...content,
-      review: { reviewerName: "Reviewer thật", reviewedOn: "2026-10-19", note: "Đã rà đúng phiên bản", rightsConfirmed: true, usageRights: "confirmed" },
+      review: { reviewerName: "Reviewer thật", reviewedOn: "2026-10-19", note: "Đã rà đúng phiên bản", rightsConfirmed: true, usageRights: "group-authored" },
     },
   };
   published.content.review.versionHash = cultureContentHash({ content: published.content, imageUrl: null });

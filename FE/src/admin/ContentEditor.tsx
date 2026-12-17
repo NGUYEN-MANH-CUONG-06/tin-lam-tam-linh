@@ -38,16 +38,20 @@ import {
   hasCompleteXamPoem,
   normalizeXamPoemLines,
 } from "../../../shared/xin-xam-publication.mjs";
-import { loadAdminList, type AdminRecord } from "../data/adminService";
+import { type AdminRecord } from "../data/adminService";
 import { loadXinXamOptions } from "../data/reflectionService";
 import { pushAdminOverlay } from "./adminNavigation";
 import { useTheme } from "../hooks/useTheme";
 import { toast } from "../components/ui/Toast";
-import {
-  type RegionType,
-} from "../data/xinXamData";
+import { type RegionType } from "../data/xinXamData";
 
 export type Kind = "culture" | "calendar" | "xam" | "rituals" | "prayers";
+const PRAYER_TITLE_LIMIT = 255;
+const PRAYER_CONTENT_LIMIT = 50_000;
+const PRAYER_WARNING_RATIO = 0.9;
+const PRAYER_SOURCE_URL_LIMIT = 2_000;
+const PRAYER_LOCATOR_MIN = 2;
+const PRAYER_LOCATOR_LIMIT = 500;
 const CONTENT_NOUN: Record<Kind, string> = {
   culture: "bài văn hóa",
   calendar: "sự kiện",
@@ -57,7 +61,17 @@ const CONTENT_NOUN: Record<Kind, string> = {
 };
 type Step = { title: string; description: string };
 type ChecklistDraft = { id: string; label: string };
-type RitualChoice = AdminRecord & { title: string };
+type RitualChoice = {
+  id: string;
+  title: string;
+  region: string | null;
+  category: string | null;
+};
+
+type RitualOptionsPage = {
+  items: RitualChoice[];
+  nextOffset: number | null;
+};
 type EditorialStatus = NonNullable<AdminRecord["editorial_status"]>;
 
 const EDITORIAL_STATUS_LABELS: Record<EditorialStatus, string> = {
@@ -110,12 +124,14 @@ const CULTURE_CATEGORIES = [
   "Tín ngưỡng dân gian",
 ];
 
-function isCompatibleXamType(value: string, regions: string[], topics: string[]): boolean {
+function isCompatibleXamType(
+  value: string,
+  regions: string[],
+  topics: string[],
+): boolean {
   const [region, topic, ...extra] = value.split(":");
   return (
-    extra.length === 0 &&
-    regions.includes(region) &&
-    topics.includes(topic)
+    extra.length === 0 && regions.includes(region) && topics.includes(topic)
   );
 }
 
@@ -158,11 +174,13 @@ const KIND_META: Record<
 };
 
 export function ContentEditor({
+  recoveryOwner,
   kind,
   id,
   onClose,
   onSaved,
 }: {
+  recoveryOwner?: string;
   kind: Kind;
   id?: string;
   onClose: () => void;
@@ -174,6 +192,9 @@ export function ContentEditor({
   const [activeTab, setActiveTab] = useState<
     "info" | "content" | "media" | "preview"
   >("info");
+  const [pendingFocus, setPendingFocus] = useState<
+    "field-title" | "field-content" | null
+  >(null);
   const [slugUnlocked, setSlugUnlocked] = useState(!id);
   const [expectedUpdatedAt, setExpectedUpdatedAt] = useState<string>();
   const [editorialStatus, setEditorialStatus] =
@@ -232,9 +253,91 @@ export function ContentEditor({
   const [steps, setSteps] = useState<Step[]>([{ title: "", description: "" }]);
   const [checklists, setChecklists] = useState<ChecklistDraft[]>([]);
   const [rituals, setRituals] = useState<RitualChoice[]>([]);
+  const [ritualLoadStatus, setRitualLoadStatus] = useState<
+    "loading" | "success" | "error"
+  >("loading");
+
+  const [ritualRetryCount, setRitualRetryCount] = useState(0);
+
+  const [ritualLoadError, setRitualLoadError] = useState("");
+  const selectedPrayerRitual =
+    kind === "prayers" && ritualLoadStatus === "success" && values.ritual_id
+      ? (rituals.find((ritual) => ritual.id === values.ritual_id) ?? null)
+      : null;
+  const prayerRitualUnavailable =
+    kind === "prayers" &&
+    ritualLoadStatus === "success" &&
+    Boolean(values.ritual_id) &&
+    selectedPrayerRitual === null;
+  const prayerRitualReady =
+    kind === "prayers" &&
+    ritualLoadStatus === "success" &&
+    selectedPrayerRitual !== null;
+
+  const prayerRitualReviewIssue = (() => {
+    if (kind !== "prayers") return "";
+
+    if (ritualLoadStatus === "loading") {
+      return "Đang kiểm tra danh sách nghi lễ.";
+    }
+
+    if (ritualLoadStatus === "error") {
+      return "Chưa thể kiểm tra nghi lễ. Vui lòng tải lại danh sách.";
+    }
+
+    if (prayerRitualUnavailable) {
+      return "Nghi lễ đã liên kết không còn khả dụng. Vui lòng chọn lại.";
+    }
+
+    if (rituals.length === 0) {
+      return "Chưa có nghi lễ công khai để liên kết.";
+    }
+
+    if (!prayerRitualReady) {
+      return "Vui lòng chọn một nghi lễ đã công khai.";
+    }
+
+    return "";
+  })();
+  const prayerRitualRegionLabels: Record<string, string> = {
+    NORTH: "Miền Bắc",
+    CENTRAL: "Miền Trung",
+    SOUTH: "Miền Nam",
+    NATIONWIDE: "Toàn quốc",
+  };
+
+  const selectedPrayerRitualRegion = selectedPrayerRitual?.region
+    ? (prayerRitualRegionLabels[selectedPrayerRitual.region] ?? "Chưa xác định")
+    : "Chưa xác định";
 
   const [error, setError] = useState("");
+  const [prayerValidationAttempted, setPrayerValidationAttempted] =
+    useState(false);
   const [reviewNoteError, setReviewNoteError] = useState(false);
+
+  const [isPrayerMobile, setIsPrayerMobile] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 1199px)").matches,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1199px)");
+
+    const updateMobile = () => {
+      setIsPrayerMobile(media.matches);
+    };
+
+    updateMobile();
+    media.addEventListener("change", updateMobile);
+
+    return () => {
+      media.removeEventListener("change", updateMobile);
+    };
+  }, []);
+
+  const isPrayerPreview = kind === "prayers" && activeTab === "preview";
+
   const [loading, setLoading] = useState(Boolean(id));
   const [editorAccessDenied, setEditorAccessDenied] = useState(false);
   const [savingMode, setSavingMode] = useState<"draft" | "submit" | null>(null);
@@ -245,10 +348,12 @@ export function ContentEditor({
     createdAt: string;
     feedbackKind?: "approval-revoked" | "changes-requested";
     isPreviousRound: boolean;
+    revisionBase?: { hash: string | null };
   } | null>(null);
   const cleanSnapshotRef = useRef<string | null>(null);
   const historyBackPendingRef = useRef(false);
   const discardStayButtonRef = useRef<HTMLButtonElement>(null);
+  const exitingDraftRef = useRef(false);
 
   const editorSnapshot = JSON.stringify({
     values,
@@ -272,6 +377,48 @@ export function ContentEditor({
   const hasUnsavedChanges =
     cleanSnapshotRef.current !== null &&
     cleanSnapshotRef.current !== editorSnapshot;
+  const recovery = usePrayerRecovery(
+    kind === "prayers" && !loading && !editorAccessDenied && editorialStatus === "DRAFT"
+      ? recoveryOwner : undefined,
+    id, expectedUpdatedAt, hasUnsavedChanges, editorSnapshot,
+  );
+  const recoveryNotice = kind === "prayers" && !loading
+    ? recovery.warning || (recoveryOwner === "" ? "Không thể lưu tạm vì thiếu mã tài khoản." : "")
+    : "";
+  const [revisionConsent, setRevisionConsent] = useState("");
+  const [comparison, setComparison] = useState<{ key:string; hash:string | null } | null>(null);
+  const revisionBase = kind === "prayers" && id ? adminFeedback?.revisionBase : undefined;
+  const cleanRevision = (v:string) => (v || "").normalize("NFC").replace(/\s+/gu," ").trim();
+  const revisionText = revisionBase?.hash ? JSON.stringify({
+    category:cleanRevision(values.category), content:cleanRevision(values.content),
+    language_style:cleanRevision(values.language_style) || "Quốc ngữ chuẩn",
+    locator:cleanRevision(sourceLocator), region:cleanRevision(values.region) || "NATIONWIDE",
+    ritual_id:cleanRevision(values.ritual_id), source:cleanRevision(values.source), title:cleanRevision(values.title)
+  }) : "";
+  useEffect(() => {
+    if (!revisionText) return;
+    let live = true;
+    void (async () => {
+      try {
+        const buf = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(revisionText));
+        const hash = Array.from(new Uint8Array(buf), b=>b.toString(16).padStart(2,"0")).join("");
+        if (live) setComparison({key:revisionText,hash});
+      } catch { if (live) setComparison({key:revisionText,hash:null}); }
+    })();
+    return () => {live=false;};
+  },[revisionText]);
+  const comparingRevision = !!revisionText && comparison?.key !== revisionText;
+  const revisionUnknown = !!revisionBase && (!revisionBase.hash || (!comparingRevision && !comparison?.hash));
+  const needsExplanation = !!revisionBase && (revisionUnknown || revisionBase.hash === comparison?.hash);
+  const consentKey = JSON.stringify([id,adminFeedback?.createdAt,revisionText,values.reviewNote]);
+  // Invalidate an earlier confirmation even when edits are later undone.
+  useEffect(() => { setRevisionConsent(""); }, [
+    kind, id, adminFeedback?.createdAt, revisionBase?.hash,
+    values.title, values.category, values.region, values.ritual_id,
+    values.language_style, values.content, values.source, sourceLocator, values.reviewNote,
+  ]);
+  const explained = needsExplanation && revisionConsent === consentKey;
+  const revisionBlocked = comparingRevision || (needsExplanation && !explained);
   const reviewNoteLength = (values.reviewNote || "").trim().length;
   const hasUsableChecklist = checklists.some(
     (item) => item.id.trim() && item.label.trim(),
@@ -395,35 +542,53 @@ export function ContentEditor({
   useEffect(() => {
     let active = true;
     if (kind === "prayers") {
+      setRitualLoadStatus("loading");
+      setRitualLoadError("");
+
       void (async () => {
         try {
-          const firstPage = await loadAdminList<RitualChoice>("rituals", 1, "");
-          const remaining = await Promise.all(
-            Array.from(
-              { length: Math.max(0, firstPage.pagination.pageCount - 1) },
-              (_, index) =>
-                loadAdminList<RitualChoice>("rituals", index + 2, ""),
-            ),
-          );
-          if (active) {
-            setRituals(
-              [
-                ...firstPage.items,
-                ...remaining.flatMap((page) => page.items),
-              ].filter(
-                (ritual) =>
-                  ritual.active &&
-                  ritual.verified &&
-                  ritual.editorial_status === "PUBLISHED",
-              ),
+          const items: RitualChoice[] = [];
+          const pageSize = 100;
+          let offset = 0;
+
+          // Skip work in discarded effects.
+          await Promise.resolve();
+          while (active) {
+            const page = await apiRequest<RitualOptionsPage>(
+              `/admin/ritual-options?limit=${pageSize}&offset=${offset}`,
             );
+
+            if (!active) return;
+
+            items.push(...page.items);
+
+            if (page.nextOffset === null) {
+              break;
+            }
+
+            if (
+              !Number.isInteger(page.nextOffset) ||
+              page.nextOffset <= offset ||
+              page.nextOffset > 5000
+            ) {
+              throw new Error(
+                "Dữ liệu phân trang danh sách nghi lễ không hợp lệ.",
+              );
+            }
+
+            offset = page.nextOffset;
           }
-        } catch (loadError) {
+
           if (active) {
-            setError(
-              loadError instanceof Error
-                ? loadError.message
-                : "Không tải được danh sách nghi lễ.",
+            setRituals(items);
+            setRitualLoadStatus("success");
+            setRitualLoadError("");
+          }
+        } catch {
+          if (active) {
+            setRitualLoadStatus("error");
+            setRitualLoadError(
+              "Không thể tải danh sách nghi lễ. Vui lòng kiểm tra kết nối và thử lại.",
             );
           }
         }
@@ -432,18 +597,19 @@ export function ContentEditor({
     return () => {
       active = false;
     };
-  }, [kind]);
+  }, [kind, ritualRetryCount]);
 
   // Load record if editing
   useEffect(() => {
     if (!id) return;
     let active = true;
-    apiRequest<Record<string, unknown>>(`/admin/${kind}/${id}`)
+    Promise.resolve()
+      .then(() => active ? apiRequest<Record<string, unknown>>(`/admin/${kind}/${id}`) : null)
       .then((record) => {
+        if (!active || !record) return;
         setExpectedUpdatedAt(
           typeof record.updated_at === "string" ? record.updated_at : undefined,
         );
-        if (!active) return;
         const feedback = record.editor_feedback_meta as typeof adminFeedback;
         setAdminFeedback(
           feedback && typeof feedback.note === "string" ? feedback : null,
@@ -643,8 +809,82 @@ export function ContentEditor({
     }
   };
 
+  // Prayer reference validation
+  const prayerSourceUrl = kind === "prayers" ? values.source.trim() : "";
+
+  const prayerLocatorLength =
+    kind === "prayers" ? sourceLocator.trim().length : 0;
+
+  const prayerSourceTooLong = prayerSourceUrl.length > PRAYER_SOURCE_URL_LIMIT;
+  const prayerSourceRemaining =
+    PRAYER_SOURCE_URL_LIMIT - prayerSourceUrl.length;
+
+  const prayerSourceNearLimit =
+    kind === "prayers" &&
+    !prayerSourceTooLong &&
+    prayerSourceUrl.length >=
+      Math.ceil(PRAYER_SOURCE_URL_LIMIT * PRAYER_WARNING_RATIO);
+
+  const prayerLocatorTooLong = prayerLocatorLength > PRAYER_LOCATOR_LIMIT;
+  const prayerLocatorRemaining = PRAYER_LOCATOR_LIMIT - prayerLocatorLength;
+
+  const prayerLocatorNearLimit =
+    kind === "prayers" &&
+    !prayerLocatorTooLong &&
+    prayerLocatorLength >=
+      Math.ceil(PRAYER_LOCATOR_LIMIT * PRAYER_WARNING_RATIO);
+
+  const prayerLocatorTooShort =
+    kind === "prayers" &&
+    prayerLocatorLength > 0 &&
+    prayerLocatorLength < PRAYER_LOCATOR_MIN;
+
+  const prayerLocatorValid =
+    kind === "prayers" &&
+    prayerLocatorLength >= PRAYER_LOCATOR_MIN &&
+    !prayerLocatorTooLong;
+
+  const prayerSourceValid =
+    kind === "prayers" &&
+    /^https:\/\//i.test(prayerSourceUrl) &&
+    isValidHttpsUrl(prayerSourceUrl) &&
+    !prayerSourceTooLong;
+
   const isSourceUrlInvalid =
-    Boolean(values.source.trim()) && !isValidHttpsUrl(values.source);
+    kind === "prayers"
+      ? Boolean(prayerSourceUrl) && !prayerSourceValid
+      : Boolean(values.source.trim()) && !isValidHttpsUrl(values.source);
+  const prayerSourceFeedback = (() => {
+    if (kind !== "prayers") return "";
+
+    if (!prayerSourceUrl) {
+      return "Có thể để trống khi lưu nháp. Cần bổ sung trước khi gửi duyệt.";
+    }
+
+    if (prayerSourceTooLong) {
+      return `Đường dẫn vượt giới hạn. Vui lòng giảm ${Math.abs(
+        prayerSourceRemaining,
+      ).toLocaleString("vi-VN")} ký tự.`;
+    }
+
+    if (!/^https:\/\//i.test(prayerSourceUrl)) {
+      return "Đường dẫn nguồn phải bắt đầu bằng https://";
+    }
+
+    if (!prayerSourceValid) {
+      return "Đường dẫn chưa hợp lệ. Hãy kiểm tra lại tên miền và địa chỉ trang.";
+    }
+
+    if (prayerSourceRemaining === 0) {
+      return "Đã đạt giới hạn ký tự.";
+    }
+
+    if (prayerSourceNearLimit) {
+      return `Còn ${prayerSourceRemaining.toLocaleString("vi-VN")} ký tự.`;
+    }
+
+    return "";
+  })();
   const isRitualImageUrlInvalid =
     kind === "rituals" && !isValidImageUrl(values.image_url);
   const hasCompleteRitualImageProfile =
@@ -693,7 +933,7 @@ export function ContentEditor({
         hasTitle &&
         hasCategory &&
         (kind !== "rituals" || Boolean(contentType)) &&
-        (kind !== "prayers" || Boolean(values.ritual_id))
+        (kind !== "prayers" || prayerRitualReady)
       );
     }
     return hasTitle && hasCategory;
@@ -770,8 +1010,9 @@ export function ContentEditor({
           ));
       return sourceReady && imageReady;
     }
-    if (kind === "prayers")
-      return Boolean(isValidHttpsUrl(values.source) && sourceLocator.trim());
+    if (kind === "prayers") {
+      return prayerSourceValid && prayerLocatorValid;
+    }
     if (kind === "xam") return isValidHttpsUrl(values.source);
     return true;
   })();
@@ -816,8 +1057,9 @@ export function ContentEditor({
       addMissing("info", "ngày hợp lệ theo tháng và hệ lịch");
     }
   }
-  if (kind === "prayers" && !values.ritual_id)
-    addMissing("info", "nghi lễ đã công khai cần liên kết");
+  if (kind === "prayers" && prayerRitualReviewIssue) {
+    addMissing("info", prayerRitualReviewIssue);
+  }
 
   if (kind === "culture") {
     if (
@@ -850,16 +1092,29 @@ export function ContentEditor({
     addMissing("content", "mô tả sự kiện");
   }
 
-  if (isSourceUrlInvalid)
+  if (kind !== "prayers" && isSourceUrlInvalid) {
     addMissing("media", "URL nguồn hợp lệ bắt đầu bằng https://");
+  }
   if (kind === "calendar" && !isValidHttpsUrl(values.source))
     addMissing("media", "URL nguồn HTTPS hợp lệ");
   if (kind === "xam" && !isValidHttpsUrl(values.source))
     addMissing("media", "URL nguồn HTTPS hợp lệ");
   if (kind === "prayers") {
-    if (!isValidHttpsUrl(values.source))
+    if (!prayerSourceUrl) {
+      addMissing("media", "đường dẫn nguồn tham khảo");
+    } else if (prayerSourceTooLong) {
+      addMissing("media", "URL nguồn không vượt quá 2.000 ký tự");
+    } else if (!prayerSourceValid) {
       addMissing("media", "URL nguồn HTTPS hợp lệ");
-    if (!sourceLocator.trim()) addMissing("media", "vị trí trích dẫn");
+    }
+
+    if (prayerLocatorLength === 0) {
+      addMissing("media", "trang hoặc mục trích dẫn");
+    } else if (prayerLocatorTooShort) {
+      addMissing("media", "vị trí trích dẫn tối thiểu 2 ký tự");
+    } else if (prayerLocatorTooLong) {
+      addMissing("media", "vị trí trích dẫn không vượt quá 500 ký tự");
+    }
   }
   if (kind === "culture") {
     if (contentType === "GROUP_AUTHORED" && !contentRightsBasis.trim())
@@ -927,17 +1182,149 @@ export function ContentEditor({
     typeof window !== "undefined" &&
     window.location.pathname.startsWith("/editor");
 
-  const save = async (event?: React.FormEvent, submitForReview = false) => {
+  // Prayer editor character limits and feedback
+  const prayerTitleLength =
+    kind === "prayers" ? (values.title || "").trim().length : 0;
+
+  const prayerContentLength =
+    kind === "prayers" ? (values.content || "").trim().length : 0;
+
+  const prayerTitleTooLong = prayerTitleLength > PRAYER_TITLE_LIMIT;
+
+  const prayerContentTooLong = prayerContentLength > PRAYER_CONTENT_LIMIT;
+
+  const prayerTitleNearLimit =
+    !prayerTitleTooLong &&
+    prayerTitleLength >= Math.ceil(PRAYER_TITLE_LIMIT * PRAYER_WARNING_RATIO);
+
+  const prayerContentNearLimit =
+    !prayerContentTooLong &&
+    prayerContentLength >=
+      Math.ceil(PRAYER_CONTENT_LIMIT * PRAYER_WARNING_RATIO);
+
+  const prayerContentWhitespaceOnly =
+    kind === "prayers" &&
+    Boolean(values.content?.length) &&
+    prayerContentLength === 0;
+
+  const prayerContentRemaining = PRAYER_CONTENT_LIMIT - prayerContentLength;
+  const prayerTitleRemaining = PRAYER_TITLE_LIMIT - prayerTitleLength;
+
+  const prayerTitleWhitespaceOnly =
+    kind === "prayers" &&
+    Boolean(values.title?.length) &&
+    prayerTitleLength === 0;
+  const prayerTitleRequiredError =
+    kind === "prayers" && prayerValidationAttempted && prayerTitleLength === 0;
+
+  const prayerContentRequiredError =
+    kind === "prayers" &&
+    prayerValidationAttempted &&
+    prayerContentLength === 0;
+
+  const prayerTitleInvalid =
+    prayerTitleTooLong || prayerTitleWhitespaceOnly || prayerTitleRequiredError;
+
+  const prayerContentInvalid =
+    prayerContentTooLong ||
+    prayerContentWhitespaceOnly ||
+    prayerContentRequiredError;
+  // Focus the invalid field after React renders its tab.
+  useEffect(() => {
+    if (!pendingFocus) return;
+
+    const expectedTab = pendingFocus === "field-title" ? "info" : "content";
+
+    if (activeTab !== expectedTab) {
+      setPendingFocus(null);
+      return;
+    }
+
+    const field = document.getElementById(pendingFocus);
+
+    if (
+      field instanceof HTMLInputElement ||
+      field instanceof HTMLTextAreaElement
+    ) {
+      const reducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+
+      field.focus({
+        preventScroll: true,
+      });
+
+      field.scrollIntoView({
+        behavior: reducedMotion ? "instant" : "smooth",
+        block: "center",
+        inline: "nearest",
+      });
+    }
+
+    setPendingFocus(null);
+  }, [activeTab, pendingFocus]);
+
+  function focusPrayerField(field: "field-title" | "field-content") {
+    setActiveTab(field === "field-title" ? "info" : "content");
+
+    setPendingFocus(field);
+  }
+  // Shared save controls for all editor tabs.
+  const prayerReferenceBlocked = kind === "prayers" && prayerLocatorTooLong;
+
+  const isDraftSaveDisabled =
+    Boolean(savingMode) ||
+    loading ||
+    isSourceUrlInvalid ||
+    prayerReferenceBlocked;
+
+  const isReviewSubmitDisabled =
+    isDraftSaveDisabled ||
+    !isStep1Complete ||
+    !isStep2Complete ||
+    !isStep3Complete ||
+    (kind === "prayers" && (prayerTitleInvalid || prayerContentInvalid || revisionBlocked || reviewNoteLength < 8));
+  const save = async (event?: React.FormEvent, submitForReview = false, afterDraft?: () => void) => {
     if (event) event.preventDefault();
     if (savingMode) return;
+    if (kind === "prayers") {
+      setPrayerValidationAttempted(true);
+    }
 
     const mainTitle =
       kind === "xam" ? values.name?.trim() : values.title?.trim();
     if (!mainTitle) {
-      setError(
-        `Vui lòng nhập ${kind === "xam" ? "tên " : "tiêu đề "}${CONTENT_NOUN[kind]} trước khi tiếp tục.`,
-      );
+      if (kind === "prayers") {
+        focusPrayerField("field-title");
+      } else {
+        setError(
+          `Vui lòng nhập ${kind === "xam" ? "tên " : "tiêu đề "}${CONTENT_NOUN[kind]} trước khi tiếp tục.`,
+        );
+
+        setActiveTab("info");
+      }
+
+      return;
+    }
+    // Validate prayer content before saving or submitting.
+    if (kind === "prayers") {
+      if (prayerTitleTooLong) {
+        focusPrayerField("field-title");
+        return;
+      }
+
+      if (prayerContentLength === 0 || prayerContentTooLong) {
+        focusPrayerField("field-content");
+        return;
+      }
+    }
+    if (submitForReview && kind === "prayers" && !prayerRitualReady) {
+      setError(prayerRitualReviewIssue);
       setActiveTab("info");
+      return;
+    }
+    if (submitForReview && revisionBlocked) {
+      setError("Hãy kiểm tra phần đối chiếu và xác nhận giải trình nếu cần.");
       return;
     }
     if (submitForReview && values.reviewNote.trim().length < 8) {
@@ -948,7 +1335,20 @@ export function ContentEditor({
       return;
     }
     setReviewNoteError(false);
+    // Validate prayer reference field limits.
+    if (kind === "prayers") {
+      if (prayerSourceTooLong) {
+        setError("Đường dẫn nguồn tham khảo không được vượt quá 2.000 ký tự.");
+        setActiveTab("media");
+        return;
+      }
 
+      if (prayerLocatorTooLong) {
+        setError("Vị trí trích dẫn không được vượt quá 500 ký tự.");
+        setActiveTab("media");
+        return;
+      }
+    }
     // Validate HTTPS source URL
     if (isSourceUrlInvalid) {
       setError(
@@ -1092,6 +1492,7 @@ export function ContentEditor({
       payload.language_style = values.language_style.trim() || "Quốc ngữ chuẩn";
       payload.content = values.content.trim();
       payload.ritual_id = values.ritual_id || null;
+      if (submitForReview && explained) payload.revisionExplanation = true;
     }
 
     if (kind !== "culture" && kind !== "rituals") {
@@ -1117,6 +1518,10 @@ export function ContentEditor({
           body: JSON.stringify(payload),
         },
       );
+      if (kind === "prayers") {
+        recovery.clear();
+        if (typeof savedRecord.updated_at === "string") setExpectedUpdatedAt(savedRecord.updated_at);
+      }
       if (submitForReview) {
         toast.success(
           `Nội dung "${mainTitle}" đã được gửi lên hàng đợi chờ duyệt.`,
@@ -1133,7 +1538,13 @@ export function ContentEditor({
         id: savedRecord.id || id || "",
         submittedForReview: submitForReview,
       });
+      if (!submitForReview) afterDraft?.();
     } catch (saveError) {
+      if (kind === "prayers" && id && saveError instanceof ApiError &&
+          saveError.status === 409 && saveError.message.trim() === "Nội dung đã được thay đổi sau khi bạn mở. Tải lại rồi thử lại.") {
+        setError(prayerVersionMessage);
+        return;
+      }
       const msg =
         saveError instanceof ApiError && saveError.errors[0]
           ? `${saveError.message} (${saveError.errors[0].field || "field"}: ${saveError.errors[0].message})`
@@ -1147,6 +1558,262 @@ export function ContentEditor({
     }
   };
 
+
+  const canOfferDraftExit = kind === "prayers" && editorialStatus === "DRAFT";
+  const draftExitBlocked = isDraftSaveDisabled || !values.title.trim() ||
+    !values.content.trim() || prayerTitleInvalid || prayerContentInvalid;
+
+  const saveDraftAndExit = async () => {
+    if (!canOfferDraftExit || draftExitBlocked || exitingDraftRef.current) return;
+    exitingDraftRef.current = true;
+    let saved = false;
+    try {
+      await save(undefined, false, () => { saved = true; });
+    } finally {
+      exitingDraftRef.current = false;
+      if (!saved) resumeEditing();
+    }
+    if (saved) onClose();
+  };
+
+  const reviewNoteBlock = (
+    <>
+          {activeTab === "preview" && (
+            <div className="admin-editor-submit-note">
+              {revisionBase && <div style={{gridColumn:"1/-1",lineHeight:1.55,marginBottom:10,overflowWrap:"anywhere"}}>
+                <strong>{comparingRevision ? "Đang đối chiếu…" : revisionUnknown ? "Chưa thể đối chiếu với bản đã trả" :
+                  needsExplanation ? "Bài vẫn giống bản Admin đã trả" : "Bài đã thay đổi so với bản Admin đã trả"}</strong>
+                {needsExplanation && !comparingRevision && <>
+                  <p>{revisionUnknown ? "Trong ghi chú, hãy mô tả phần đã sửa hoặc lý do giữ nguyên." :
+                    "Bạn có thể sửa bài theo góp ý hoặc ghi rõ lý do giữ nguyên trong ô bên dưới."}</p>
+                  <label style={{display:"flex",gap:8,alignItems:"center",minHeight:44,cursor:"pointer"}}>
+                    <input type="checkbox" style={{width:18,height:18,flexShrink:0}} checked={explained}
+                      disabled={reviewNoteLength < 8} onChange={e=>setRevisionConsent(e.target.checked ? consentKey : "")}/>
+                    Tôi đã giải trình trong ghi chú và muốn gửi lại bài.
+                  </label>
+                  <small>Nhập ghi chú trước khi xác nhận. Nếu sửa ghi chú, hãy xác nhận lại.</small>
+                </>}
+              </div>}
+              <label htmlFor="field-reviewNote" className="admin-editor-label">
+                <span>
+                  Ghi chú gửi duyệt{" "}
+                  <span style={{ color: "var(--admin-crimson)" }}>*</span>
+                </span>
+                <span className="admin-editor-label-hint">
+                  Tối thiểu 8 ký tự
+                </span>
+              </label>
+              <textarea
+                id="field-reviewNote"
+                maxLength={500}
+                rows={2}
+                className={`admin-editor-textarea${reviewNoteError ? " is-invalid" : ""}`}
+                placeholder="Ví dụ: Đã bổ sung nguồn trích dẫn và rà soát nội dung."
+                value={values.reviewNote || ""}
+                aria-invalid={reviewNoteError}
+                aria-describedby={
+                  reviewNoteError
+                    ? "field-reviewNote-help field-reviewNote-error"
+                    : "field-reviewNote-help"
+                }
+                onChange={(event) => {
+                  set("reviewNote", event.target.value);
+                  if (event.target.value.trim().length >= 8)
+                    setReviewNoteError(false);
+                }}
+              />
+              <div className="admin-editor-submit-note-meta">
+                <span id="field-reviewNote-help">
+                  Ghi ngắn gọn thay đổi và điều người duyệt cần kiểm tra.
+                </span>
+                <span aria-live="polite">
+                  {reviewNoteLength}/500 ký tự · cần ít nhất 8
+                </span>
+              </div>
+              {reviewNoteError && (
+                <div
+                  id="field-reviewNote-error"
+                  className="admin-field-feedback is-error"
+                  role="alert"
+                >
+                  <AlertCircle size={13} />
+                  <span>Ghi chú cần ít nhất 8 ký tự trước khi gửi duyệt.</span>
+                </div>
+              )}
+            </div>
+          )}
+    </>
+  );
+
+  const defaultReviewWarningBlock = (
+    <>
+          {activeTab === "preview" && reviewMissingSummary && (
+            <div
+              className="admin-field-feedback is-error"
+              role="status"
+              aria-live="polite"
+            >
+              <AlertCircle size={14} aria-hidden="true" />
+              <span>
+                <strong>Chưa thể gửi duyệt.</strong> Còn thiếu{" "}
+                {reviewMissingSummary}.
+              </span>
+            </div>
+          )}
+    </>
+  );
+
+  function prayerIssueText(label: string): string {
+    switch (label) {
+      case "tiêu đề": return "Nhập tiêu đề bài văn khấn.";
+      case "chủ đề chuyên mục": return "Nhập chủ đề chuyên mục.";
+      case "toàn văn bài văn khấn": return "Nhập đầy đủ nội dung bài văn khấn.";
+      case "đường dẫn nguồn tham khảo": return "Thêm đường dẫn nguồn tham khảo.";
+      case "URL nguồn HTTPS hợp lệ": return "Nhập đường dẫn HTTPS hợp lệ.";
+      case "URL nguồn không vượt quá 2.000 ký tự": return "Rút gọn đường dẫn còn tối đa 2.000 ký tự.";
+      case "trang hoặc mục trích dẫn": return "Ghi rõ trang hoặc mục trích dẫn.";
+      case "vị trí trích dẫn tối thiểu 2 ký tự": return "Nhập ít nhất 2 ký tự cho vị trí trích dẫn.";
+      case "vị trí trích dẫn không vượt quá 500 ký tự": return "Rút gọn vị trí trích dẫn còn tối đa 500 ký tự.";
+      case "Ghi chú gửi duyệt cần ít nhất 8 ký tự.": return "Nhập ghi chú từ 8 ký tự trở lên.";
+      default: return label;
+    }
+  }
+
+  const prayerReviewChecklist = (
+    ["info", "content", "media", "preview"] as const
+  )
+    .map((tab, index) => {
+      const issues =
+        tab === "preview"
+          ? reviewNoteLength < 8
+            ? ["Ghi chú gửi duyệt cần ít nhất 8 ký tự."]
+            : []
+          : missingReviewRequirements
+              .filter((item) => item.tab === tab)
+              .map((item) => item.label);
+
+      return {
+        tab,
+        number: index + 1,
+        title:
+          tab === "preview"
+            ? "Ghi chú gửi duyệt"
+            : reviewStepLabels[tab],
+        issues: Array.from(new Set(issues)),
+      };
+    })
+    .filter((item) => item.issues.length > 0);
+
+  function goToPrayerReviewIssue(
+    tab: "info" | "content" | "media" | "preview",
+  ) {
+    if (kind !== "prayers") return;
+
+    if (tab === "preview") {
+      const field = document.getElementById("field-reviewNote");
+
+      if (field) {
+        field.focus({ preventScroll: true });
+
+        field.scrollIntoView({
+          block: "center",
+          behavior: window.matchMedia(
+            "(prefers-reduced-motion: reduce)",
+          ).matches
+            ? "auto"
+            : "smooth",
+        });
+      }
+
+      return;
+    }
+
+    const panel = document.querySelector<HTMLElement>(
+      '.admin-editor-modal[data-editor-kind="prayers"] .admin-editor-main-panel',
+    );
+
+    const tabIndex = {
+      info: 0,
+      content: 1,
+      media: 2,
+    }[tab];
+
+    const buttons = document.querySelectorAll<HTMLButtonElement>(
+      '.admin-editor-modal[data-editor-kind="prayers"] .admin-editor-tab-btn',
+    );
+
+    setActiveTab(tab);
+
+    requestAnimationFrame(() => {
+      if (panel?.isConnected) {
+        panel.scrollTop = 0;
+        const body = panel.closest(".admin-editor-body");
+        if (body) body.scrollTop = 0;
+      }
+
+      buttons[tabIndex]?.focus({ preventScroll: true });
+    });
+  }
+
+  const reviewWarningBlock =
+    isPrayerPreview ? (
+      prayerReviewChecklist.length > 0 ? (
+        <section
+          className="admin-prayer-review-checklist"
+          aria-labelledby="prayer-review-checklist-title"
+        >
+          <div className="admin-prayer-checklist-heading">
+            <AlertCircle size={18} aria-hidden="true" />
+
+            <div>
+              <strong id="prayer-review-checklist-title">
+                Chưa thể gửi duyệt
+              </strong>
+
+              <p role="status" aria-live="polite">
+                Cần hoàn thiện {prayerReviewChecklist.length} mục
+                trước khi gửi duyệt.
+              </p>
+            </div>
+          </div>
+
+          <ul className="admin-prayer-checklist-list">
+            {prayerReviewChecklist.map((item) => (
+              <li key={item.tab}>
+                <button
+                  type="button"
+                  className="admin-prayer-checklist-item"
+                  onClick={() => goToPrayerReviewIssue(item.tab)}
+                >
+                  <span
+                    className="admin-prayer-checklist-number"
+                    aria-hidden="true"
+                  >
+                    {item.number}
+                  </span>
+
+                  <span className="admin-prayer-checklist-content">
+                    <strong>{item.title}</strong>
+
+                    <span className="admin-prayer-checklist-description">
+                      {item.issues.map(prayerIssueText).join(" ")}
+                    </span>
+                  </span>
+
+                  <span className="admin-prayer-checklist-action">
+                    Sửa
+                    <span aria-hidden="true"> →</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null
+    ) : (
+      defaultReviewWarningBlock
+    );
+
   return (
     <div
       className="admin-editor-overlay"
@@ -1157,7 +1824,7 @@ export function ContentEditor({
         if (e.target === e.currentTarget) requestClose();
       }}
     >
-      <div className="admin-editor-modal">
+      <div className="admin-editor-modal" data-editor-kind={kind}>
         {/* Header */}
         <div className="admin-editor-header">
           <div className="admin-editor-header-copy">
@@ -1220,8 +1887,8 @@ export function ContentEditor({
             <summary className="admin-editor-notice-summary">
               <Info size={16} aria-hidden="true" />
               <span>
-                <strong>Quy trình duyệt bài</strong> · Lưu nháp để tiếp tục
-                chỉnh sửa; gửi duyệt để chuyển cho người phụ trách rà soát.
+                <strong>Quy trình duyệt bài</strong><span className="prayer-notice-extra"> · Lưu nháp để tiếp tục
+                chỉnh sửa; gửi duyệt để chuyển cho người phụ trách rà soát.</span>
               </span>
               <ChevronDown
                 size={16}
@@ -1246,18 +1913,61 @@ export function ContentEditor({
               )}
             </div>
           </details>
+          {recoveryNotice && (
+            <div className="prayer-recovery-warning" role="status">
+              <AlertCircle size={17} aria-hidden="true" />
+              <span>{recoveryNotice}</span>
+            </div>
+          )}
         </div>
 
+        {recovery.pending && (
+          <dialog
+            ref={recovery.dialog}
+            className="admin-editor-discard-dialog prayer-recovery"
+            aria-labelledby="prayer-recovery-title"
+            onKeyDown={(e) => e.stopPropagation()}
+            onCancel={(e) => e.preventDefault()}
+          >
+            <h3 id="prayer-recovery-title">Khôi phục thay đổi chưa lưu?</h3>
+            <p>Bản tạm trên thiết bị lúc {new Date(recovery.pending.time).toLocaleString("vi-VN")}</p>
+            <p><strong>{recovery.pending.fields.title || "Chưa có tiêu đề"}</strong> · {recovery.pending.fields.content.length.toLocaleString("vi-VN")} ký tự</p>
+            {recovery.conflict && <p role="alert">Phiên bản trên máy chủ đã thay đổi hoặc chưa xác định. Nếu khôi phục, hãy đối chiếu trước khi lưu.</p>}
+            <p>Khôi phục chỉ điền vào biểu mẫu. Bạn vẫn cần bấm Lưu bản nháp để cập nhật máy chủ.</p>
+            <div className="admin-editor-discard-actions">
+              <button type="button" className="admin-editor-action-btn is-next"
+                onClick={() => {
+                  const entry = recovery.pending;
+                  if (!entry) return;
+                  setValues(old => ({ ...old, ...entry.fields }));
+                  setSourceLocator(entry.locator);
+                  recovery.accept();
+                }}>Khôi phục bản tạm</button>
+              <button type="button" className="admin-editor-action-btn is-cancel"
+                onClick={() => { if (window.confirm("Xóa bản tạm trên thiết bị này? Thao tác này không thể hoàn tác.")) recovery.clear(); }}>Xóa bản tạm và tiếp tục</button>
+            </div>
+          </dialog>
+        )}
         {showDiscardConfirm && (
           <div
             className="admin-editor-discard-backdrop"
             onClick={(event) => {
-              if (event.target === event.currentTarget) resumeEditing();
+              if (!savingMode && event.target === event.currentTarget) resumeEditing();
             }}
           >
             <section
               className="admin-editor-discard-dialog"
               role="alertdialog"
+              data-draft-exit={canOfferDraftExit ? "true" : undefined}
+              aria-busy={Boolean(savingMode)}
+              onKeyDown={(event) => {
+                if (!canOfferDraftExit || event.key !== "Tab") return;
+                const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+                event.preventDefault();
+                if (!buttons.length) return;
+                const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                buttons[(current + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+              }}
               aria-modal="true"
               aria-labelledby="admin-editor-discard-title"
               aria-describedby="admin-editor-discard-description"
@@ -1266,16 +1976,34 @@ export function ContentEditor({
               <span className="admin-editor-discard-icon">
                 <AlertCircle size={20} />
               </span>
-              <h3 id="admin-editor-discard-title">Bỏ các thay đổi chưa lưu?</h3>
+              <h3 id="admin-editor-discard-title">
+                {canOfferDraftExit ? "Bạn có thay đổi chưa lưu" : "Bỏ các thay đổi chưa lưu?"}
+              </h3>
               <p id="admin-editor-discard-description">
-                Nội dung bạn vừa chỉnh sửa sẽ mất nếu đóng bản nháp ngay bây
-                giờ.
+                {canOfferDraftExit
+                  ? savingMode
+                    ? "Đang lưu bản nháp…"
+                    : draftExitBlocked
+                      ? "Hãy kiểm tra tiêu đề, nội dung và nguồn trước khi lưu. Nếu bỏ thay đổi, bạn sẽ mất phần vừa sửa."
+                      : "Bạn muốn lưu bản nháp trước khi rời trang? Nếu bỏ thay đổi, bạn sẽ mất phần vừa sửa."
+                  : "Nội dung bạn vừa chỉnh sửa sẽ mất nếu đóng bản nháp ngay bây giờ."}
               </p>
               <div className="admin-editor-discard-actions">
+                {canOfferDraftExit && (
+                  <button
+                    type="button"
+                    className="admin-editor-action-btn is-next"
+                    disabled={Boolean(draftExitBlocked)}
+                    onClick={() => void saveDraftAndExit()}
+                  >
+                    {savingMode ? "Đang lưu…" : "Lưu nháp và thoát"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="admin-editor-action-btn is-cancel"
                   ref={discardStayButtonRef}
+                  disabled={Boolean(savingMode)}
                   onClick={resumeEditing}
                 >
                   Tiếp tục chỉnh sửa
@@ -1283,7 +2011,8 @@ export function ContentEditor({
                 <button
                   type="button"
                   className="admin-editor-action-btn is-discard"
-                  onClick={onClose}
+                  disabled={Boolean(savingMode)}
+                  onClick={() => { recovery.clear(); onClose(); }}
                 >
                   Bỏ thay đổi
                 </button>
@@ -1293,8 +2022,10 @@ export function ContentEditor({
         )}
 
         {adminFeedback && (
-          <aside className="admin-editor-feedback-callout" role="note">
-            <strong>
+          <details className="admin-editor-feedback-callout ce-feedback"
+            key={JSON.stringify([kind,id,adminFeedback.createdAt,adminFeedback.isPreviousRound])}
+            open={!adminFeedback.isPreviousRound}>
+            <summary><strong>
               {adminFeedback.feedbackKind === "approval-revoked"
                 ? adminFeedback.isPreviousRound
                   ? "Lý do thu hồi duyệt · lượt trước"
@@ -1302,7 +2033,8 @@ export function ContentEditor({
                 : adminFeedback.isPreviousRound
                   ? "Góp ý vòng trước"
                   : "Góp ý Admin · lượt hiện tại"}
-            </strong>
+            </strong></summary>
+            <div className="ce-feedback-text">
             <span>
               {adminFeedback.reviewerName} ·{" "}
               {adminFeedback.createdAt
@@ -1313,7 +2045,8 @@ export function ContentEditor({
                 : "Không rõ thời gian"}
             </span>
             <p>{adminFeedback.note}</p>
-          </aside>
+            </div>
+          </details>
         )}
 
         {/* Form Body */}
@@ -1356,7 +2089,10 @@ export function ContentEditor({
             onSubmit={(event) => void save(event, false)}
             className="admin-editor-body"
           >
-            {error && (
+            {kind === "prayers" && id && error === prayerVersionMessage ? (
+              <PrayerVersionNotice id={id} values={values} locator={sourceLocator} rituals={rituals}
+                dismiss={() => setError("")} />
+            ) : error && (
               <div className="admin-alert" role="alert" style={{ margin: 0 }}>
                 <div className="admin-alert-content">
                   <AlertCircle size={18} />
@@ -1384,6 +2120,28 @@ export function ContentEditor({
                   className={`admin-editor-tab-btn ${activeTab === "info" ? "is-active" : ""}`}
                   onClick={() => setActiveTab("info")}
                 >
+                  {kind === "prayers" && isPrayerMobile ? (
+                    <>
+                      {isStep1Complete ? (
+                        <CheckCircle2
+                          size={18}
+                          className="admin-prayer-step-check"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span className="admin-prayer-step-number">1</span>
+                      )}
+                      <span className="admin-prayer-step-label">
+                        Thông tin
+                      </span>
+                      {isStep1Complete && (
+                        <span className="admin-prayer-step-sr">
+                          Đã nhập thông tin
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
                   <BookOpenText size={15} /> 1. Thông tin {CONTENT_NOUN[kind]}
                   {isStep1Complete && (
                     <>
@@ -1393,6 +2151,8 @@ export function ContentEditor({
                       </span>
                     </>
                   )}
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1400,6 +2160,28 @@ export function ContentEditor({
                   className={`admin-editor-tab-btn ${activeTab === "content" ? "is-active" : ""}`}
                   onClick={() => setActiveTab("content")}
                 >
+                  {kind === "prayers" && isPrayerMobile ? (
+                    <>
+                      {isStep2Complete ? (
+                        <CheckCircle2
+                          size={18}
+                          className="admin-prayer-step-check"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span className="admin-prayer-step-number">2</span>
+                      )}
+                      <span className="admin-prayer-step-label">
+                        Nội dung
+                      </span>
+                      {isStep2Complete && (
+                        <span className="admin-prayer-step-sr">
+                          Đã nhập thông tin
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
                   <FileText size={15} /> 2. Nội dung chi tiết
                   {isStep2Complete && (
                     <>
@@ -1409,6 +2191,8 @@ export function ContentEditor({
                       </span>
                     </>
                   )}
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1416,6 +2200,28 @@ export function ContentEditor({
                   className={`admin-editor-tab-btn ${activeTab === "media" ? "is-active" : ""}`}
                   onClick={() => setActiveTab("media")}
                 >
+                  {kind === "prayers" && isPrayerMobile ? (
+                    <>
+                      {isStep3Complete ? (
+                        <CheckCircle2
+                          size={18}
+                          className="admin-prayer-step-check"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span className="admin-prayer-step-number">3</span>
+                      )}
+                      <span className="admin-prayer-step-label">
+                        Nguồn
+                      </span>
+                      {isStep3Complete && (
+                        <span className="admin-prayer-step-sr">
+                          Đã nhập thông tin
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
                   <Link2 size={15} /> 3.{" "}
                   {kind === "culture" ? "Nguồn & ảnh minh họa" : "Nguồn"}
                   {isStep3Complete && (
@@ -1426,6 +2232,8 @@ export function ContentEditor({
                       </span>
                     </>
                   )}
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1433,7 +2241,18 @@ export function ContentEditor({
                   className={`admin-editor-tab-btn ${activeTab === "preview" ? "is-active" : ""}`}
                   onClick={() => setActiveTab("preview")}
                 >
+                  {kind === "prayers" && isPrayerMobile ? (
+                    <>
+                      <span className="admin-prayer-step-number">4</span>
+                      <span className="admin-prayer-step-label">
+                        Xem trước
+                      </span>
+                    </>
+                  ) : (
+                    <>
                   <Eye size={15} /> Xem trước
+                    </>
+                  )}
                 </button>
               </nav>
               <div className="admin-editor-main-panel">
@@ -1460,16 +2279,43 @@ export function ContentEditor({
                             *
                           </span>
                         </span>
-                        <span className="admin-editor-label-hint">
-                          Bắt buộc
-                        </span>
+                        {kind === "prayers" ? (
+                          <span
+                            id="prayer-title-counter"
+                            className={`admin-prayer-counter ${
+                              prayerTitleTooLong
+                                ? "is-error"
+                                : prayerTitleNearLimit
+                                  ? "is-warning"
+                                  : ""
+                            }`}
+                          >
+                            {prayerTitleLength.toLocaleString("vi-VN")}
+                            {" / "}
+                            {PRAYER_TITLE_LIMIT.toLocaleString("vi-VN")}
+                          </span>
+                        ) : (
+                          <span className="admin-editor-label-hint">
+                            Bắt buộc
+                          </span>
+                        )}
                       </label>
                       <input
                         id="field-title"
                         required
-                        className="admin-editor-input"
+                        className={`admin-editor-input ${
+                          kind === "prayers" ? "admin-prayer-title" : ""
+                        } ${
+                          kind === "prayers" && prayerTitleInvalid
+                            ? "is-invalid"
+                            : ""
+                        }`}
                         type="text"
-                        placeholder="Nhập tiêu đề cô đọng, rõ nghĩa (ví dụ: Lễ hội Tịch điền Đọi Sơn)…"
+                        placeholder={
+                          kind === "prayers"
+                            ? "Ví dụ: Văn khấn gia tiên ngày giỗ"
+                            : "Nhập tiêu đề cô đọng, rõ nghĩa (ví dụ: Lễ hội Tịch điền Đọi Sơn)…"
+                        }
                         value={
                           kind === "xam"
                             ? values.name || ""
@@ -1480,7 +2326,64 @@ export function ContentEditor({
                             ? set("name", e.target.value)
                             : handleTitleChange(e.target.value)
                         }
+                        aria-invalid={
+                          kind === "prayers" ? prayerTitleInvalid : undefined
+                        }
+                        aria-describedby={
+                          kind === "prayers"
+                            ? "prayer-title-counter prayer-title-feedback"
+                            : undefined
+                        }
                       />
+                      {kind === "prayers" && (
+                        <div
+                          id="prayer-title-feedback"
+                          className={`admin-prayer-feedback ${
+                            prayerTitleInvalid
+                              ? "is-error"
+                              : prayerTitleNearLimit
+                                ? "is-warning"
+                                : ""
+                          }`}
+                          role="status"
+                          aria-live="polite"
+                          aria-atomic="true"
+                        >
+                          {prayerTitleRequiredError &&
+                          !prayerTitleWhitespaceOnly ? (
+                            <span>Vui lòng nhập tiêu đề văn khấn.</span>
+                          ) : prayerTitleWhitespaceOnly ? (
+                            <span>
+                              Tiêu đề không được chỉ chứa khoảng trắng.
+                            </span>
+                          ) : prayerTitleTooLong ? (
+                            <span>
+                              Tiêu đề vượt giới hạn. Vui lòng giảm{" "}
+                              <strong>
+                                {Math.abs(prayerTitleRemaining).toLocaleString(
+                                  "vi-VN",
+                                )}
+                              </strong>{" "}
+                              ký tự.
+                            </span>
+                          ) : prayerTitleRemaining === 0 ? (
+                            <span>Đã đạt giới hạn ký tự.</span>
+                          ) : prayerTitleNearLimit ? (
+                            <span>
+                              Còn{" "}
+                              <strong>
+                                {prayerTitleRemaining.toLocaleString("vi-VN")}
+                              </strong>{" "}
+                              ký tự.
+                            </span>
+                          ) : (
+                            <span>
+                              Đặt tên ngắn gọn, thể hiện rõ đối tượng hoặc dịp
+                              thực hiện nghi lễ.
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {(kind === "culture" || kind === "rituals") && (
@@ -1963,7 +2866,11 @@ export function ContentEditor({
                             dùng rút thẻ theo đúng tổ hợp này.
                           </p>
                           {values.xam_type &&
-                            !isCompatibleXamType(values.xam_type, xamRegions, xamTopics) && (
+                            !isCompatibleXamType(
+                              values.xam_type,
+                              xamRegions,
+                              xamTopics,
+                            ) && (
                               <p
                                 className="admin-editor-label-hint"
                                 role="status"
@@ -2073,28 +2980,194 @@ export function ContentEditor({
                         </label>
                         <select
                           id="field-ritual"
-                          className="admin-editor-select"
+                          className="admin-editor-select admin-prayer-ritual-select"
                           value={values.ritual_id || ""}
                           onChange={(e) => set("ritual_id", e.target.value)}
+                          disabled={
+                            ritualLoadStatus !== "success" ||
+                            rituals.length === 0
+                          }
+                          aria-busy={ritualLoadStatus === "loading"}
+                          aria-invalid={prayerRitualUnavailable}
+                          aria-describedby="prayer-ritual-feedback"
                         >
-                          <option value="">Chọn nghi lễ đã công khai</option>
-                          {rituals.map((ritual) => (
-                            <option key={ritual.id} value={ritual.id}>
-                              {ritual.title}
+                          <option value="">
+                            {ritualLoadStatus === "loading"
+                              ? "Đang tải danh sách nghi lễ…"
+                              : ritualLoadStatus === "error"
+                                ? "Không thể tải danh sách nghi lễ"
+                                : rituals.length === 0
+                                  ? "Chưa có nghi lễ phù hợp"
+                                  : "Chọn nghi lễ đã công khai"}
+                          </option>
+                          {prayerRitualUnavailable && (
+                            <option value={values.ritual_id} disabled>
+                              Nghi lễ đã liên kết không còn khả dụng
                             </option>
-                          ))}
+                          )}
+                          {ritualLoadStatus === "success" &&
+                            rituals.map((ritual) => (
+                              <option key={ritual.id} value={ritual.id}>
+                                {ritual.title}
+                              </option>
+                            ))}
                         </select>
-                        {rituals.length === 0 ? (
-                          <p className="admin-editor-label-hint">
-                            Chưa có nghi lễ nào được công khai. Hãy công khai
-                            nghi lễ trước khi gửi văn khấn duyệt.
-                          </p>
-                        ) : (
-                          <p className="admin-editor-label-hint">
-                            Danh sách chỉ gồm nghi lễ đã công khai trong phạm vi
-                            biên tập của bạn.
-                          </p>
-                        )}
+
+                        <div
+                          id="prayer-ritual-feedback"
+                          className="admin-prayer-ritual-feedback"
+                          aria-live="polite"
+                          aria-atomic="true"
+                        >
+                          {ritualLoadStatus === "loading" && (
+                            <div className="admin-field-feedback is-info">
+                              <span
+                                className="admin-prayer-ritual-spinner"
+                                aria-hidden="true"
+                              />
+                              <span>Đang cập nhật danh sách nghi lễ…</span>
+                            </div>
+                          )}
+
+                          {ritualLoadStatus === "error" && (
+                            <div className="admin-field-feedback is-error">
+                              <AlertCircle size={16} aria-hidden="true" />
+
+                              <span>{ritualLoadError}</span>
+
+                              <button
+                                type="button"
+                                className="admin-prayer-ritual-retry"
+                                onClick={() =>
+                                  setRitualRetryCount((prev) => prev + 1)
+                                }
+                              >
+                                Thử lại
+                              </button>
+                            </div>
+                          )}
+
+                          {ritualLoadStatus === "success" &&
+                            rituals.length === 0 &&
+                            !prayerRitualUnavailable && (
+                              <div className="admin-field-feedback is-warning">
+                                <Info size={16} aria-hidden="true" />
+
+                                <span>
+                                  Chưa có nghi lễ công khai phù hợp. Bạn vẫn có
+                                  thể lưu bản nháp và liên kết nghi lễ sau.
+                                </span>
+
+                                <button
+                                  type="button"
+                                  className="admin-prayer-ritual-retry"
+                                  onClick={() =>
+                                    setRitualRetryCount((prev) => prev + 1)
+                                  }
+                                >
+                                  Tải lại
+                                </button>
+                              </div>
+                            )}
+
+                          {ritualLoadStatus === "success" &&
+                            rituals.length > 0 &&
+                            !values.ritual_id && (
+                              <p className="admin-editor-label-hint">
+                                Có {rituals.length.toLocaleString("vi-VN")} nghi
+                                lễ công khai để liên kết. Bạn có thể chọn sau
+                                khi lưu bản nháp.
+                              </p>
+                            )}
+                          {prayerRitualUnavailable && (
+                            <div className="admin-prayer-ritual-unavailable">
+                              <div className="admin-field-feedback is-warning">
+                                <AlertCircle size={18} aria-hidden="true" />
+
+                                <strong>
+                                  Nghi lễ đã liên kết không còn khả dụng
+                                </strong>
+                              </div>
+
+                              <p className="admin-prayer-ritual-description">
+                                Nghi lễ trước đây không còn trong danh sách công
+                                khai. Nội dung bạn đang soạn vẫn được giữ
+                                nguyên.
+                              </p>
+
+                              <p className="admin-prayer-ritual-description">
+                                {rituals.length > 0
+                                  ? "Vui lòng chọn nghi lễ khác trước khi gửi duyệt."
+                                  : "Hiện chưa có nghi lễ công khai để thay thế."}
+                              </p>
+
+                              <div className="admin-prayer-ritual-actions">
+                                {rituals.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className="admin-prayer-ritual-retry"
+                                    onClick={() =>
+                                      document
+                                        .getElementById("field-ritual")
+                                        ?.focus()
+                                    }
+                                  >
+                                    Chọn nghi lễ khác
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  className="admin-prayer-ritual-retry"
+                                  onClick={() =>
+                                    setRitualRetryCount((prev) => prev + 1)
+                                  }
+                                >
+                                  Kiểm tra lại
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="admin-prayer-ritual-unlink"
+                                  onClick={() => set("ritual_id", "")}
+                                >
+                                  Bỏ liên kết
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          {selectedPrayerRitual && (
+                            <div className="admin-prayer-ritual-summary">
+                              <div className="admin-prayer-ritual-summary-header">
+                                <span className="admin-prayer-ritual-caption">
+                                  Nghi lễ đã chọn
+                                </span>
+
+                                <span className="admin-prayer-ritual-status">
+                                  Đã công khai
+                                </span>
+                              </div>
+
+                              <strong className="admin-prayer-ritual-name">
+                                {selectedPrayerRitual.title}
+                              </strong>
+
+                              <div className="admin-prayer-ritual-meta">
+                                <span>{selectedPrayerRitualRegion}</span>
+
+                                {selectedPrayerRitual.category?.trim() && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+
+                                    <span>
+                                      {selectedPrayerRitual.category.trim()}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2470,28 +3543,99 @@ export function ContentEditor({
                       <div className="admin-editor-field admin-editor-col-full">
                         <label
                           htmlFor="field-content"
-                          className="admin-editor-label"
+                          className="admin-editor-label admin-prayer-label"
                         >
                           <span>
-                            Toàn văn bài văn khấn cổ truyền{" "}
-                            <span style={{ color: "var(--admin-crimson)" }}>
+                            Nội dung văn khấn
+                            <span
+                              className="admin-prayer-required"
+                              aria-hidden="true"
+                            >
+                              {" "}
                               *
                             </span>
                           </span>
+
+                          <span
+                            id="prayer-content-counter"
+                            className={`admin-prayer-counter ${
+                              prayerContentTooLong
+                                ? "is-error"
+                                : prayerContentNearLimit
+                                  ? "is-warning"
+                                  : ""
+                            }`}
+                          >
+                            {prayerContentLength.toLocaleString("vi-VN")}
+                            {" / "}
+                            {PRAYER_CONTENT_LIMIT.toLocaleString("vi-VN")}
+                          </span>
                         </label>
+
+                        <p
+                          id="prayer-content-hint"
+                          className="admin-prayer-hint"
+                        >
+                          Nhập toàn văn bài khấn. Giữ nguyên cách xuống dòng và
+                          chia đoạn để người đọc dễ theo dõi.
+                        </p>
+
                         <textarea
                           id="field-content"
                           rows={12}
-                          className="admin-editor-textarea"
-                          style={{
-                            fontFamily: "var(--font-serif)",
-                            fontSize: "14.5px",
-                            lineHeight: 1.8,
-                          }}
-                          placeholder="Nam mô A Di Đà Phật!..."
+                          className={`admin-editor-textarea admin-prayer-textarea ${
+                            prayerContentInvalid ? "is-invalid" : ""
+                          }`}
+                          placeholder="Nhập nội dung bài văn khấn…"
                           value={values.content || ""}
                           onChange={(e) => set("content", e.target.value)}
+                          aria-required="true"
+                          aria-invalid={prayerContentInvalid}
+                          aria-describedby="prayer-content-hint prayer-content-counter prayer-content-feedback"
                         />
+
+                        <div
+                          id="prayer-content-feedback"
+                          className={`admin-prayer-feedback ${
+                            prayerContentInvalid
+                              ? "is-error"
+                              : prayerContentNearLimit
+                                ? "is-warning"
+                                : ""
+                          }`}
+                          role="status"
+                          aria-live="polite"
+                          aria-atomic="true"
+                        >
+                          {prayerContentRequiredError &&
+                          !prayerContentWhitespaceOnly ? (
+                            <span>Vui lòng nhập nội dung văn khấn.</span>
+                          ) : prayerContentWhitespaceOnly ? (
+                            <span>
+                              Nội dung không được chỉ chứa khoảng trắng.
+                            </span>
+                          ) : prayerContentTooLong ? (
+                            <span>
+                              Nội dung vượt giới hạn. Vui lòng giảm{" "}
+                              <strong>
+                                {Math.abs(
+                                  prayerContentRemaining,
+                                ).toLocaleString("vi-VN")}
+                              </strong>{" "}
+                              ký tự để tiếp tục.
+                            </span>
+                          ) : prayerContentRemaining === 0 ? (
+                            <span>Đã đạt giới hạn ký tự.</span>
+                          ) : prayerContentNearLimit ? (
+                            <span>
+                              Còn{" "}
+                              <strong>
+                                {prayerContentRemaining.toLocaleString("vi-VN")}
+                              </strong>{" "}
+                              ký tự.
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2539,7 +3683,10 @@ export function ContentEditor({
                           className="admin-editor-label"
                         >
                           <span>
-                            Liên kết nguồn (HTTPS)
+                            {kind === "prayers"
+                              ? "Đường dẫn nguồn tham khảo"
+                              : "Liên kết nguồn (HTTPS)"}
+
                             {kind === "calendar" && (
                               <span style={{ color: "var(--admin-crimson)" }}>
                                 {" "}
@@ -2547,31 +3694,100 @@ export function ContentEditor({
                               </span>
                             )}
                           </span>
-                          <span className="admin-editor-label-hint">
-                            {kind === "calendar" ||
-                            kind === "xam" ||
-                            kind === "prayers"
-                              ? "Cần URL HTTPS để gửi duyệt; bản nháp có thể để trống."
-                              : contentType === "GROUP_AUTHORED"
-                                ? "Có thể để trống nếu nội dung do nhóm tự biên soạn."
-                                : "Nhập URL HTTPS hoặc thông tin tài liệu lưu trữ nội bộ."}
-                          </span>
+
+                          {kind === "prayers" ? (
+                            <span
+                              id="prayer-source-counter"
+                              className={`admin-prayer-counter ${
+                                isSourceUrlInvalid
+                                  ? "is-error"
+                                  : prayerSourceNearLimit
+                                    ? "is-warning"
+                                    : ""
+                              }`}
+                            >
+                              {prayerSourceUrl.length.toLocaleString("vi-VN")}
+                              {" / "}
+                              {PRAYER_SOURCE_URL_LIMIT.toLocaleString("vi-VN")}
+                            </span>
+                          ) : (
+                            <span className="admin-editor-label-hint">
+                              {kind === "calendar" || kind === "xam"
+                                ? "Cần URL HTTPS để gửi duyệt. Bản nháp có thể để trống."
+                                : contentType === "GROUP_AUTHORED"
+                                  ? "Có thể để trống nếu nội dung do nhóm tự biên soạn."
+                                  : "Nhập URL HTTPS hoặc thông tin tài liệu lưu trữ nội bộ."}
+                            </span>
+                          )}
                         </label>
+
+                        {kind === "prayers" && (
+                          <p
+                            id="prayer-source-hint"
+                            className="admin-prayer-hint"
+                          >
+                            Nhập đường dẫn HTTPS đến trang có nội dung gốc của
+                            bài văn khấn để người kiểm duyệt đối chiếu.
+                          </p>
+                        )}
+
                         <input
                           id="field-source-url"
-                          className="admin-editor-input"
+                          className={`admin-editor-input ${
+                            kind === "prayers" ? "admin-prayer-source" : ""
+                          } ${
+                            kind === "prayers" && isSourceUrlInvalid
+                              ? "is-invalid"
+                              : ""
+                          }`}
                           type="url"
-                          placeholder="https://example.com/tai-lieu-co-truyen…"
+                          inputMode="url"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          placeholder={
+                            kind === "prayers"
+                              ? "https://example.org/van-khan-gia-tien"
+                              : "https://example.com/tai-lieu-co-truyen…"
+                          }
                           value={values.source || ""}
                           onChange={(e) => set("source", e.target.value)}
+                          aria-invalid={
+                            kind === "prayers" ? isSourceUrlInvalid : undefined
+                          }
+                          aria-describedby={
+                            kind === "prayers"
+                              ? "prayer-source-hint prayer-source-counter prayer-source-feedback"
+                              : undefined
+                          }
                         />
-                        {isSourceUrlInvalid && (
-                          <div className="admin-field-feedback is-error">
-                            <AlertCircle size={14} />
-                            <span>
-                              URL nguồn phải là liên kết HTTPS hợp lệ.
-                            </span>
+
+                        {kind === "prayers" ? (
+                          <div
+                            id="prayer-source-feedback"
+                            className={`admin-prayer-feedback ${
+                              isSourceUrlInvalid
+                                ? "is-error"
+                                : prayerSourceNearLimit
+                                  ? "is-warning"
+                                  : ""
+                            }`}
+                            role="status"
+                            aria-live="polite"
+                            aria-atomic="true"
+                          >
+                            {prayerSourceFeedback && (
+                              <span>{prayerSourceFeedback}</span>
+                            )}
                           </div>
+                        ) : (
+                          isSourceUrlInvalid && (
+                            <div className="admin-field-feedback is-error">
+                              <AlertCircle size={14} />
+                              <span>
+                                URL nguồn phải là liên kết HTTPS hợp lệ.
+                              </span>
+                            </div>
+                          )
                         )}
                         {kind === "calendar" && !values.source.trim() && (
                           <div className="admin-field-feedback is-info">
@@ -2586,10 +3802,12 @@ export function ContentEditor({
                       <div
                         style={{
                           display: "grid",
-                          gridTemplateColumns: "1fr 1fr",
+                          gridTemplateColumns:
+                            kind === "prayers" ? "minmax(0, 1fr)" : "1fr 1fr",
                           gap: "12px",
                         }}
                       >
+                        {/* Tên tài liệu / Cơ quan xuất bản */}
                         {/* Tên tài liệu / Cơ quan xuất bản */}
                         {kind !== "prayers" && (
                           <div className="admin-editor-field">
@@ -2627,21 +3845,120 @@ export function ContentEditor({
                             <span>
                               {kind === "calendar"
                                 ? "Trang / mục tham khảo"
-                                : "Trang hoặc mục tham khảo"}
+                                : kind === "prayers"
+                                  ? "Vị trí trích dẫn"
+                                  : "Trang hoặc mục tham khảo"}
                             </span>
+
+                            {kind === "prayers" && (
+                              <span
+                                id="prayer-locator-counter"
+                                className={`admin-prayer-counter ${
+                                  prayerLocatorTooLong
+                                    ? "is-error"
+                                    : prayerLocatorNearLimit
+                                      ? "is-warning"
+                                      : ""
+                                }`}
+                              >
+                                {prayerLocatorLength.toLocaleString("vi-VN")}
+                                {" / "}
+                                {PRAYER_LOCATOR_LIMIT.toLocaleString("vi-VN")}
+                              </span>
+                            )}
                           </label>
+
+                          {kind === "prayers" && (
+                            <p
+                              id="prayer-locator-hint"
+                              className="admin-prayer-hint"
+                            >
+                              Ghi rõ số trang, chương hoặc mục chứa bài văn khấn
+                              để người kiểm duyệt có thể đối chiếu với nguồn
+                              gốc. Bắt buộc khi gửi duyệt.
+                            </p>
+                          )}
+
                           <textarea
                             id="field-source-locator"
-                            rows={2}
-                            className="admin-editor-textarea"
+                            rows={kind === "prayers" ? 3 : 2}
+                            className={`admin-editor-textarea ${
+                              kind === "prayers" ? "admin-prayer-locator" : ""
+                            } ${
+                              kind === "prayers" && prayerLocatorTooLong
+                                ? "is-invalid"
+                                : ""
+                            }`}
                             placeholder={
                               kind === "calendar"
                                 ? "Ví dụ: Đoạn mở đầu xác nhận ngày tổ chức hằng năm là 18/4"
-                                : "Ví dụ: Tập 2, tr. 145-148, Mục II…"
+                                : kind === "prayers"
+                                  ? "Ví dụ: Chương II, mục Văn khấn gia tiên, trang 45–47"
+                                  : "Ví dụ: Tập 2, tr. 145-148, Mục II…"
                             }
                             value={sourceLocator}
                             onChange={(e) => setSourceLocator(e.target.value)}
+                            aria-invalid={
+                              kind === "prayers"
+                                ? prayerLocatorTooLong
+                                : undefined
+                            }
+                            aria-describedby={
+                              kind === "prayers"
+                                ? "prayer-locator-hint prayer-locator-counter prayer-locator-feedback"
+                                : undefined
+                            }
                           />
+
+                          {kind === "prayers" && (
+                            <div
+                              id="prayer-locator-feedback"
+                              className={`admin-prayer-feedback ${
+                                prayerLocatorTooLong
+                                  ? "is-error"
+                                  : prayerLocatorTooShort ||
+                                      prayerLocatorNearLimit
+                                    ? "is-warning"
+                                    : ""
+                              }`}
+                              role="status"
+                              aria-live="polite"
+                              aria-atomic="true"
+                            >
+                              {prayerLocatorTooLong ? (
+                                <span>
+                                  Vui lòng giảm{" "}
+                                  <strong>
+                                    {Math.abs(
+                                      prayerLocatorRemaining,
+                                    ).toLocaleString("vi-VN")}
+                                  </strong>{" "}
+                                  ký tự để có thể lưu.
+                                </span>
+                              ) : prayerLocatorTooShort ? (
+                                <span>
+                                  Cần ít nhất 2 ký tự để gửi duyệt. Bạn vẫn có
+                                  thể lưu bản nháp.
+                                </span>
+                              ) : prayerLocatorRemaining === 0 ? (
+                                <span>Đã đạt giới hạn ký tự.</span>
+                              ) : prayerLocatorNearLimit ? (
+                                <span>
+                                  Còn{" "}
+                                  <strong>
+                                    {prayerLocatorRemaining.toLocaleString(
+                                      "vi-VN",
+                                    )}
+                                  </strong>{" "}
+                                  ký tự.
+                                </span>
+                              ) : prayerLocatorLength === 0 ? (
+                                <span>
+                                  Có thể bổ sung thông tin này sau khi lưu nháp.
+                                </span>
+                              ) : null}
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -2676,7 +3993,9 @@ export function ContentEditor({
                         </div>
                       )}
 
-                      {(kind === "culture" || kind === "rituals" || kind === "xam") && (
+                      {(kind === "culture" ||
+                        kind === "rituals" ||
+                        kind === "xam") && (
                         <div
                           style={{
                             display: "grid",
@@ -2690,13 +4009,19 @@ export function ContentEditor({
                               htmlFor="field-source-author"
                               className="admin-editor-label"
                             >
-                              {kind === "xam" ? "Tác giả nguyên tác" : "Tác giả / tổ chức"}
+                              {kind === "xam"
+                                ? "Tác giả nguyên tác"
+                                : "Tác giả / tổ chức"}
                             </label>
                             <textarea
                               id="field-source-author"
                               rows={2}
                               className="admin-editor-textarea"
-                              placeholder={kind === "xam" ? "Tên tác giả nguyên tác nếu xác định được…" : "Tên tác giả hoặc tổ chức ban hành…"}
+                              placeholder={
+                                kind === "xam"
+                                  ? "Tên tác giả nguyên tác nếu xác định được…"
+                                  : "Tên tác giả hoặc tổ chức ban hành…"
+                              }
                               value={sourceAuthor}
                               onChange={(event) =>
                                 setSourceAuthor(event.target.value)
@@ -3541,9 +4866,14 @@ export function ContentEditor({
                       >
                         <p className="admin-preview-references">
                           Nghi lễ liên kết:{" "}
-                          {rituals.find(
-                            (ritual) => ritual.id === values.ritual_id,
-                          )?.title || "Chưa liên kết với nghi lễ"}
+                          {ritualLoadStatus === "loading"
+                            ? "Đang kiểm tra nghi lễ…"
+                            : ritualLoadStatus === "error"
+                              ? "Chưa thể xác minh nghi lễ"
+                              : prayerRitualUnavailable
+                                ? "Nghi lễ đã liên kết không còn khả dụng"
+                                : selectedPrayerRitual?.title ||
+                                  "Chưa liên kết với nghi lễ"}
                         </p>
                         <p
                           className="admin-preview-body-text"
@@ -3561,7 +4891,12 @@ export function ContentEditor({
                     <div className="admin-preview-references">
                       <strong>Nguồn và hồ sơ biên tập</strong>
                       {sourceAuthor && (
-                        <div>{kind === "xam" ? "Tác giả nguyên tác" : "Người biên soạn / tác giả"}: {sourceAuthor}</div>
+                        <div>
+                          {kind === "xam"
+                            ? "Tác giả nguyên tác"
+                            : "Người biên soạn / tác giả"}
+                          : {sourceAuthor}
+                        </div>
                       )}
                       {contentType && (
                         <div>
@@ -3611,6 +4946,12 @@ export function ContentEditor({
                     </div>
                   </div>
                 )}
+                {isPrayerPreview && (
+                  <div className="admin-prayer-mobile-review">
+                    {reviewNoteBlock}
+                    {reviewWarningBlock}
+                  </div>
+                )}
               </div>
             </div>
           </form>
@@ -3620,56 +4961,7 @@ export function ContentEditor({
         <div
           className={`admin-editor-footer${activeTab === "preview" ? " has-submit-note" : ""}`}
         >
-          {activeTab === "preview" && (
-            <div className="admin-editor-submit-note">
-              <label htmlFor="field-reviewNote" className="admin-editor-label">
-                <span>
-                  Ghi chú gửi duyệt{" "}
-                  <span style={{ color: "var(--admin-crimson)" }}>*</span>
-                </span>
-                <span className="admin-editor-label-hint">
-                  Tối thiểu 8 ký tự
-                </span>
-              </label>
-              <textarea
-                id="field-reviewNote"
-                maxLength={500}
-                rows={2}
-                className={`admin-editor-textarea${reviewNoteError ? " is-invalid" : ""}`}
-                placeholder="Ví dụ: Đã bổ sung nguồn trích dẫn và rà soát nội dung."
-                value={values.reviewNote || ""}
-                aria-invalid={reviewNoteError}
-                aria-describedby={
-                  reviewNoteError
-                    ? "field-reviewNote-help field-reviewNote-error"
-                    : "field-reviewNote-help"
-                }
-                onChange={(event) => {
-                  set("reviewNote", event.target.value);
-                  if (event.target.value.trim().length >= 8)
-                    setReviewNoteError(false);
-                }}
-              />
-              <div className="admin-editor-submit-note-meta">
-                <span id="field-reviewNote-help">
-                  Ghi ngắn gọn thay đổi và điều người duyệt cần kiểm tra.
-                </span>
-                <span aria-live="polite">
-                  {reviewNoteLength}/500 ký tự · cần ít nhất 8
-                </span>
-              </div>
-              {reviewNoteError && (
-                <div
-                  id="field-reviewNote-error"
-                  className="admin-field-feedback is-error"
-                  role="alert"
-                >
-                  <AlertCircle size={13} />
-                  <span>Ghi chú cần ít nhất 8 ký tự trước khi gửi duyệt.</span>
-                </div>
-              )}
-            </div>
-          )}
+          {!isPrayerPreview && reviewNoteBlock}
           {activeTab === "preview" &&
             kind === "rituals" &&
             !hasUsableChecklist && (
@@ -3681,21 +4973,31 @@ export function ContentEditor({
                 </span>
               </div>
             )}
-          {activeTab === "preview" && reviewMissingSummary && (
-            <div
-              className="admin-field-feedback is-error"
-              role="status"
-              aria-live="polite"
-            >
-              <AlertCircle size={14} aria-hidden="true" />
-              <span>
-                <strong>Chưa thể gửi duyệt.</strong> Còn thiếu{" "}
-                {reviewMissingSummary}.
-              </span>
-            </div>
-          )}
+          {kind === "prayers" &&
+            !loading &&
+            !savingMode &&
+            (isSourceUrlInvalid || prayerLocatorTooLong) && (
+              <div
+                className="admin-field-feedback is-error"
+                role="status"
+                aria-live="polite"
+              >
+                <AlertCircle size={16} aria-hidden="true" />
+
+                <span>
+                  <strong>Chưa thể lưu bản nháp.</strong>{" "}
+                  {prayerSourceTooLong
+                    ? "Đường dẫn nguồn vượt quá 2.000 ký tự."
+                    : isSourceUrlInvalid
+                      ? "Đường dẫn nguồn HTTPS chưa hợp lệ."
+                      : "Vị trí trích dẫn vượt quá 500 ký tự."}{" "}
+                  Vui lòng kiểm tra lại ở bước Nguồn và ảnh minh họa.
+                </span>
+              </div>
+            )}
+          {!isPrayerPreview && reviewWarningBlock}
           <div
-            className={`admin-editor-footer-hint ${savingMode ? "is-saving" : hasUnsavedChanges ? "is-dirty" : id ? "is-saved" : "is-not-saved"}`}
+            className={`admin-editor-footer-hint ${savingMode ? "is-saving" : (hasUnsavedChanges || recoveryNotice) ? "is-dirty" : id ? "is-saved" : "is-not-saved"}`}
           >
             {savingMode ? (
               <RefreshCw
@@ -3703,7 +5005,7 @@ export function ContentEditor({
                 className="admin-spin-icon"
                 aria-hidden="true"
               />
-            ) : hasUnsavedChanges ? (
+            ) : hasUnsavedChanges || recoveryNotice ? (
               <AlertCircle size={16} aria-hidden="true" />
             ) : id ? (
               <CheckCircle2 size={16} aria-hidden="true" />
@@ -3715,6 +5017,12 @@ export function ContentEditor({
                 ? "Đang lưu bản nháp…"
                 : savingMode === "submit"
                   ? "Đang gửi nội dung để duyệt…"
+                  : recoveryNotice
+                    ? hasUnsavedChanges
+                      ? "Có thay đổi chưa lưu lên máy chủ."
+                      : id
+                        ? "Bạn chưa sửa bản đã lưu trên máy chủ."
+                        : "Bản nháp mới chưa được lưu."
                   : hasUnsavedChanges
                     ? "Có thay đổi chưa được lưu."
                     : id
@@ -3746,9 +5054,7 @@ export function ContentEditor({
                     <button
                       type="button"
                       className="admin-editor-action-btn is-draft"
-                      disabled={
-                        Boolean(savingMode) || loading || isSourceUrlInvalid
-                      }
+                      disabled={isDraftSaveDisabled}
                       onClick={() => void save(undefined, false)}
                       title="Lưu lại các nội dung đang soạn và giữ bài ở chế độ nháp để tiếp tục hoàn thiện"
                     >
@@ -3790,9 +5096,7 @@ export function ContentEditor({
                     <button
                       type="button"
                       className="admin-editor-action-btn is-draft"
-                      disabled={
-                        Boolean(savingMode) || loading || isSourceUrlInvalid
-                      }
+                      disabled={isDraftSaveDisabled}
                       onClick={() => void save(undefined, false)}
                       title="Lưu lại các nội dung đang soạn và giữ bài ở chế độ nháp để tiếp tục hoàn thiện"
                     >
@@ -3812,9 +5116,13 @@ export function ContentEditor({
                       type="button"
                       className="admin-editor-action-btn is-next"
                       onClick={() => setActiveTab("media")}
-                      title="Chuyển sang Bước 3: Nguồn & Ảnh minh họa"
+                      title={kind === "prayers"
+                        ? "Chuyển sang Bước 3: Nguồn tham khảo"
+                        : "Chuyển sang Bước 3: Nguồn & Ảnh minh họa"}
                     >
-                      <span>Sang Bước 3: Nguồn & Ảnh</span>
+                      <span>{kind === "prayers"
+                        ? "Sang Bước 3: Nguồn tham khảo"
+                        : "Sang Bước 3: Nguồn & Ảnh"}</span>
                       <ChevronRight size={15} />
                     </button>
                   </>
@@ -3834,9 +5142,7 @@ export function ContentEditor({
                     <button
                       type="button"
                       className="admin-editor-action-btn is-draft"
-                      disabled={
-                        Boolean(savingMode) || loading || isSourceUrlInvalid
-                      }
+                      disabled={isDraftSaveDisabled}
                       onClick={() => void save(undefined, false)}
                       title="Lưu lại các nội dung đang soạn và giữ bài ở chế độ nháp để tiếp tục hoàn thiện"
                     >
@@ -3879,9 +5185,7 @@ export function ContentEditor({
                     <button
                       type="button"
                       className="admin-editor-action-btn is-draft"
-                      disabled={
-                        Boolean(savingMode) || loading || isSourceUrlInvalid
-                      }
+                      disabled={isDraftSaveDisabled}
                       onClick={() => void save(undefined, false)}
                       title="Lưu lại các nội dung đang soạn và giữ bài ở chế độ nháp để tiếp tục hoàn thiện"
                     >
@@ -3900,22 +5204,15 @@ export function ContentEditor({
                     <button
                       type="button"
                       className="admin-editor-action-btn is-submit"
-                      disabled={
-                        Boolean(savingMode) ||
-                        loading ||
-                        isSourceUrlInvalid ||
-                        !isStep1Complete ||
-                        !isStep2Complete ||
-                        !isStep3Complete
-                      }
+                      disabled={isReviewSubmitDisabled}
                       onClick={() => void save(undefined, true)}
                       title={
                         reviewMissingSummary
                           ? `Còn thiếu: ${reviewMissingSummary}`
                           : kind === "rituals" && !hasUsableChecklist
                             ? "Thêm ít nhất một mục checklist hợp lệ trước khi gửi duyệt"
-                            : kind === "prayers" && !values.ritual_id
-                              ? "Gắn văn khấn với một nghi lễ đã công khai trước khi gửi duyệt"
+                            : kind === "prayers" && prayerRitualReviewIssue
+                              ? prayerRitualReviewIssue
                               : !isStep1Complete || !isStep2Complete
                                 ? "Cần hoàn thiện tối thiểu Bước 1 & Bước 2 trước khi gửi duyệt"
                                 : "Chuyển bài sang trạng thái Chờ duyệt để người phụ trách rà soát"
@@ -3940,6 +5237,252 @@ export function ContentEditor({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+
+// Prayer drafts on this device. Never restore identity, permissions or server timestamps.
+const prayerPrefix = "tltl:prayer:v1:";
+const prayerTTL = 7 * 86400000;
+const prayerKeys = ["title","category","region","ritual_id","content","source","reviewNote","language_style"] as const;
+type PrayerCopy = {
+  time: number;
+  base: string | null;
+  fields: Record<typeof prayerKeys[number], string>;
+  locator: string;
+};
+
+function prayerFields(input: Record<string, unknown>) {
+  const fields = {} as PrayerCopy["fields"];
+  for (const key of prayerKeys) {
+    const value = input[key];
+    if (typeof value !== "string") throw new Error("Invalid draft");
+    fields[key] = value;
+  }
+  return fields;
+}
+
+function readPrayerCopy(raw: string): PrayerCopy | null {
+  try {
+    const v = JSON.parse(raw);
+    if (!Number.isSafeInteger(v.time) || Date.now() - v.time >= prayerTTL ||
+        v.time > Date.now() + 60000 || typeof v.locator !== "string" ||
+        !(v.base === null || typeof v.base === "string")) return null;
+    return {time: v.time, base: v.base, locator: v.locator, fields: prayerFields(v.fields)};
+  } catch { return null; }
+}
+
+function usePrayerRecovery(owner: string | undefined, id: string | undefined,
+  version: string | undefined, dirty: boolean, snapshot: string) {
+  const key = owner ? prayerPrefix + encodeURIComponent(owner) + ":" +
+    (id ? "id:" + encodeURIComponent(id) : "new") : "";
+  const [pending, setPending] = useState<PrayerCopy | null>(null);
+  const [warning, setWarning] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const known = useRef<string | null>(null);
+  const ready = useRef(false);
+  const cancel = useRef<() => void>(() => {});
+  const unavailable = "Không thể dùng bộ nhớ tạm. Hãy lưu bản nháp trước khi thoát.";
+  const changed = "Bản tạm đã thay đổi ở tab khác. Đã dừng ghi tạm tại đây.";
+
+  useEffect(() => {
+    if (!key) return;
+    ready.current = false;
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (!k?.startsWith(prayerPrefix)) continue;
+        const value = localStorage.getItem(k);
+        if (value !== null && !readPrayerCopy(value) && localStorage.getItem(k) === value)
+          localStorage.removeItem(k);
+      }
+      known.current = localStorage.getItem(key);
+      const candidate = known.current && readPrayerCopy(known.current);
+      setPending(candidate || null);
+      ready.current = !candidate;
+    } catch { setWarning(unavailable); }
+    return () => { ready.current = false; };
+  }, [key]);
+
+  useEffect(() => {
+    if (pending && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [pending]);
+
+  function clear() {
+    cancel.current();
+    if (!key) return;
+    try {
+      if (localStorage.getItem(key) === known.current) {
+        localStorage.removeItem(key);
+        known.current = null;
+        ready.current = true;
+        setWarning("");
+      } else {
+        ready.current = false;
+        setWarning(changed);
+      }
+    } catch { setWarning(unavailable); }
+    setPending(null);
+  }
+
+  useEffect(() => {
+    if (!key || !ready.current || pending) return;
+    if (!dirty) {
+      if (known.current !== null) clear();
+      return;
+    }
+    let stopped = false;
+    function flush() {
+      if (stopped || !ready.current) return;
+      try {
+        if (localStorage.getItem(key) !== known.current) {
+          ready.current = false;
+          setWarning(changed);
+          return;
+        }
+        const data = JSON.parse(snapshot);
+        const raw = JSON.stringify({ time: Date.now(), base: version ?? null,
+          fields: prayerFields(data.values), locator: data.sourceLocator });
+        localStorage.setItem(key, raw);
+        known.current = raw;
+        stopped = true;
+        setWarning("");
+      } catch { setWarning(unavailable); }
+    }
+    const hide = () => { if (document.hidden) flush(); };
+    const timer = window.setTimeout(flush, 2000);
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hide);
+    cancel.current = () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", hide);
+    };
+    return cancel.current;
+  }, [key, pending, snapshot, dirty, version]);
+
+  return { pending, warning, dialog, clear,
+    conflict: Boolean(id && (!version || pending?.base !== version)),
+    accept: () => { ready.current = true; setPending(null); } };
+}
+
+const prayerVersionMessage = "Bản trên máy chủ đã thay đổi";
+
+function PrayerVersionNotice({id, values, locator, rituals, dismiss}: {
+  id: string; values: Record<string, string>; locator: string; rituals: RitualChoice[]; dismiss: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const modal = useRef<HTMLDialogElement>(null);
+  const [preview, setPreview] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const [server, setServer] = useState<Record<string, unknown> | null>(null);
+  const [onlyChanges, setOnlyChanges] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  const regions: Record<string,string> = { NORTH:"Miền Bắc", CENTRAL:"Miền Trung", SOUTH:"Miền Nam", NATIONWIDE:"Toàn quốc" };
+  const labels = [
+    ["title","Tên bài văn khấn"], ["category","Chủ đề"], ["region","Vùng miền"],
+    ["ritual_id","Nghi lễ liên kết"], ["language_style","Ngôn ngữ"],
+    ["source","Nguồn tham khảo"], ["locator","Vị trí trích dẫn"], ["content","Nội dung văn khấn"]
+  ] as const;
+  function display(key: string, value: string) {
+    if (!value) return "Chưa nhập";
+    if (key === "region") return regions[value] || "Chưa xác định";
+    if (key === "ritual_id") return rituals.find(r => r.id === value)?.title || "Không tìm thấy tên nghi lễ";
+    return value;
+  }
+  const meta = (server?.editorial_metadata ?? server?.legacyProvenance) as {sourceLocator?: string} | undefined;
+  const rows = labels.map(([key,label]) => {
+    const left = String((key === "locator" ? meta?.sourceLocator : server?.[key]) ?? "");
+    const right = (key === "locator" ? locator : values[key]) ?? "";
+    return {key,label,left:display(key,left),right:display(key,right),changed:left !== right};
+  });
+  const count = rows.filter(row => row.changed).length;
+  const updated = Date.parse(String(server?.updated_at ?? ""));
+  const local = [...rows.map(row => row.label + "\n" + row.right),
+    "Ghi chú gửi duyệt\n" + (values.reviewNote || "Chưa nhập")].join("\n\n");
+  useEffect(() => { if (area.current) area.current.scrollTop = 0; }, [onlyChanges, server]);
+  useEffect(() => {
+    box.current?.scrollIntoView({block:"nearest"});
+    return () => request.current?.abort();
+  }, []);
+  async function compare() {
+    if (!modal.current || modal.current.open) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setServer(null); setOnlyChanges(false); setFeedback("");
+    setPreview("Đang tải bản trên máy chủ…");
+    modal.current.showModal();
+    try {
+      const data = await apiRequest<Record<string, unknown>>(
+        "/admin/prayers/" + encodeURIComponent(id),
+        {method:"GET", cache:"no-store", signal:controller.signal}
+      );
+      if (controller.signal.aborted) return;
+      if (data.id !== id || typeof data.title !== "string" || typeof data.content !== "string")
+        throw new Error();
+      setServer(data);
+      setPreview("");
+    } catch {
+      if (!controller.signal.aborted) setPreview("Không tải được bản trên máy chủ. Đóng cửa sổ này rồi thử lại.");
+    }
+  }
+  async function copyDraft() {
+    setBusy(true);
+    try {
+      await navigator.clipboard.writeText(local);
+      setFeedback("Đã sao chép. Hãy dán vào nơi an toàn trước khi tải lại.");
+    } catch {
+      setFeedback("Không sao chép được. Hãy mở phần đối chiếu và sao chép thủ công.");
+    } finally { setBusy(false); }
+  }
+  return (
+    <div className="prayer-version" ref={box}>
+      <div role="alert">
+        <strong>{prayerVersionMessage}</strong>
+        <p>Chưa lưu được thay đổi ở tab này. Hãy sao chép phần đang sửa trước khi tải lại để cập nhật bản mới.</p>
+      </div>
+      <div className="pv-actions">
+        <button type="button" onClick={compare}>Xem bản mới nhất</button>
+        <button type="button" disabled={busy} onClick={copyDraft}>Sao chép bản đang sửa</button>
+        <button type="button" onClick={dismiss}>Tiếp tục chỉnh sửa</button>
+      </div>
+      <div role="status">{feedback}</div>
+      <dialog ref={modal} aria-labelledby="pv-heading" onKeyDown={e => e.stopPropagation()}
+        onClose={() => request.current?.abort()}>
+        <div className="pv-head">
+          <h2 id="pv-heading">Đối chiếu phiên bản</h2>
+          <button type="button" aria-label="Đóng đối chiếu" onClick={() => modal.current?.close()}><X size={20} aria-hidden="true" /></button>
+        </div>
+        {server && <div className="pv-tools">
+          <strong role="status">{count ? count + " trường khác nhau" : "Các trường trùng khớp"}</strong>
+          <label><input type="checkbox" checked={onlyChanges} disabled={!count}
+            onChange={e => setOnlyChanges(e.target.checked)} /> Chỉ xem phần khác nhau</label>
+        </div>}
+        <div className="pv-body" tabIndex={0} ref={area} role="region" aria-label="Chi tiết đối chiếu">
+          {preview && <p role="status">{preview}</p>}
+          {server && <>
+            <p>{Number.isFinite(updated) ? "Máy chủ cập nhật lúc " + new Date(updated).toLocaleString("vi-VN") + ". " : ""}Chỉ xem, bản đang sửa được giữ nguyên.</p>
+            {rows.filter(r => !onlyChanges || r.changed).map(r =>
+              <div key={r.key} className="pv-row" data-changed={r.changed}>
+                <strong>{r.label}{r.changed && <small>Khác nhau</small>}</strong>
+                {r.changed ? <div className="pv-pair">
+                  <div><b>Bản trên máy chủ</b><div>{r.left}</div></div>
+                  <div><b>Bản đang sửa</b><div>{r.right}</div></div>
+                </div> : <div>{r.left}</div>}
+              </div>)}
+          </>}
+          {values.reviewNote && <div className="pv-row"><strong>Ghi chú gửi duyệt của bạn</strong><div>{values.reviewNote}</div></div>}
+        </div>
+        <div className="pv-foot">
+          <div role="status">{feedback}</div>
+          <button type="button" disabled={busy} onClick={copyDraft}>Sao chép bản đang sửa</button>
+        </div>
+      </dialog>
     </div>
   );
 }

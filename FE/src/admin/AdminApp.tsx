@@ -1,3 +1,4 @@
+import { normalizeContentRecord as normalizeApprovalSource } from "./contentRecordAdapter";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -313,6 +314,18 @@ function isGroupAuthoredRitual(record: AdminRecord) {
   return getRitualProvenance(record).contentType === "GROUP_AUTHORED";
 }
 
+function validPrayerApprovalSource(value: unknown) {
+  if (typeof value !== "string") return false;
+  const url = value.trim();
+  if (!/^https:\/\/[^/?#\\\s]/i.test(url) || /[\s\\]/u.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function reviewProvenanceIsIncomplete(
   section: Section,
   record: AdminRecord,
@@ -356,7 +369,7 @@ function reviewProvenanceIsIncomplete(
     return contentRightsIncomplete || imageRightsIncomplete;
   }
   if (section === "prayers") {
-    return !/^https:\/\//i.test(sourceUrl.trim())
+    return !validPrayerApprovalSource(sourceUrl)
       || sourceLocator.trim().length < 2
       || !["confirmed", "public-domain"].includes(usageRights);
   }
@@ -422,6 +435,7 @@ function reviewSubmitBlockMessage(
   if (reviewNote.trim().length < 8) return "Ghi chú thẩm định cần ít nhất 8 ký tự.";
   if (reviewProvenanceIsIncomplete(section, record, rightsConfirmed, usageRights, sourceUrl, sourceLocator, imageRightsConfirmed)) {
     if (!rightsConfirmed) return "Hãy đánh dấu xác nhận đã đối chiếu nguồn và quyền sử dụng ở trên.";
+    if (section === "prayers" && !validPrayerApprovalSource(sourceUrl)) return "Nhập URL HTTPS hợp lệ có tên máy chủ.";
     if (section === "culture" && isGroupAuthoredCulture(record)
       && (usageRights !== "group-authored" || !String(getArticleProvenance(record).contentRightsBasis || "").trim())) {
       return "Hãy xác nhận nội dung nguyên bản do nhóm biên soạn và kiểm tra căn cứ quyền nội dung trong hồ sơ.";
@@ -853,7 +867,11 @@ export default function AdminApp() {
     setRightsConfirmed(false);
     setImageRightsConfirmed(false);
     setSourceUrl(typeof record.source === "string" ? record.source : "");
-    setSourceLocator(targetSection === "rituals" ? String(getRitualProvenance(record).sourceLocator || "") : "");
+    setSourceLocator(
+      targetSection === "prayers" && field === "verified" && !record.verified
+        ? normalizeApprovalSource(record as Record<string, unknown>).sourceLocator
+        : targetSection === "rituals" ? String(getRitualProvenance(record).sourceLocator || "") : "",
+    );
     setUsageRights("unknown");
   };
 
@@ -1487,15 +1505,20 @@ export default function AdminApp() {
                 <div className="admin-review-overlay">
                   <form
                     className="admin-review-panel"
+                    data-approval={reviewSection === "prayers" && reviewField === "verified" && reviewValue ? "qa-prayer-approval" : undefined}
+                    aria-labelledby="review-form-heading"
                     onSubmit={(event) => void saveReview(event)}
                   >
                     <div className="admin-review-header">
                       <div>
-                        <h3>
+                        <h3 id="review-form-heading">
                           {reviewField === "verified"
                             ? (reviewValue ? "Duyệt nội dung" : "Thu hồi duyệt để chỉnh sửa")
                             : (reviewValue ? "Công khai nội dung" : "Ẩn nội dung")}
                         </h3>
+                        {reviewSection === "prayers" && reviewField === "verified" && reviewValue && (
+                          <strong className="review-prayer-name">{String(reviewRecord.title || "Văn khấn")}</strong>
+                        )}
                         <p className="admin-muted">
                           {reviewField === "verified" && reviewValue
                             ? "Rà soát nguồn và quyền sử dụng, sau đó duyệt nội dung. Việc công khai được thực hiện riêng ở bước tiếp theo."
@@ -1516,6 +1539,7 @@ export default function AdminApp() {
                       </button>
                     </div>
 
+                    <div className="review-form-scroll">
                     {error && <div className="admin-alert" role="alert">{error}</div>}
 
                     {reviewSection === "culture" && (
@@ -1787,6 +1811,7 @@ export default function AdminApp() {
                       </p>
                     )}
 
+                    </div>
                     <div className="admin-review-actions">
                       <button
                         className="admin-secondary-button"

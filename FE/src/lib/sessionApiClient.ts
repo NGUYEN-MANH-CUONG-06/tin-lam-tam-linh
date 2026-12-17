@@ -147,6 +147,7 @@ export function createSessionApiClient(options: {
     if (response.status === 401 && requestToken && retryAuth && !createsSession && path !== "/auth/logout") {
       const refreshed = await refreshAccessTokenState(generation);
       assertSession(generation);
+      if (refreshed.status === "unavailable") throw refreshed.error;
       const retryToken = accessToken;
       if (refreshed.status === "authenticated" && retryToken) {
         const retryHeaders = new Headers(init.headers);

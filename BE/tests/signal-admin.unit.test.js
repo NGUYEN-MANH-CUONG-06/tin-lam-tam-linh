@@ -119,8 +119,9 @@ test("a saved draft must be submitted for review before approval", async () => {
   const client = fakeClient({ ...validSignal(), active: false, editorial_status: "DRAFT", reviewed_by: null, reviewed_at: null, approved_content_hash: null });
   await assert.rejects(
     signalAdminService.review("signal-id", "admin-id", { expectedUpdatedAt: client.row.updated_at.toISOString(), verified: true, rightsConfirmed: true, reviewNote: "Duyệt trực tiếp bản nháp" }, client),
-    (error) => error.statusCode === 422 && /Submit the signal for review/.test(error.message),
+    (error) => error.statusCode === 422 && error.message === "Hãy gửi lời chiêm nghiệm chờ duyệt trước khi duyệt nội dung.",
   );
+  assert.equal(client.row.editorial_status, "DRAFT");
   assert.equal(client.logs.length, 0);
 });
 

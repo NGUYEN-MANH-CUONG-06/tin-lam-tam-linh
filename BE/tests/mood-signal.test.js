@@ -1,14 +1,20 @@
+if (process.env.NODE_ENV !== "test") throw Error("Test only");
+process.env.PRIVATE_DATA_KEY = require("node:crypto").randomBytes(32).toString("hex");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const app = require("../src/app");
 const prisma = require("../src/config/prisma");
 
-test("mood check-ins and saved signals are authenticated and account-scoped", { timeout: 30_000 }, async () => {
+test("mood check-ins and saved signals are authenticated and account-scoped", { timeout: 30_000 }, async (t) => {
+  const create = require("./verified-test-account").testAccounts(t, "/api/auth");
+  const uuid = require("node:crypto").randomUUID;
+  const suffix = uuid();
+  const sources = [1,2,3].map(i => "qa-" + suffix + "-" + i);
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
 
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const emails = [`mood-${Date.now()}@example.com`, `mood-other-${Date.now()}@example.com`];
+  const emails = [`mood-${suffix}@example.com`, `mood-other-${suffix}@example.com`];
 
   async function request(path, { method = "GET", body, token } = {}) {
     const headers = {};
@@ -22,23 +28,29 @@ test("mood check-ins and saved signals are authenticated and account-scoped", { 
     return { response, payload: await response.json() };
   }
 
-  async function register(email) {
-    const result = await request("/api/auth/register", {
-      method: "POST",
-      body: { fullName: "Mood Test", email, password: "StrongPassword123" },
-    });
-    assert.equal(result.response.status, 201);
-    return result.payload.data.accessToken;
-  }
-
+  const register = email => create(request,email,"Mood Test","StrongPassword123");
+  const {signalContentHash} = require("../src/services/signal-publication");
   try {
-    const publicSignals = await request("/api/signals?mood=An%20y%C3%AAn");
-    assert.equal(publicSignals.response.status, 200);
-    assert.equal(publicSignals.payload.data.items.length, 2);
-    assert.equal(publicSignals.payload.data.items[0].mood, "An yên");
-
     const token = await register(emails[0]);
     const otherToken = await register(emails[1]);
+    const reviewer = await prisma.users.findUniqueOrThrow({where:{email:emails[1]}});
+    const data = sources.map((source,i) => {
+      const row = {
+        id:uuid(), source, title:"QA An yên", mood:"PEACEFUL", region:"NATIONWIDE",
+        context_key:"general", category:"QA", advice:"Nghỉ một chút",
+        content:JSON.stringify({poem:{line1:"QA",line2:"Test"},action:{title:"QA"},metadata:{contentKind:"editorial",contentAuthor:"QA",
+          contentRightsBasis:"QA",contentType:"GROUP_AUTHORED",quotationVerified:false}}),
+        active:true, editorial_status:"PUBLISHED", reviewed_by:reviewer.id,
+        reviewed_at:new Date(), created_at:new Date(Date.UTC(2000,0,1,0,0,i)),
+      };
+      return {...row, approved_content_hash:i===2 ? null : signalContentHash(row)};
+    });
+    await prisma.signals.createMany({data});
+    const publicSignals = await request("/api/signals?mood=An%20y%C3%AAn&limit=100");
+    assert.equal(publicSignals.response.status, 200);
+    const items = publicSignals.payload.data.items.filter(item => sources.includes(item.id));
+    assert.deepEqual(items.map(item=>item.id), sources.slice(0,2));
+    assert.ok(items.every(item=>item.mood==="An yên"));
 
     const anonymousCheckIn = await request("/api/moods/check-ins", {
       method: "POST",
@@ -51,15 +63,15 @@ test("mood check-ins and saved signals are authenticated and account-scoped", { 
       token,
       body: {
         mood: "An yên",
-        signalId: "an-yen-1",
+        signalId: sources[0],
         note: "Một ngày dịu lại",
         intensity: 4,
       },
     });
     assert.equal(created.response.status, 201);
     assert.equal(created.payload.data.checkIn.mood, "An yên");
-    assert.equal(created.payload.data.checkIn.signalId, "an-yen-1");
-    assert.equal(created.payload.data.signal.id, "an-yen-1");
+    assert.equal(created.payload.data.checkIn.signalId, sources[0]);
+    assert.equal(created.payload.data.signal.id, sources[0]);
 
     const latest = await request("/api/moods/check-ins/today", { token });
     assert.equal(latest.response.status, 200);
@@ -73,13 +85,13 @@ test("mood check-ins and saved signals are authenticated and account-scoped", { 
     assert.equal(action.response.status, 200);
     assert.equal(action.payload.data.actionDone, true);
 
-    const saved = await request("/api/signals/an-yen-1/save", {
+    const saved = await request("/api/signals/" + sources[0] + "/save", {
       method: "POST",
       token,
       body: { checkInId: created.payload.data.checkIn.id },
     });
     assert.equal(saved.response.status, 201);
-    assert.equal(saved.payload.data.signalId, "an-yen-1");
+    assert.equal(saved.payload.data.signalId, sources[0]);
     assert.equal(saved.payload.data.journal, "Một ngày dịu lại");
 
     const starred = await request(`/api/signals/saved/${created.payload.data.checkIn.id}`, {
@@ -111,8 +123,16 @@ test("mood check-ins and saved signals are authenticated and account-scoped", { 
     const afterRemove = await request("/api/signals/saved", { token });
     assert.deepEqual(afterRemove.payload.data.items, []);
   } finally {
-    await prisma.users.deleteMany({ where: { email: { in: emails } } });
-    await new Promise((resolve) => server.close(resolve));
-    await prisma.$disconnect();
+    server.close();
+    try {
+      const users = await prisma.users.findMany({where:{email:{in:emails}},select:{id:true}});
+      const ids = users.map(u=>u.id);
+      await prisma.$transaction([
+        prisma.mood_checkins.deleteMany({where:{user_id:{in:ids}}}),
+        prisma.signals.deleteMany({where:{source:{in:sources}}}),
+        prisma.refresh_tokens.deleteMany({where:{user_id:{in:ids}}}),
+        prisma.users.deleteMany({where:{id:{in:ids}}}),
+      ]);
+    } finally { await prisma.$disconnect(); }
   }
 });

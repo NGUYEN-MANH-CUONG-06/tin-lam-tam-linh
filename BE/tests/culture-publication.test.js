@@ -45,11 +45,12 @@ test("public and member delivery require published state and review metadata for
     content: {
       ...authoredDraft.content,
       provenance: { contentType: "GROUP_AUTHORED", contentRightsBasis: "Created by the project team" },
-      review: { reviewerName: "Reviewer thật", reviewedOn: "2026-10-19", note: "Đã đọc và rà bản này", rightsConfirmed: true, usageRights: "confirmed" },
+      review: { reviewerName: "Reviewer thật", reviewedOn: "2026-10-19", note: "Đã đọc và rà bản này", rightsConfirmed: true, usageRights: "group-authored" },
     },
   };
   article.content.review.versionHash = cultureContentHash({ content: article.content, imageUrl: article.image_url });
   assert.equal(isCultureArticlePublished(article), true);
+  assert.equal(isCultureArticlePublished({ ...article, content: { ...article.content, review: { ...article.content.review, usageRights: "confirmed" } } }), false);
   for (const status of ["DRAFT", "IN_REVIEW", "APPROVED", "HIDDEN", "REVOKED"]) {
     assert.equal(isCultureArticlePublished({ ...article, editorial_status: status }), false);
   }

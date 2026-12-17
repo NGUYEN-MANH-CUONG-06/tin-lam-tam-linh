@@ -144,7 +144,8 @@ export function adaptRemoteRitual(item: RemoteContentItem): RitualGuideItem {
   const imageApproved = imageMetadata.approved === true;
   const image = imageApproved ? asText(item.imageUrl) || asText(item.image) : "";
   const title = asText(item.title);
-  const hasDetail = Object.keys(detail).length > 0;
+  const hasDetail = Object.keys(detail).length > 0
+    || checklists.length > 0 || steps.length > 0 || offerings.length > 0;
   const metadata: ContentMetadata = {
     contentKind: "editorial",
     editorialStatus: reviewComplete ? "published" : "in-review",

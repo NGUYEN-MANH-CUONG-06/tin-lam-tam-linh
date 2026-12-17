@@ -35,6 +35,97 @@ if (enabled && stage && canvas) {
   window.dispatchEvent(new Event('temple:3d-unavailable'));
 }
 
+function gardenFilter(THREE) {
+  const batches = [];
+  const frustum = new THREE.Frustum();
+  const projection = new THREE.Matrix4();
+  const sphere = new THREE.Sphere();
+  let total = 0, visible = 0, skipped = 0;
+  function add(mesh) {
+    const local = [], matrix = new THREE.Matrix4();
+    const geo = mesh.geometry;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      const bound = geo.boundingSphere.clone().applyMatrix4(matrix);
+      bound.radius += 0.15;
+      local.push(bound);
+    }
+    total += mesh.count;
+    batches.push({mesh, local, previous:local.map((_,i)=>i),
+      transforms:mesh.instanceMatrix.array.slice(), colors:mesh.instanceColor.array.slice(),
+      triangles:(geo.index || geo.attributes.position).count / 3});
+  }
+  function update(camera) {
+    if (!batches.length) return;
+    camera.updateWorldMatrix(true,false);
+    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projection);
+    visible = skipped = 0;
+    for (const {mesh,local,previous,transforms,colors,triangles} of batches) {
+      mesh.updateWorldMatrix(true,false);
+      let n=0,dirty=false;
+      for (let i=0;i<local.length;i++) {
+        sphere.copy(local[i]).applyMatrix4(mesh.matrixWorld);
+        if (!frustum.intersectsSphere(sphere)) continue;
+        if (previous[n] !== i) {
+          mesh.instanceMatrix.array.set(transforms.subarray(i*16,i*16+16),n*16);
+          mesh.instanceColor.array.set(colors.subarray(i*3,i*3+3),n*3);
+          previous[n]=i;
+          dirty=true;
+        }
+        n++;
+      }
+      if (dirty) {
+        mesh.instanceMatrix.needsUpdate=true;
+        mesh.instanceColor.needsUpdate=true;
+      }
+      mesh.count=n;
+      visible+=n;
+      skipped+=(local.length-n)*triangles;
+    }
+  }
+  return {add,update,stats:()=>({total,visible,excludedTriangles:skipped})};
+}
+
+function batchDetails(THREE, nodes, threadMaterial) {
+  const groups = new Map();
+  for (const obj of nodes) {
+    if (obj.type !== 'Mesh' || obj.isInstancedMesh || obj.children.length ||
+        !obj.visible || !obj.parent || Array.isArray(obj.material) || obj.material.transparent) continue;
+    const thread = threadMaterial && obj.material === threadMaterial;
+    const geo = obj.geometry;
+    if (thread && (geo.type !== 'CylinderGeometry' || !geo.parameters.height)) continue;
+    const shape = thread ? JSON.stringify({...geo.parameters, height:1}) : geo.uuid;
+    const key = [obj.parent.uuid,shape,obj.material.uuid,obj.castShadow,obj.receiveShadow,obj.layers.mask,obj.renderOrder].join('|');
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(obj);
+  }
+  let reduction = 0;
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const base = group[0];
+    const batch = new THREE.InstancedMesh(base.geometry,base.material,group.length);
+    batch.castShadow = base.castShadow;
+    batch.receiveShadow = base.receiveShadow;
+    batch.renderOrder = base.renderOrder;
+    batch.layers.mask = base.layers.mask;
+    group.forEach((obj,i) => {
+      obj.updateMatrix();
+      const matrix = obj.matrix.clone();
+      if (obj.material === threadMaterial) {
+        matrix.scale(new THREE.Vector3(1,obj.geometry.parameters.height/base.geometry.parameters.height,1));
+      }
+      batch.setMatrixAt(i,matrix);
+    });
+    batch.computeBoundingSphere();
+    base.parent.add(batch);
+    for (const obj of group) obj.removeFromParent();
+    reduction += group.length - 1;
+  }
+  return reduction;
+}
+
 async function boot() {
   reportBootProgress(12, 'Đang khởi tạo không gian 3D…');
   const THREE = await import('three');
@@ -241,6 +332,10 @@ async function boot() {
   mats.statueStone.emissiveIntensity = 0.035;
 
   const world = new THREE.Group();
+  const decorStats = {
+    enabled: new URLSearchParams(location.search).get('decorBatch') !== '0',
+    screen: 0, rails: 0
+  };
   scene.add(world);
 
   // Reuse immutable primitive geometry across repeated architectural pieces.
@@ -927,6 +1022,7 @@ async function boot() {
   box(10.54, 0.110, 2.94, daisWood,  0, 0.5550, -9.35);
 
   box(8.4, 1.0, 1.1, mats.woodLight, 0, 1.05, -10.45);
+  const screenBatchStart = world.children.length;
   for (let x = -3.8; x <= 3.8; x += 0.95) {
     cylinder(0.12, 0.16, 0.82, mats.goldBright, x, 1.12, -9.7, world, 12);
   }
@@ -1035,6 +1131,10 @@ async function boot() {
         sphere(0.075, mats.goldBright, x + side * 0.72, y, -10.69, 1, 1, 0.55);
       }
     }
+  }
+
+  if (decorStats.enabled) {
+    decorStats.screen = batchDetails(THREE, world.children.slice(screenBatchStart));
   }
 
   // ===== CÂU ĐỐI SƠN SON THẾP VÀNG =====
@@ -4595,6 +4695,7 @@ async function boot() {
 
     for (const side of [-1, 1]) {
       const x = side * 10.18;
+      const railBatchStart = world.children.length;
 
       for (let i = 0; i <= bays; i++) {
         const z = firstZ + i * spacing;
@@ -4617,6 +4718,9 @@ async function boot() {
 
         const lowerRail = box(0.075, beamLength, 0.09, railWood, x, 0.45, z);
         lowerRail.rotation.x = Math.PI / 2;
+      }
+      if (decorStats.enabled) {
+        decorStats.rails += batchDetails(THREE, world.children.slice(railBatchStart));
       }
     }
   }
@@ -5977,6 +6081,8 @@ async function boot() {
 
   // ===== NGOẠI CẢNH MODEL PBR =====
 
+  const gardenView = new URLSearchParams(location.search).get('gardenCull') === '0'
+    ? null : gardenFilter(THREE);
   const realisticGarden = new THREE.Group();
 
   templePond.add(realisticGarden);
@@ -6164,6 +6270,7 @@ async function boot() {
     instances.computeBoundingSphere();
 
     realisticGarden.add(instances);
+    gardenView?.add(instances);
   }
 
   // ===== TẢI MODEL =====
@@ -7449,6 +7556,10 @@ async function boot() {
     roughness: 0.92
   });
 
+  const groupDetails = new URLSearchParams(location.search).get('archBatch') !== '0';
+  const detailStats = { enabled:groupDetails, hall:0, lanterns:0 };
+  const hallStart = world.children.length;
+
   // Vách hậu sau tượng
   box(
     20.8, 9.4, 0.3,
@@ -7601,6 +7712,7 @@ async function boot() {
 
   // ===== MÁI CHÙA TRUYỀN THỐNG =====
 
+  if (groupDetails) detailStats.hall = batchDetails(THREE, world.children.slice(hallStart));
   const pagodaRoof = new THREE.Group();
 
   pagodaRoof.position.set(0, 0, 1.65);
@@ -9042,6 +9154,13 @@ async function boot() {
       1.48,
       0.72
     );
+  }
+
+  if (groupDetails) {
+    for (const {pivot} of hangingLanterns) {
+      const lamp = pivot.children.find(child => child.isGroup && child.children.some(m => m.geometry === ribGeometry));
+      if (lamp) detailStats.lanterns += batchDetails(THREE, lamp.children.slice(), tasselMaterial);
+    }
   }
 
   // Brass incense burner in the front of the dais.
@@ -13740,17 +13859,27 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
       entranceIncense.hidden = zone !== 'altar';
     }
 
+    renderZoneHint(zone);
+  }
+
+  function compactHints() {
+    return innerWidth <= 560 || innerHeight <= 480 || matchMedia('(pointer: coarse)').matches;
+  }
+
+  function renderZoneHint(zone) {
     if (!entranceHint) return;
 
     switch (zone) {
       case 'entrance':
         entranceHint.textContent =
-          'Chạm vào lối đi hoặc nhấn W để bước qua Cổng Tam Quan';
+          compactHints()
+            ? 'Chạm lối đi để qua cổng'
+            : 'Chạm vào lối đi hoặc nhấn W để bước qua Cổng Tam Quan';
         break;
 
       case 'courtyard':
         entranceHint.textContent =
-          'Kéo để xoay góc nhìn · Đi thẳng qua sân chùa vào Chính Điện';
+          compactHints() ? 'Chạm để đi · Kéo để xoay góc nhìn' : 'Kéo để xoay góc nhìn · Đi thẳng qua sân chùa vào Chính Điện';
         break;
 
       case 'hall':
@@ -14664,7 +14793,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
   canvas.addEventListener('pointercancel', onWorldPointerCancel);
   canvas.addEventListener('pointerleave', onWorldPointerLeave);
 
-  const hallWalkHint = matchMedia('(pointer: coarse)').matches
+  const hallWalkHint = () => compactHints()
     ? 'Chạm vào lối đi để di chuyển'
     : 'Bấm vào lối đi hoặc dùng WASD để di chuyển';
 
@@ -14694,9 +14823,9 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
       if (inOfferingArea()) {
         text = 'Chạm vào khay hương bên trái bàn Phật để thắp hương hành lễ';
       } else if (p.z > 4.5) {
-        text = `${hallWalkHint} · Tiến lên bàn Phật để dâng hương, thỉnh chuông, gõ mõ, xin xăm`;
+        text = `${hallWalkHint()} · Tiến lên bàn Phật để dâng hương, thỉnh chuông, gõ mõ, xin xăm`;
       } else {
-        text = 'Chạm trực tiếp vào khay hương, đại hồng chung, mõ gỗ, ống xăm hoặc bồ đoàn để hành lễ';
+        text = compactHints() ? 'Chạm vật phẩm hoặc bồ đoàn để hành lễ' : 'Chạm trực tiếp vào khay hương, đại hồng chung, mõ gỗ, ống xăm hoặc bồ đoàn để hành lễ';
       }
     }
     if (hallHint.textContent !== text) hallHint.textContent = text;
@@ -14979,7 +15108,10 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     );
 
     const cameraDistance =
-      orbitState.distance * (narrow ? 1.13 : 1);
+      orbitState.distance * (narrow ? 1.13 : 1) *
+      (1 + 0.30 * THREE.MathUtils.smoothstep(p.z, 28, 39.5) *
+        (1 - THREE.MathUtils.smoothstep(camera.aspect, 0.50, 0.86)) *
+        Math.max(0, Math.cos(orbitState.yaw)));
 
     const horizontalDistance =
       Math.cos(orbitState.pitch) * cameraDistance;
@@ -15042,6 +15174,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
   }
   const statsEnabled = modelParams.get('stats') === '1';
   let lastStatsAt = 0;
+  let measuredFrames = 0;
 
   async function isLocalModelAvailable(url) {
     const response = await fetch(url, { method: 'HEAD', cache: 'no-store' });
@@ -15792,10 +15925,16 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
       updateHallControls();
     }
 
+    gardenView?.update(camera);
     renderer.render(scene, camera);
+    if (statsEnabled) measuredFrames++;
     if (statsEnabled && now - lastStatsAt >= 5000) {
       const info = renderer.info;
       console.info('[Temple3D] GPU frame stats', {
+        decor: { ...decorStats },
+        batching: { ...detailStats },
+        garden: gardenView?.stats() ?? 'off',
+        fps: lastStatsAt ? +(1000 * measuredFrames / (now-lastStatsAt)).toFixed(1) : null,
         drawCalls: info.render.calls,
         triangles: info.render.triangles,
         geometries: info.memory.geometries,
@@ -15803,6 +15942,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
         activeEffects: effects.length,
         pixelRatio: renderer.getPixelRatio()
       });
+      measuredFrames = 0;
       lastStatsAt = now;
     }
     if (!effects.length && now > ritualUntil && elapsed > 60000) elapsed = 0;
@@ -15851,6 +15991,9 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
   function onVisibilityChange() { if (document.hidden) stop(); else start(); }
   function onWindowResize() {
     if (disposed) return;
+    if (currentGuestZone === 'entrance' || currentGuestZone === 'courtyard') {
+      renderZoneHint(currentGuestZone);
+    }
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight, false);
   }

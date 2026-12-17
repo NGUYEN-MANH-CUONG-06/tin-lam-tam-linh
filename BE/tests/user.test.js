@@ -1,9 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+if (process.env.NODE_ENV !== "test") throw Error("Test only");
+process.env.PRIVATE_DATA_KEY = require("node:crypto").randomBytes(32).toString("hex");
+const { testAccounts } = require("./verified-test-account");
 const app = require("../src/app");
 const prisma = require("../src/config/prisma");
 
-test("profile, settings, and topics are private to the authenticated user", { timeout: 30_000 }, async () => {
+test("profile, settings, and topics are private to the authenticated user", { timeout: 30_000 }, async (t) => {
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
 
@@ -23,14 +26,8 @@ test("profile, settings, and topics are private to the authenticated user", { ti
     return { response, payload: await response.json() };
   }
 
-  async function register(email, fullName) {
-    const result = await request("/api/auth/register", {
-      method: "POST",
-      body: { email, fullName, password: "StrongPassword123" },
-    });
-    assert.equal(result.response.status, 201);
-    return result.payload.data.accessToken;
-  }
+  const create = testAccounts(t, "/api/auth");
+  const register = (email, fullName) => create(request, email, fullName, "StrongPassword123");
 
   try {
     const token = await register(emails[0], "Phase Two");

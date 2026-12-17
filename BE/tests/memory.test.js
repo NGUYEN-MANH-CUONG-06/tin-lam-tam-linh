@@ -3,11 +3,12 @@ const assert = require("node:assert/strict");
 const app = require("../src/app");
 const prisma = require("../src/config/prisma");
 
-test("calendar notes are private and account-scoped; memorial routes are removed", { timeout: 30_000 }, async () => {
+test("calendar notes are private and account-scoped; memorial routes are removed", { timeout: 30_000 }, async t => {
+  const account = require("./verified-test-account").testAccounts(t, "/api/auth");
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const suffix = Date.now();
+  const suffix = require("node:crypto").randomUUID();
   async function request(path, { method = "GET", body, token } = {}) {
     const headers = {};
     if (body) headers["content-type"] = "application/json";
@@ -15,11 +16,7 @@ test("calendar notes are private and account-scoped; memorial routes are removed
     const response = await fetch(`${baseUrl}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
     return { response, payload: await response.json() };
   }
-  async function register(email) {
-    const result = await request("/api/auth/register", { method: "POST", body: { fullName: "Memory Test", email, password: "StrongPassword123" } });
-    assert.equal(result.response.status, 201);
-    return result.payload.data.accessToken;
-  }
+  const register = email => account(request, email, "Memory Test", "StrongPassword123");
   try {
     const token = await register(`memory-${suffix}@example.com`);
     const other = await register(`memory-other-${suffix}@example.com`);
@@ -34,6 +31,15 @@ test("calendar notes are private and account-scoped; memorial routes are removed
 
   } finally {
     server.close();
-    await prisma.$disconnect();
+    try {
+      const emails = ["memory-" + suffix + "@example.com", "memory-other-" + suffix + "@example.com"];
+      const users = await prisma.users.findMany({ where:{ email:{ in:emails } }, select:{id:true} });
+      const ids = users.map(u=>u.id);
+      if (ids.length) {
+        await prisma.calendar_notes.deleteMany({where:{user_id:{in:ids}}});
+        await prisma.refresh_tokens.deleteMany({where:{user_id:{in:ids}}});
+        await prisma.users.deleteMany({where:{id:{in:ids}}});
+      }
+    } finally { await prisma.$disconnect(); }
   }
 });

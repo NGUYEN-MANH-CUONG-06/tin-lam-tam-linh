@@ -3,6 +3,7 @@ import { trackProductEvent } from "./productAnalytics";
 import { safeAuthErrorMessage } from "./authErrorCopy";
 
 export interface UserProfile {
+  id?: string;
   name: string;
   email: string;
   role?: string;
@@ -46,6 +47,7 @@ const SESSION_ACTIVE_KEY = "tltl-session-active";
 
 function toProfile(user: ApiUser): UserProfile {
   return {
+    id: user.id,
     name: user.fullName,
     email: user.email.trim().toLowerCase(),
     role: user.role,

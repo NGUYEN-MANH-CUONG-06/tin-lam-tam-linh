@@ -1,3 +1,4 @@
+const { prayerRevisionHash } = require("../services/review-round");
 const prisma = require("../config/prisma");
 const { stateAfterEdit } = require("../services/editorial-workflow");
 const { isOriginalXamMetadata } = require("../../../shared/xin-xam-publication.mjs");
@@ -36,7 +37,8 @@ function legacyNoteValue(note, label) {
   return match?.[1]?.trim() || "";
 }
 async function save(kind, id, actorId, input, enforceOwnership = false) {
-  const { reviewNote, editorialStatus, provenance, expectedUpdatedAt, ...data } = input;
+  const { reviewNote, editorialStatus, provenance, expectedUpdatedAt, revisionExplanation, ...data } = input;
+  let revisionAudit = {};
   if (kind === "culture") {
     data.content = { sections: data.sections, contentKind: "article", provenance, review: null };
     delete data.sections;
@@ -54,14 +56,37 @@ async function save(kind, id, actorId, input, enforceOwnership = false) {
   return prisma.$transaction(async (tx) => {
     if (id) {
       if (enforceOwnership && !(await ownsRecord(kind, id, actorId, tx))) return null;
-      const before = await tx[models[kind]].findUnique({ where: { id }, select: { id: true, updated_at: true, editorial_status: true, ...(kind === "xam" ? { editorial_metadata: true } : {}) } });
+      const before = await tx[models[kind]].findUnique({ where: { id }, ...(kind === "prayers" ? {} : { select: { id: true, updated_at: true, editorial_status: true, ...(kind === "xam" ? { editorial_metadata: true } : {}) } }) });
       if (!before) return null;
       if (enforceOwnership && before.editorial_status !== "DRAFT") return { workflowConflict: true };
       if (!expectedUpdatedAt || new Date(expectedUpdatedAt).getTime() !== before.updated_at.getTime()) return { versionConflict: true };
+      if (kind === "prayers") {
+        revisionAudit = await require("../services/prayer-resubmission").checkRevision(
+          tx, before, data, editorialStatus === "IN_REVIEW", revisionExplanation === true, reviewNote
+        );
+      }
       if (kind === "xam" && isOriginalXamMetadata(before.editorial_metadata)) {
         data.editorial_metadata = { ...before.editorial_metadata, reviewStatus: "DRAFT", humanApproved: false };
       }
       data.updated_at = new Date(Math.max(Date.now(), before.updated_at.getTime() + 1));
+    }
+    if (kind === "prayers" && editorialStatus === "IN_REVIEW") {
+      const ApiError = require("../utils/api-error");
+      const { findRitualReviewLogs } = require("./content.repository");
+      const { resolveReviewMetadata } = require("../services/content-review-metadata");
+      const { hasUsableChecklist } = require("../services/ritual-publication");
+      const message = "Nghi lễ chưa công khai hoặc không còn khả dụng. Hãy chọn lại trước khi gửi duyệt.";
+      const invalid = () => new ApiError(422, message, [{ field: "ritual_id", message }]);
+      if (!data.ritual_id) throw invalid();
+      // Keep the linked ritual stable until the prayer transaction finishes.
+      const [row] = await tx.$queryRaw`
+        SELECT id, active, verified, editorial_status::text AS editorial_status, checklists, content_provenance
+        FROM "rituals" WHERE id = ${data.ritual_id}::uuid FOR SHARE
+      `;
+      if (!row || !row.active || !row.verified || row.editorial_status !== "PUBLISHED"
+          || !hasUsableChecklist(row.checklists)) throw invalid();
+      const logs = await findRitualReviewLogs([row.id], tx);
+      if (!resolveReviewMetadata(logs, row.verified, { provenance: row.content_provenance })) throw invalid();
     }
     const { ritual_steps: steps, ...recordData } = data;
     let record;
@@ -80,7 +105,7 @@ async function save(kind, id, actorId, input, enforceOwnership = false) {
       await tx.ritual_steps.deleteMany({ where: { ritual_id: record.id } });
       await tx.ritual_steps.createMany({ data: steps.map((step, index) => ({ ritual_id: record.id, step_number: index + 1, title: step.title, description: step.description })) });
     }
-    await tx.admin_audit_logs.create({ data: { actor_id: actorId, action: id ? "CONTENT_EDITED" : "CONTENT_CREATED", target_type: models[kind], target_id: record.id, details: { reviewNote, editorialStatus, fields: Object.keys(data), previousVersion: expectedUpdatedAt || null, version: record.updated_at?.toISOString?.() || null } } });
+    await tx.admin_audit_logs.create({ data: { actor_id: actorId, action: id ? "CONTENT_EDITED" : "CONTENT_CREATED", target_type: models[kind], target_id: record.id, details: { ...revisionAudit, reviewNote, editorialStatus, fields: Object.keys(data), previousVersion: expectedUpdatedAt || null, version: record.updated_at?.toISOString?.() || null } } });
     return record;
   });
 }
@@ -110,6 +135,8 @@ async function transitionToDraft(kind, id, actorId, expectedUpdatedAt, reviewNot
         before: { editorial_status: before.editorial_status, verified: before.verified, active: before.active, updated_at: before.updated_at.toISOString() },
         after: { editorial_status: updated.editorial_status, verified: updated.verified, active: updated.active, updated_at: updated.updated_at.toISOString() },
         reviewNote,
+        ...(!editorInitiated && kind === "prayers" && before.editorial_status === "IN_REVIEW"
+          ? { prayerRevisionHashV1: prayerRevisionHash(before) } : {}),
       },
     } });
     return updated;

@@ -1,14 +1,15 @@
 import { ApiError, createSessionApiClient } from "./sessionApiClient";
 import { fetchApiWithTimeout } from "./fetchApiWithTimeout";
+import { apiBaseUrl } from "./apiBaseUrl";
 
-const localDevelopmentApiUrl = import.meta.env.DEV ? "http://localhost:4000/api/v1" : "";
-const configuredApiUrl = (import.meta.env.VITE_API_URL || localDevelopmentApiUrl).replace(/\/$/, "");
-const API_URL = configuredApiUrl.endsWith("/api") ? `${configuredApiUrl}/v1` : configuredApiUrl;
-const apiConfigurationError = !API_URL
-  ? "Ứng dụng chưa được cấu hình địa chỉ máy chủ. Vui lòng đặt VITE_API_URL cho môi trường phát hành."
-  : import.meta.env.PROD && /^https?:\/\/(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?(?:\/|$)/i.test(API_URL)
-    ? "Địa chỉ API trong bản production đang trỏ về localhost. Hãy đặt VITE_API_URL tới máy chủ đã triển khai."
-    : "";
+const API_URL = apiBaseUrl(
+  import.meta.env.VITE_API_URL,
+  import.meta.env.PROD,
+);
+
+const apiConfigurationError = API_URL
+  ? ""
+  : "Địa chỉ máy chủ chưa được cấu hình đúng. Vui lòng liên hệ bộ phận hỗ trợ.";
 
 const client = createSessionApiClient({
   baseUrl: API_URL,

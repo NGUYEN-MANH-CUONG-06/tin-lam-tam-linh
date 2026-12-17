@@ -44,7 +44,7 @@ export function createTempleAudio() {
     }
   }
 
-  const bgmAudio = createMediaClip('/audio/somnium.mp3', 0.38, true);
+  let bgmAudio = null;
   const greatBellAudio = createMediaClip('/audio/zen-temple-bell-huge.mp3', 0.92, false);
   const clearBellAudio = createMediaClip('/audio/zen-temple-bell.mp3', 0.78, false);
   const bowlAudio = createMediaClip('/audio/meditation-bowl.mp3', 0.68, false);
@@ -125,8 +125,12 @@ export function createTempleAudio() {
   }
 
   function syncBgm() {
-    if (!bgmAudio || disposed) return;
+    if (disposed) return;
     const shouldPlay = !muted && ambientEnabled && !document.hidden;
+    if (!bgmAudio && shouldPlay) {
+      bgmAudio = createMediaClip('/audio/somnium.mp3', 0.38, true);
+    }
+    if (!bgmAudio) return;
     bgmAudio.muted = muted;
 
     if (!shouldPlay) {

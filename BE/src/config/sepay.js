@@ -3,10 +3,19 @@ const env = require("./env");
 let clientPromise;
 
 function isSePayConfigured() {
-  return Boolean(
-    env.SEPAY_MERCHANT_ID?.trim() &&
-    env.SEPAY_SECRET_KEY?.trim() &&
-    env.SEPAY_IPN_SECRET &&
+  const fields = [
+    env.SEPAY_MERCHANT_ID,
+    env.SEPAY_SECRET_KEY,
+    env.SEPAY_IPN_SECRET,
+  ];
+
+  return (
+    fields.every(
+      (value) =>
+        typeof value === "string" &&
+        value.length > 0 &&
+        value.trim() === value,
+    ) &&
     env.SEPAY_IPN_SECRET.length >= 32
   );
 }

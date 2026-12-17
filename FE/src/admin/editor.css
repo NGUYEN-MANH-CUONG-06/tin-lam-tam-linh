@@ -1308,3 +1308,72 @@
   min-height: 44px;
   font-size: 16px;
 }
+
+/* Editor — Mobile record overflow prevention */
+@media (max-width: 768px) {
+  .editor-record-list,
+  .editor-record-card,
+  .editor-record-main {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .editor-record-main {
+    width: 100%;
+  }
+
+  .editor-record-title,
+  .editor-record-meta {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .editor-record-actions {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+}
+
+/* Editor — Mobile topbar wrapping */
+@media (max-width: 480px) {
+  .editor-topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .editor-breadcrumb-wrap {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .editor-top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .editor-public-link,
+  .editor-quick-refresh-btn {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+  }
+
+  .editor-theme-btn {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+  }
+}

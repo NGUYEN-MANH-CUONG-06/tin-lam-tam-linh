@@ -1,3 +1,4 @@
+const { isPreviousRound } = require("../services/review-round");
 const prisma = require("../config/prisma");
 const { hasCompleteXamContent, isOriginalXamMetadata, markOriginalXamApproved } = require("../../../shared/xin-xam-publication.mjs");
 const { hasUsableChecklist, isGroupAuthoredRitual, ritualApprovalIssue } = require("../services/ritual-publication");
@@ -74,7 +75,7 @@ async function listContent(model, { q, page, status }, orderBy, select, actorId 
       reviewerName: edit.users?.full_name || "Quản trị viên",
       createdAt: edit.created_at,
       feedbackKind: edit.action === "CONTENT_APPROVAL_REVOKED" ? "approval-revoked" : "changes-requested",
-      isPreviousRound: edits.some((later) => later.target_id === edit.target_id && ["CONTENT_CREATED", "CONTENT_EDITED"].includes(later.action) && later.created_at > edit.created_at),
+      isPreviousRound: isPreviousRound(edits, edit),
     });
   }
   return pageResult(items.map((item) => {
@@ -83,23 +84,74 @@ async function listContent(model, { q, page, status }, orderBy, select, actorId 
   }), total, page, stats);
 }
 
-async function getEditorialContext(model, id) {
-  const logs = await prisma.admin_audit_logs.findMany({
+// Keep the newest event for each consumer of baseline() and isPreviousRound().
+async function prayerDraftEvents(id) {
+  const events = await prisma.$queryRaw`
+    WITH history AS MATERIALIZED (
+      SELECT id, action, details, created_at, actor_id
+      FROM admin_audit_logs
+      WHERE target_type = 'prayers' AND target_id = ${id}::uuid
+        AND action IN ('CONTENT_CREATED','CONTENT_EDITED','CONTENT_CHANGES_REQUESTED','CONTENT_APPROVAL_REVOKED')
+    ), relevant AS (
+      (SELECT id FROM history WHERE action IN ('CONTENT_CREATED','CONTENT_EDITED')
+       ORDER BY created_at DESC, id DESC LIMIT 1)
+      UNION
+      (SELECT id FROM history WHERE action IN ('CONTENT_CHANGES_REQUESTED','CONTENT_APPROVAL_REVOKED')
+       ORDER BY created_at DESC, id DESC LIMIT 1)
+      UNION
+      (SELECT id FROM history WHERE action IN ('CONTENT_CREATED','CONTENT_EDITED')
+       AND details->>'editorialStatus' = 'IN_REVIEW' ORDER BY created_at DESC, id DESC LIMIT 1)
+      UNION
+      (SELECT id FROM history WHERE action = 'CONTENT_EDITED'
+       AND COALESCE(details->>'returnedPrayerHash','') <> '' ORDER BY created_at DESC, id DESC LIMIT 1)
+    )
+    SELECT h.action, h.details, h.created_at, u.full_name
+    FROM relevant r JOIN history h ON r.id = h.id LEFT JOIN users u ON u.id = h.actor_id
+    ORDER BY h.created_at DESC, h.id DESC
+  `;
+  return events.map(({ full_name, ...event }) => ({ ...event, users: { full_name } }));
+}
+
+async function getEditorialContext(model, id, prayer = null) {
+  const logs = model === "prayers" && prayer?.editorial_status === "DRAFT"
+    ? await prayerDraftEvents(id)
+    : await prisma.admin_audit_logs.findMany({
     where: { target_type: model, target_id: id, action: { in: ["CONTENT_CREATED", "CONTENT_EDITED", "CONTENT_CHANGES_REQUESTED", "CONTENT_APPROVAL_REVOKED"] } },
     orderBy: { created_at: "desc" },
     select: { action: true, details: true, created_at: true, users: { select: { full_name: true } } },
   });
   const submission = logs.find((log) => ["CONTENT_CREATED", "CONTENT_EDITED"].includes(log.action));
   const request = logs.find((log) => ["CONTENT_CHANGES_REQUESTED", "CONTENT_APPROVAL_REVOKED"].includes(log.action));
+  const extra = {};
+  const revisionBase = model === "prayers" && prayer?.editorial_status === "DRAFT"
+    ? require("../services/prayer-resubmission").baseline(logs, prayer) : null;
+  if (model === "prayers" && prayer?.editorial_status === "IN_REVIEW") {
+    const details = submission?.details;
+    const current = details?.editorialStatus === "IN_REVIEW" &&
+      (!details.version || new Date(details.version).getTime() === new Date(prayer.updated_at).getTime());
+    const ritual = prayer.ritual_id ? await prisma.rituals.findUnique({
+      where: { id: prayer.ritual_id },
+      select: { title: true, editorial_status: true, active: true, verified: true },
+    }) : null;
+    extra.prayer_submission = {
+      revisionMode: current ? details.revisionMode || null : null,
+      sender: current ? submission.users?.full_name || null : null,
+      sentAt: current ? submission.created_at : null,
+      note: current && typeof details.reviewNote === "string" ? details.reviewNote.trim() || null : null,
+      ritual,
+    };
+  }
   return {
+    ...extra,
     submitted_by: submission?.users?.full_name || null,
     editor_feedback: request?.details?.reviewNote || null,
     editor_feedback_meta: request ? {
+      ...(revisionBase ? {revisionBase} : {}),
       note: request.details?.reviewNote || "",
       reviewerName: request.users?.full_name || "Quản trị viên",
       createdAt: request.created_at,
       feedbackKind: request.action === "CONTENT_APPROVAL_REVOKED" ? "approval-revoked" : "changes-requested",
-      isPreviousRound: Boolean(submission && submission.created_at > request.created_at),
+      isPreviousRound: isPreviousRound(logs, request),
     } : null,
   };
 }
@@ -149,6 +201,18 @@ async function listAuditLogs({ page }) {
   return pageResult(items, total, page);
 }
 
+function validPrayerApprovalSource(value) {
+  if (typeof value !== "string") return false;
+  const url = value.trim();
+  if (!/^https:\/\/[^/?#\\\s]/i.test(url) || /[\s\\]/u.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 async function updateReview({ model, id, actorId, patch, expectedUpdatedAt, reviewNote, rightsConfirmed, imageRightsConfirmed, source, sourceLocator, usageRights }) {
   return prisma.$transaction(async (tx) => {
     const before = await tx[model].findUnique({ where: { id } });
@@ -185,6 +249,7 @@ async function updateReview({ model, id, actorId, patch, expectedUpdatedAt, revi
       const issue = ritualApprovalIssue(before, { source: effectiveSource, sourceLocator, usageRights, imageRightsConfirmed });
       if (issue) return { [issue]: true };
     }
+    if (model === "prayers" && patch.verified === true && !validPrayerApprovalSource(effectiveSource)) return { sourceInvalid: true };
     if (model === "prayers" && patch.verified === true && (!inputSourceLocator(sourceLocator) || !["confirmed", "public-domain"].includes(usageRights))) return { provenanceRequired: true };
     if (model === "prayers" && (patch.verified === true || patch.active === true)) {
       if (!before.ritual_id) return { ritualRequired: true };
@@ -207,7 +272,7 @@ async function updateReview({ model, id, actorId, patch, expectedUpdatedAt, revi
     if (patch.verified === true && originalXam) data.editorial_metadata = markOriginalXamApproved(before.editorial_metadata);
     // Revoking approval always removes the record from public delivery.
     if (patch.verified === false) data.active = false;
-    if (source !== undefined) data.source = source.trim();
+    if (source !== undefined && (model !== "prayers" || patch.verified === true)) data.source = source.trim();
     Object.assign(data, nextWorkflow);
     if (model === "culture_articles") {
       if (patch.verified === true) {

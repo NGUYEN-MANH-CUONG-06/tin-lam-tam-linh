@@ -6,6 +6,7 @@ function findArticle(slug, client = prisma) { return client.culture_articles.fin
 function listRituals(
   { region, category: occasion, limit, offset = 0 },
   client = prisma,
+  optionsOnly = false,
 ) {
   return client.rituals.findMany({
     where: {
@@ -18,7 +19,7 @@ function listRituals(
     orderBy: [{ created_at: "asc" }, { id: "asc" }],
     skip: offset,
     take: limit,
-    include: {
+    include: optionsOnly ? undefined : {
       ritual_steps: { orderBy: { step_number: "asc" } },
       ritual_offerings: { include: { offerings: true } },
       prayers: {
@@ -35,7 +36,27 @@ function findRitual(slug, client = prisma) { return client.rituals.findFirst({ w
 function findPrayerReviewLogs(ids, client = prisma) {
   return client.admin_audit_logs.findMany({ where: { target_type: "prayers", target_id: { in: ids }, action: "CONTENT_REVIEW_UPDATED" }, orderBy: { created_at: "desc" }, select: { target_id: true, details: true, created_at: true, users: { select: { full_name: true } } } });
 }
-function findRitualReviewLogs(ids, client = prisma) {
+async function optionReviewLogs(ids, client) {
+  if (!ids.length) return [];
+  const { Prisma } = require("@prisma/client");
+  const targets = Prisma.join(ids.map(id => Prisma.sql`${id}::uuid`));
+  // Preserve older visibility events for resolveReviewMetadata.
+  const rows = await client.$queryRaw`
+    SELECT l.target_id, l.details, l.created_at, u.full_name
+    FROM admin_audit_logs AS l
+    LEFT JOIN users AS u ON u.id = l.actor_id
+    WHERE l.target_type = 'rituals'
+      AND l.action = 'CONTENT_REVIEW_UPDATED'
+      AND l.target_id IN (${targets})
+    ORDER BY l.created_at DESC
+  `;
+  return rows.map(({ full_name, ...log }) => ({
+    ...log, users: { full_name },
+  }));
+}
+
+function findRitualReviewLogs(ids, client = prisma, optionsOnly = false) {
+  if (optionsOnly) return optionReviewLogs(ids, client);
   return client.admin_audit_logs.findMany({ where: { target_type: "rituals", target_id: { in: ids }, action: "CONTENT_REVIEW_UPDATED" }, orderBy: { created_at: "desc" }, select: { target_id: true, details: true, created_at: true, users: { select: { full_name: true } } } });
 }
 function listCalendarEvents({ month, category, limit, offset = 0 }, client = prisma) { return client.calendar_events.findMany({ where: { active: true, verified: true, editorial_status: "PUBLISHED", ...(month ? { month } : {}), ...(category ? { category } : {}) }, orderBy: [{ month: "asc" }, { day: "asc" }, { title: "asc" }], skip: offset, take: limit }); }

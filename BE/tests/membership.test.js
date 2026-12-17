@@ -21,7 +21,8 @@ const prisma = require("../src/config/prisma");
 test(
   "membership interest belongs to the signed-in account",
   { timeout: 30_000 },
-  async () => {
+  async t => {
+    const account = require("./verified-test-account").testAccounts(t, "/auth");
     const suffix = randomUUID();
 
     const emailA = `membership-a-${suffix}@example.com`;
@@ -66,21 +67,7 @@ test(
       };
     }
 
-    async function createAccount(email) {
-      const result = await request("/auth/register", {
-        method: "POST",
-        body: {
-          fullName: "Membership Test",
-          email,
-          password: "TestPassword123!",
-        },
-      });
-
-      assert.equal(result.response.status, 201);
-      assert.ok(result.payload.data.accessToken);
-
-      return result.payload.data.accessToken;
-    }
+    const createAccount = email => account(request, email, "Membership Test", "TestPassword123!");
 
     try {
       // 1. Khách không được đọc, đăng ký hoặc hủy.

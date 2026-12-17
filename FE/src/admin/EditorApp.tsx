@@ -937,14 +937,15 @@ export default function EditorApp() {
       <WithdrawModal
         isOpen={Boolean(withdrawingRecord)}
         itemTitle={withdrawingRecord ? titleFor(withdrawingRecord) : ""}
-        itemTypeLabel="nội dung"
+        kind={section}
         onClose={() => setWithdrawingRecord(null)}
         onConfirm={confirmWithdraw}
       />
 
       {editing && (
         <ContentEditor
-          key={`${editing.kind}:${editing.id || "new"}`}
+          key={`${user.id}:${editing.kind}:${editing.id || "new"}`}
+          recoveryOwner={user.id || ""}
           kind={editing.kind}
           id={editing.id}
           onClose={forceCloseEditor}

@@ -4,6 +4,9 @@ const { randomUUID } = require("node:crypto");
 
 require("./test-env");
 
+if (process.env.NODE_ENV !== "test") throw Error("Test only");
+process.env.PRIVATE_DATA_KEY = require("node:crypto").randomBytes(32).toString("hex");
+const { testAccounts } = require("./verified-test-account");
 const app = require("../src/app");
 const prisma = require("../src/config/prisma");
 const { castPieces } = require("../src/services/xin-keo-algorithm");
@@ -32,7 +35,7 @@ test("xin keo samples each side independently and never retries a result", () =>
 test(
   "saved reflections enforce ownership and request idempotency",
   { timeout: 60_000 },
-  async () => {
+  async (t) => {
     const server = app.listen(0);
 
     await new Promise((resolve) =>
@@ -40,7 +43,7 @@ test(
     );
 
     const base = `http://127.0.0.1:${server.address().port}/api/v1`;
-    const createdUserIds = [];
+    const emails = [];
 
     async function request(
       path,
@@ -67,28 +70,18 @@ test(
       });
 
       return {
+        response,
         status: response.status,
         ok: response.ok,
         payload: await response.json(),
       };
     }
 
+    const create = testAccounts(t, "/auth");
     async function register() {
-      const result = await request("/auth/register", {
-        method: "POST",
-        body: {
-          fullName: "Reflection Integration Test",
-          email: `reflection-${randomUUID()}@example.com`,
-          password: "StrongPassword123",
-        },
-      });
-
-      assert.equal(result.status, 201);
-
-      const { user, accessToken } = result.payload.data;
-      createdUserIds.push(user.id);
-
-      return accessToken;
+      const email = "reflection-" + randomUUID() + "@example.com";
+      emails.push(email);
+      return create(request, email, "Reflection Integration Test", "StrongPassword123");
     }
 
     try {
@@ -320,13 +313,7 @@ test(
       );
     } finally {
       try {
-        if (createdUserIds.length) {
-          await prisma.users.deleteMany({
-            where: {
-              id: { in: createdUserIds },
-            },
-          });
-        }
+        await prisma.users.deleteMany({ where: { email: { in: emails } } });
       } finally {
         await new Promise((resolve, reject) => {
           server.close((error) =>

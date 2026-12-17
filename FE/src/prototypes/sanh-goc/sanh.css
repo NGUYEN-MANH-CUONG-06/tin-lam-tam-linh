@@ -770,3 +770,27 @@ footer.temple-footer {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* TLTL mobile V8 */
+@media (max-width: 560px), (max-height: 480px) {
+  header.temple-header { gap: 6px; padding-inline: max(9px, env(safe-area-inset-left)) max(9px, env(safe-area-inset-right)); }
+  .temple-brand-title { display: none; }
+  .temple-tools { gap: 5px; }
+  .temple-home-link, .temple-tool-btn, .temple-menu summary {
+    white-space: nowrap; min-height: 44px; padding-inline: 9px; gap: 4px; font-size: 13px;
+  }
+  .temple-icon-btn { width: 44px; padding: 0; }
+  #quickEnterHallBtn { min-height: 44px; }
+}
+@media (max-width: 359px) {
+  .temple-home-link span:last-child { display: none; }
+  .temple-home-link { width: 44px; font-size: 20px; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  footer.temple-footer:has(#quickEnterHallBtn:not([hidden])) {
+    flex-direction: row-reverse; justify-content: space-between;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .temple-footer:has(#quickEnterHallBtn:not([hidden])) #hint { max-width: 32vw; padding-inline: 9px; }
+  #quickEnterHallBtn { max-width: 33vw; padding-inline: 10px; font-size: 13px; }
+}

@@ -229,9 +229,12 @@ export function ContentDetailModal({
     setTimeout(() => setCopiedId(false), 2000);
   };
 
+  const changeNoteSize = changeNote.trim().length;
+  const changeNoteValid = changeNoteSize >= 8 && changeNoteSize <= 500;
   const handleSubmitReject = async () => {
-    if (!changeNote.trim() || changeNote.trim().length < 8) {
-      setNoteError("Vui lòng nhập lý do cụ thể (tối thiểu 8 ký tự).");
+    if (submittingNote) return;
+    if (!changeNoteValid) {
+      setNoteError("Vui lòng nhập lý do từ 8 đến 500 ký tự.");
       return;
     }
     setNoteError("");
@@ -473,6 +476,8 @@ export function ContentDetailModal({
                 </div>
               )}
 
+              {kind === "prayers" && <PrayerSubmissionInfo record={record} />}
+
               {/* 6. Prayer Text */}
               {prayerBody && sections.length === 0 && steps.length === 0 && (
                 <div className="admin-detail-sections-block">
@@ -666,26 +671,39 @@ export function ContentDetailModal({
                     <button
                       type="button"
                       className="admin-link-button"
-                      onClick={() => setShowRejectForm(false)}
+                      disabled={submittingNote}
+                      style={{ flexShrink: 0, minHeight: 44 }}
+                      onClick={() => { setShowRejectForm(false); setNoteError(""); }}
                     >
                       Hủy yêu cầu
                     </button>
                   </div>
                   <textarea
                     id="change-request-note"
+                    aria-describedby="change-note-guide"
+                    aria-invalid={changeNoteSize > 500 || (changeNote.length > 0 && changeNoteSize < 8)}
+                    required
+                    readOnly={submittingNote}
                     className="admin-editor-textarea"
                     rows={3}
                     placeholder="Nêu rõ nội dung, câu từ hoặc nguồn cần bổ sung…"
                     value={changeNote}
-                    onChange={(e) => setChangeNote(e.target.value)}
+                    onChange={(e) => { setChangeNote(e.target.value); setNoteError(""); }}
                   />
-                  {noteError && <p className="admin-field-feedback is-error">{noteError}</p>}
+                  <div id="change-note-guide" style={{ fontSize: 13, lineHeight: 1.5, marginTop: 6, color: "var(--admin-heading)" }}>
+                    <div>Nhập từ 8 đến 500 ký tự, bỏ qua khoảng trắng ở hai đầu.</div>
+                    <strong>{changeNoteSize}/500 ký tự</strong>
+                    <span aria-live="polite">{changeNoteSize > 500
+                      ? " · Cần bớt " + (changeNoteSize - 500) + " ký tự."
+                      : changeNoteSize < 8 ? " · Cần thêm " + (8 - changeNoteSize) + " ký tự." : ""}</span>
+                  </div>
+                  {noteError && <p role="alert" className="admin-field-feedback is-error">{noteError}</p>}
                   <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
                     <button
                       type="button"
                       className="admin-primary-button"
                       style={{ background: "#b91c1c" }}
-                      disabled={submittingNote || changeNote.trim().length < 8}
+                      disabled={submittingNote || !changeNoteValid}
                       onClick={() => void handleSubmitReject()}
                     >
                       <Send size={14} /> Gửi yêu cầu chỉnh sửa
@@ -760,7 +778,7 @@ export function ContentDetailModal({
               </button>
             )}
 
-            {onApprove && status === "IN_REVIEW" && (
+            {onApprove && !showRejectForm && status === "IN_REVIEW" && (
               <button
                 type="button"
                 className="admin-primary-button"
@@ -791,5 +809,36 @@ export function ContentDetailModal({
         </footer>
       </section>
     </div>
+  );
+}
+
+function PrayerSubmissionInfo({ record }: { record: AdminRecord }) {
+  const info = record.prayer_submission as {
+    sender?: string; sentAt?: string; note?: string; revisionMode?: string;
+    ritual?: { title: string; editorial_status: string; active: boolean; verified: boolean };
+  } | undefined;
+  if (!info) return null;
+  const date = new Date(info.sentAt || "");
+  const ritual = info.ritual;
+  const published = ritual?.active && ritual.verified && ritual.editorial_status === "PUBLISHED";
+  return (
+    <section className="qa-prayer-submission" aria-label="Hồ sơ gửi duyệt">
+      <h4 className="admin-detail-block-title">Hồ sơ gửi duyệt</h4>
+      <dl>
+        <div><dt>Người gửi</dt><dd>{info.sender || "Chưa xác định"}</dd></div>
+        <div><dt>Thời điểm gửi (giờ Việt Nam)</dt><dd>{Number.isFinite(date.getTime())
+          ? date.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa xác định"}</dd></div>
+        <div className="ps-wide"><dt>{info.revisionMode === "unchanged" ? "Giải trình giữ nguyên bài" :
+          info.revisionMode === "unknown" ? "Giải trình · Thiếu bản đối chiếu" :
+          info.revisionMode === "changed" ? "Ghi chú gửi lại · Bài đã thay đổi" : "Ghi chú của biên tập viên"}</dt>
+          <dd>{info.note || "Chưa có ghi chú cho lần gửi này."}</dd></div>
+      </dl>
+      <h4 className="admin-detail-block-title">Thông tin văn khấn</h4>
+      <dl>
+        <div><dt>Nghi lễ liên kết</dt><dd>{ritual?.title || (record.ritual_id ? "Không tìm thấy nghi lễ" : "Chưa liên kết")}</dd>
+          {ritual && <dd>{published ? "Trạng thái xuất bản · Đã công khai" : "Chưa công khai hoặc đã ngừng hiển thị"}</dd>}</div>
+        <div><dt>Phong cách ngôn ngữ</dt><dd>{String(record.language_style || "Chưa xác định")}</dd></div>
+      </dl>
+    </section>
   );
 }
