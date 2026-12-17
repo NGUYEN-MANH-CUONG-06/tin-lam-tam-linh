@@ -2893,6 +2893,10 @@ export default function App() {
 
                 {screen === "today" && (
                   <TodayScreen
+                    guestHome={!currentUser}
+                    memberName={currentUser?.name}
+                    currentUserEmail={currentUser?.email}
+                    onOpenFullCalendar={() => navigateTo("calendar")}
                     signal={publishedSignal}
                     isCheckedIn={isCheckedIn}
                     mood={selectedMood}

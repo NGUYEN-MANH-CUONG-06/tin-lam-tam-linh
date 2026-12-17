@@ -7,7 +7,6 @@ import {
   Compass,
   Bell,
   Sparkles,
-  Calendar,
   CalendarDays,
   Clock3,
   ShieldCheck,
@@ -32,6 +31,9 @@ import "../styles/TodayScreen.css";
 import { Sanh3DGatewayBanner } from "../components/Sanh3DGatewayBanner";
 
 interface TodayScreenProps {
+  guestHome?: boolean;
+  memberName?: string;
+  onOpenFullCalendar: () => void;
   signal?: SignalData | null;
   isCheckedIn?: boolean;
   isActionDone?: boolean;
@@ -52,6 +54,9 @@ interface TodayScreenProps {
 }
 
 export const TodayScreen: React.FC<TodayScreenProps> = ({
+  guestHome = false,
+  memberName,
+  onOpenFullCalendar,
   signal,
   isCheckedIn = false,
   isActionDone = false,
@@ -71,6 +76,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
   onGoToAbout,
 }) => {
   const [bellRinging, setBellRinging] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
@@ -293,23 +299,73 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
     ...topicSuggestions[id],
   }));
 
+  const shortcuts = (
+          <nav aria-label="Truy cập nhanh" className="tltl-shortcuts">
+            {[
+              { label: "Lịch văn hóa", icon: CalendarDays, action: onOpenFullCalendar },
+              { label: "Xin xăm", icon: Sparkles, action: onGoToXinXam },
+              { label: "Nghi lễ", icon: BookOpen, action: onGoToRituals },
+              { label: "Tâm trạng", icon: Flower2, action: onSelectMoodClick },
+              { label: "Thiền", icon: Bell, action: onGoToZen },
+              { label: "Văn hóa", icon: Compass, action: onGoToCulture },
+            ].map(({ label, icon: Icon, action }) => (
+              <button type="button" key={label} onClick={action}>
+                <Icon size={21} strokeWidth={1.65} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
+  );
+
   return (
     <div className="screen-shell">
       <main className="page-container max-w-6xl py-6 sm:py-8">
         {/* ========================================================= */}
         {/* 1. HEADER NGÀY MỚI CÓ LỜI CHÀO ĐỘNG & NÚT THỈNH CHUÔNG     */}
         {/* ========================================================= */}
-        <header className="mb-8">
-          <div className="today-header-row">
-            <div className="inline-flex items-center gap-2 text-xs sm:text-sm text-muted">
-              <Calendar className="w-4 h-4 text-accent" />
-              <time dateTime={localDateISO} className="font-medium text-ink capitalize">
-                {weekday}, {formattedSolarDate}
-              </time>
-              <span className="text-line">•</span>
-              <span className="text-accent font-medium">Tin Lắm Tâm Linh</span>
+        {guestHome && (
+          <section className="tltl-welcome" aria-labelledby="guest-title">
+            <div>
+              <p className="tltl-kicker">Tin Lắm Tâm Linh</p>
+              <h1 id="guest-title" tabIndex={-1} className="font-display">Một khoảng lặng<br />giữa đời thường</h1>
+              <p className="tltl-lead">Bước vào sân chùa 3D, thỉnh một tiếng chuông và tìm hiểu những nghi lễ quen thuộc trong đời sống người Việt.</p>
+              <div className="tltl-links">
+                <a href="/sanh">Qua cổng Tam Quan <ArrowRight size={17} aria-hidden="true" /></a>
+                <a href="/sanh?spawn=hall">Vào thẳng Chính Điện</a>
+              </div>
+              <button type="button" onClick={onGoToExperience}>Khám phá các trải nghiệm khác →</button>
             </div>
+            <figure>
+              <img src="/images/sanh-home.webp" alt="Cổng Tam Quan nhìn về Chính Điện trong sảnh 3D" />
+              <figcaption>Sảnh chùa 3D</figcaption>
+            </figure>
+          </section>
+        )}
+        {guestHome && shortcuts}
+        <header className="mb-8">
+          {!guestHome && <div className="tltl-member">
+          <h1
+            tabIndex={-1}
+            className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-ink tracking-tight mb-2 flex items-center flex-wrap outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
+          >
+            <span className="today-seal-badge" title="Dấu ấn An">
+              安
+            </span>
+            <span>{timeGreeting}{memberName?.trim() && (<>, <bdi>{memberName.trim()}</bdi></>)}</span>
+          </h1>
 
+          <p className="text-base text-muted leading-relaxed max-w-2xl">
+            {timeSubtext}
+          </p>
+          </div>}
+          <div className="tltl-date">
+              <div className="tltl-date-info">
+                <CalendarDays size={22} aria-hidden="true" />
+                <div>
+                  <time dateTime={localDateISO}>{weekday}, {formattedSolarDate}</time>
+                  {!calendarOpen && <strong>Âm lịch · {formattedLunarDate}{lunarToday.isLeapMonth ? " (nhuận)" : ""}</strong>}
+                </div>
+              </div>
             {/* Nút Thỉnh chuông thiền sớm có hiệu ứng sóng âm */}
             <div className="relative inline-flex items-center">
               {bellRinging && <span className="today-bell-ripple" aria-hidden="true" />}
@@ -325,24 +381,16 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                 <span>Phát tiếng chuông</span>
               </button>
             </div>
+              <button type="button" aria-expanded={calendarOpen} aria-controls="today-calendar-panel"
+                onClick={() => setCalendarOpen(open => !open)}>
+                {calendarOpen ? "Thu gọn lịch" : "Xem lịch chi tiết"}
+              </button>
           </div>
 
-          <h1
-            tabIndex={-1}
-            className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-ink tracking-tight mb-2 flex items-center flex-wrap outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
-          >
-            <span className="today-seal-badge" title="Dấu ấn An">
-              安
-            </span>
-            <span>{timeGreeting}</span>
-          </h1>
-
-          <p className="text-base text-muted leading-relaxed max-w-2xl">
-            {timeSubtext}
-          </p>
 
           <section
             aria-label="Chi tiết lịch âm dương hôm nay"
+            id="today-calendar-panel" hidden={!calendarOpen}
             className="today-calendar-detail mt-5"
           >
             <div className="today-calendar-header">
@@ -423,6 +471,12 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             </div>
           </section>
         </header>
+        {!guestHome && (
+          <>
+            <Sanh3DGatewayBanner className="mb-8" />
+            {shortcuts}
+          </>
+        )}
 
         {/* ========================================================= */}
         {/* 2. KHU VỰC TRỌNG TÂM: ĐÃ CHECK-IN HOẶC CHƯA CHECK-IN       */}
@@ -519,23 +573,23 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
           /* TRƯỜNG HỢP B: BÀN TRÀ SỚM MỜI GỌI CHECK-IN */
           <section
             aria-labelledby="today-checkin-title"
-            className="today-tea-intro-card grid grid-cols-1 md:grid-cols-12 overflow-hidden"
+            className={"today-tea-intro-card grid grid-cols-1 md:grid-cols-12 overflow-hidden" + " tltl-mood"}
           >
             <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent mb-3">
                 <Flower2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isCheckedIn ? "Lần check-in trước" : timeHeroTag}</span>
+                <span>{guestHome ? "Một phút cho mình" : isCheckedIn ? "Lần check-in trước" : timeHeroTag}</span>
               </div>
 
               <h2
                 id="today-checkin-title"
                 className="font-display text-2xl sm:text-3xl lg:text-4xl font-semibold text-ink leading-snug mb-3"
               >
-                {isCheckedIn ? "Bạn đang cảm thấy thế nào hôm nay?" : "Hôm nay bạn đang cảm thấy thế nào?"}
+                {guestHome ? "Hôm nay bạn thấy thế nào?" : isCheckedIn ? "Bạn đang cảm thấy thế nào hôm nay?" : "Hôm nay bạn đang cảm thấy thế nào?"}
               </h2>
 
               <p className="text-base text-muted leading-relaxed max-w-lg mb-6">
-                Chạm vào cảm xúc để nhận một thông điệp lắng đọng và một hành động nhỏ dịu dàng nuôi dưỡng tâm hồn bạn.
+                {guestHome ? "Chọn cảm xúc gần nhất với bạn để nhận một lời nhắn và gợi ý nhỏ cho hôm nay." : "Chạm vào cảm xúc để nhận một thông điệp lắng đọng và một hành động nhỏ dịu dàng nuôi dưỡng tâm hồn bạn."}
               </p>
 
               <div>
@@ -545,7 +599,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                   className="today-primary-btn group"
                 >
                   <span className="today-btn-sheen" />
-                  <span>{isCheckedIn ? "Cập nhật tâm trạng" : "Chọn tâm trạng ngay"}</span>
+                  <span>{isCheckedIn ? "Cập nhật tâm trạng" : guestHome ? "Chọn cảm xúc" : "Chọn tâm trạng ngay"}</span>
                   <ArrowRight
                     className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1"
                     aria-hidden="true"
@@ -555,7 +609,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
 
               <p className="mt-3.5 text-xs text-muted flex items-center gap-1.5">
                 <Sparkles className="w-3 h-3 text-gold" />
-                <span>Chỉ mất 1 phút · Không bắt buộc đăng nhập</span>
+                <span>{guestHome ? "Không cần đăng nhập" : "Dành một phút để lắng nghe mình"}</span>
               </p>
             </div>
 
@@ -584,8 +638,6 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
           </section>
         )}
 
-        <Sanh3DGatewayBanner className="mt-8" />
-
         {/* Nhắc lịch cá nhân nếu có */}
         <div className="mt-7">
           <TodayReminderCard
@@ -607,14 +659,14 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                 id="today-preferred-title"
                 className="font-display text-xl sm:text-2xl font-semibold text-ink"
               >
-                Gợi ý theo chủ đề bạn yêu thích
+                {guestHome ? "Có thể bạn quan tâm" : "Gợi ý theo chủ đề bạn yêu thích"}
               </h2>
               <p className="text-sm sm:text-base text-muted mt-1">
-                Nội dung được cá nhân hóa dựa trên sở thích bạn đã chọn trong Cài đặt.
+                {guestHome ? "Chọn một chủ đề để bắt đầu." : "Nội dung được cá nhân hóa dựa trên sở thích bạn đã chọn trong Cài đặt."}
               </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className={preferredSuggestions.length === 1 ? "grid grid-cols-1 gap-4" : preferredSuggestions.length === 2 ? "grid gap-4 md:grid-cols-2" : "grid gap-4 md:grid-cols-3"}>
               {preferredSuggestions.map((suggestion) => (
                 <article
                   key={suggestion.id}
@@ -652,7 +704,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
         {/* ========================================================= */}
         <section
           aria-labelledby="today-explore-title"
-          className="mt-10 sm:mt-14"
+          className={guestHome ? "tltl-explore mt-10 sm:mt-14" : "mt-10 sm:mt-14"}
         >
           <div className="mb-6">
             <h2
@@ -662,7 +714,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
               Bạn muốn tìm gì?
             </h2>
             <p className="text-sm sm:text-base text-muted">
-              Chọn bài viết văn hóa hoặc hướng dẫn nghi lễ.
+              Đọc về văn hóa Việt, tìm hiểu nghi lễ hoặc dành vài phút để thiền.
             </p>
           </div>
 
@@ -730,16 +782,11 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <span id="today-trust-badge" className="text-[11px] font-bold tracking-widest uppercase text-accent">
-                    Bảo chứng tri thức &amp; Minh bạch
-                  </span>
-                  <span className="text-[10px] text-muted bg-surface-soft px-1.5 py-0.5 rounded border border-line font-medium">
-                    Chuẩn Di sản &amp; Lịch pháp
-                  </span>
-                </div>
-                <p className="font-display text-sm font-semibold text-ink mt-0.5">
-                  Tư liệu đối chiếu từ Cục Di sản Văn hóa &amp; Thuật toán thiên văn học
+                <h2 id="today-trust-badge" className="font-display text-lg font-semibold text-ink">
+                  Nguồn tư liệu
+                </h2>
+                <p className="text-sm text-muted mt-1">
+                  Tìm hiểu cách Tin Lắm Tâm Linh chọn lọc và đối chiếu thông tin.
                 </p>
               </div>
             </div>
@@ -747,9 +794,9 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
               <button
                 type="button"
                 onClick={onGoToAbout}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium text-accent border border-accent/30 bg-surface hover:bg-accent/10 hover:border-accent transition-colors shrink-0 shadow-xs"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-accent border border-accent/30 bg-surface hover:bg-accent/10 hover:border-accent transition-colors shrink-0 shadow-xs"
               >
-                <span>Xem nguồn tư liệu</span>
+                <span>Về chúng tôi và nguồn tư liệu</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
