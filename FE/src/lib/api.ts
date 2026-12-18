@@ -14,6 +14,9 @@ const apiConfigurationError = API_URL
 const client = createSessionApiClient({
   baseUrl: API_URL,
   fetcher: fetchApiWithTimeout,
+  onSessionEnd: reason => {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("tltl:session-ended", {detail: reason}));
+  },
   rememberMe: () =>
     typeof window !== "undefined" &&
     localStorage.getItem("tltl-remember-me") === "true",

@@ -1,3 +1,4 @@
+import { useVerificationWait } from "../hooks/useVerificationWait";
 import React, { useEffect, useRef, useState } from "react";
 import {
   User,
@@ -190,7 +191,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
     // Chặn gửi lại trong lúc đăng ký hoặc chờ chuyển trang.
     if (
-      registerTimerRef.current !== null ||
+      isSubmitting || registerTimerRef.current !== null ||
       redirectTimerRef.current !== null
     ) {
       return;
@@ -248,18 +249,23 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
           submittedPassword
         );
 
-        if (!result.success) {
+        if (!result.success && !result.deliveryFailed) {
           setIsSubmitting(false);
           const regErr = getRegistrationErrorMessage(result.error);
           setErrorMessage(regErr);
           return;
         }
 
+        setPassword("");
+        setConfirmPassword("");
         setEmail(result.email);
         setVerificationPending(true);
         setIsSubmitting(false);
-        setSuccessMessage("Mã xác minh đã được gửi nếu dịch vụ email nhận yêu cầu. Hãy kiểm tra hộp thư và thư rác.");
-        toast.success("Hãy xác minh email để kích hoạt tài khoản.", "Mã xác minh đã được gửi");
+        if (result.deliveryFailed) {
+          setErrorMessage("Tài khoản đã được tạo nhưng chưa gửi được mã. Hãy bấm “Gửi lại mã xác minh” bên dưới.");
+          return;
+        }
+        startWait();
       } catch {
         setIsSubmitting(false);
         const message = "Chưa thể tạo tài khoản lúc này. Vui lòng thử lại sau.";
@@ -270,6 +276,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
   const handleVerifyEmail = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isSubmitting) return;
+    setSuccessMessage("");
     setErrorMessage("");
     if (!/^\d{6}$/.test(verificationCode.trim())) {
       setErrorMessage("Vui lòng nhập mã xác minh gồm 6 chữ số.");
@@ -283,22 +291,29 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       setErrorMessage(message);
       return;
     }
-    try { localStorage.setItem("tltl_remembered_email", email); } catch {}
+    setVerificationCode("");
     setSuccessMessage("Email đã được xác minh. Hãy đăng nhập bằng email và mật khẩu vừa tạo.");
     toast.success("Email đã được xác minh. Hãy đăng nhập để tiếp tục.", "Xác minh thành công");
     onGoToLogin();
   };
 
+  const {remaining, startWait} = useVerificationWait();
+  const [resending, setResending] = useState(false);
   const handleResendVerification = async () => {
+    if (isSubmitting || remaining) return;
+    setSuccessMessage("");
+    setResending(true);
     setIsSubmitting(true);
     setErrorMessage("");
     try {
       await requestEmailVerification(email);
+      startWait();
       setVerificationCode("");
       setSuccessMessage("Nếu email thuộc tài khoản chưa xác minh, mã mới sẽ được gửi. Mã cũ không còn hiệu lực.");
     } catch {
       setErrorMessage("Chưa gửi lại được mã xác minh. Vui lòng thử lại sau.");
     } finally {
+      setResending(false);
       setIsSubmitting(false);
     }
   };
@@ -335,7 +350,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 </div>
                 <div>
                   <h1 className="font-serif text-[1.45rem] sm:text-[1.65rem] font-bold text-ink tracking-tight leading-tight">
-                    Tạo tài khoản
+                    {verificationPending ? "Xác minh email" : "Tạo tài khoản"}
                   </h1>
                 </div>
               </div>
@@ -370,7 +385,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 </p>
               ) : (
                 <p className="text-xs text-muted leading-relaxed transition-all">
-                  Khởi đầu thiện duyên, gieo mầm an lạc.
+                  {verificationPending ? "Nhập mã trong email để kích hoạt tài khoản." : "Tạo tài khoản để lưu lại những điều bạn quan tâm."}
                 </p>
               )}
             </div>
@@ -419,11 +434,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
           {verificationPending ? (
             <form onSubmit={handleVerifyEmail} className="space-y-4">
               <div className="rounded-xl border border-amber-900/15 bg-amber-50/60 p-4 text-sm text-stone-700 dark:border-amber-300/20 dark:bg-stone-900/60 dark:text-stone-200">
-                Nhập mã 6 chữ số đã gửi tới <strong>{email}</strong>. Mã có hiệu lực trong 10 phút. Tài khoản chỉ đăng nhập được sau khi xác minh.
+                <strong className="block break-all mb-1">{email}</strong>Kiểm tra cả thư rác. Mã gồm 6 chữ số và có hiệu lực trong 10 phút.
               </div>
               <label htmlFor="register-verification-code" className="block text-xs font-semibold text-ink mb-1">Mã xác minh email</label>
               <input
-                id="register-verification-code"
+                id="register-verification-code" autoFocus
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={6}
@@ -434,11 +449,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 placeholder="Nhập mã 6 chữ số"
                 className="w-full h-11 px-3.5 rounded-xl border border-stone-300/80 bg-stone-50/60 text-center text-lg tracking-[0.35em] text-ink placeholder:text-sm placeholder:tracking-normal focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 disabled:opacity-60"
               />
-              <button type="submit" disabled={isSubmitting} className="w-full h-11 rounded-xl bg-[#8f202b] text-white font-semibold disabled:opacity-60">
-                {isSubmitting ? "Đang xác minh..." : "Xác minh email"}
+              <button type="submit" disabled={isSubmitting || verificationCode.length !== 6} className="w-full h-11 rounded-xl bg-[#8f202b] text-white font-semibold disabled:opacity-60">
+                {isSubmitting && !resending ? "Đang xác minh..." : "Xác minh email"}
               </button>
-              <button type="button" onClick={() => void handleResendVerification()} disabled={isSubmitting} className="w-full text-sm font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
-                Gửi lại mã xác minh
+              <button type="button" onClick={() => void handleResendVerification()} disabled={isSubmitting || remaining > 0} className="w-full text-sm font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
+                {resending ? "Đang gửi lại…" : remaining ? `Gửi lại sau ${remaining}s` : "Gửi lại mã xác minh"}
               </button>
             </form>
           ) : (
@@ -457,7 +472,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                   id="register-name"
                   type="text"
                   required
-                  maxLength={80}
+                  maxLength={120}
                   autoComplete="nickname"
                   disabled={isSubmitting}
                   value={name}
@@ -526,7 +541,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
               </div>
               <div id="register-password-help" className="mt-2.5 rounded-xl border border-amber-900/10 dark:border-amber-400/15 bg-amber-50/50 dark:bg-stone-900/35 px-3 py-2.5">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11px] font-medium text-stone-600 dark:text-stone-300">Mức độ đáp ứng</span>
+                  <span className="text-[11px] font-medium text-stone-600 dark:text-stone-300">Yêu cầu mật khẩu</span>
                   <span className={`text-[11px] font-semibold ${passwordRequirementCount === 4 ? "text-emerald-700 dark:text-emerald-400" : password.length > 0 ? "text-amber-700 dark:text-amber-300" : "text-stone-500 dark:text-stone-400"}`}>
                     {passwordStrengthLabel}
                   </span>

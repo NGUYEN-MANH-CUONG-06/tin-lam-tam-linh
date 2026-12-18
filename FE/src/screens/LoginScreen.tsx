@@ -1,3 +1,4 @@
+import { useVerificationWait } from "../hooks/useVerificationWait";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   Lock,
@@ -115,6 +116,15 @@ interface SparkParticle {
 
 const REMEMBERED_EMAIL_KEY = "tltl_remembered_email";
 
+function syncRememberedEmail(email: string, remember: boolean) {
+  try {
+    if (remember && email.trim()) localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
+    else localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+  } catch {
+    // Sign-in can continue when browser storage is disabled.
+  }
+}
+
 const ZEN_BLESSINGS = [
   "Thân tâm thanh tịnh, vạn sự tùy duyên.",
   "Một niệm an lành, hóa giải âu lo.",
@@ -138,6 +148,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onImmersiveChange,
   pendingSignalMood,
 }) => {
+  const {remaining, startWait, resetWait} = useVerificationWait();
+  const [resending, setResending] = useState(false);
+  const [verificationNote, setVerificationNote] = useState("");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -199,9 +212,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       return;
     }
 
+    syncRememberedEmail(result.user.email, rememberEmail);
     await onSuccess(result.user.name, result.user.email, result.user.role);
     setAuthState("idle");
-  }, [isSubmitting, isSuccess, onImmersiveChange, onSuccess]);
+  }, [isSubmitting, isSuccess, onImmersiveChange, onSuccess, rememberEmail]);
 
   googleLoginHandlerRef.current = (credential) => {
     void handleGoogleCredential(credential);
@@ -246,6 +260,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
 
     let cancelled = false;
+    let disposeButton = () => {};
     const credentialHandler = (credential: string) => {
       googleLoginHandlerRef.current(credential);
     };
@@ -264,19 +279,46 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           });
           initializedGoogleClientId = googleClientId;
         }
-        const parentWidth = googleButtonRef.current.parentElement?.getBoundingClientRect().width || 360;
-        const width = Math.min(400, Math.max(200, Math.floor(parentWidth)));
-        window.google.accounts.id.renderButton(googleButtonRef.current, {
-          type: "standard",
-          theme: "outline",
-          size: "large",
-          text: "continue_with",
-          shape: "rectangular",
-          logo_alignment: "left",
-          width,
-          locale: "vi",
-        });
-        setGoogleButtonState("ready");
+        const host = googleButtonRef.current;
+        const identity = window.google.accounts.id;
+        let previousWidth = 0;
+        let frame = 0;
+        const draw = () => {
+          const width = Math.min(400, host.clientWidth);
+          if (cancelled || !width || width === previousWidth) return;
+          previousWidth = width;
+          try {
+            host.replaceChildren();
+            identity.renderButton(host, {
+              type: "standard",
+              theme: "outline",
+              size: "large",
+              text: "continue_with",
+              shape: "rectangular",
+              logo_alignment: "left",
+              width,
+              locale: "vi",
+            });
+            setGoogleButtonState("ready");
+          } catch {
+            disposeButton();
+            host.replaceChildren();
+            setGoogleButtonState("load-error");
+          }
+        };
+        const schedule = () => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(draw);
+        };
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+        if (observer) observer.observe(host);
+        else window.addEventListener("resize", schedule);
+        disposeButton = () => {
+          observer?.disconnect();
+          window.removeEventListener("resize", schedule);
+          cancelAnimationFrame(frame);
+        };
+        schedule();
       })
       .catch(() => {
         if (!cancelled) setGoogleButtonState("load-error");
@@ -284,6 +326,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
     return () => {
       cancelled = true;
+      disposeButton();
       if (activeGoogleCredentialHandler === credentialHandler) {
         activeGoogleCredentialHandler = null;
       }
@@ -1013,7 +1056,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         setAuthState("error");
         if (result.errorCode === "EMAIL_NOT_VERIFIED") {
           setEmailVerificationPending(true);
-          setErrorMessage("Xác minh địa chỉ email trước khi đăng nhập. Nhập mã đã nhận hoặc yêu cầu gửi mã mới.");
+          setShowPassword(false);
+          setVerificationNote("Nhập mã đã nhận hoặc yêu cầu gửi mã mới.");
           onImmersiveChange?.(false);
           return;
         }
@@ -1023,16 +1067,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         return;
       }
 
-      if (rememberEmail && identifier.trim()) {
-        try {
-          localStorage.setItem(REMEMBERED_EMAIL_KEY, identifier.trim());
-        } catch {}
-      } else {
-        try {
-          localStorage.removeItem(REMEMBERED_EMAIL_KEY);
-        } catch {}
-      }
-
+      syncRememberedEmail(result.user.email, rememberEmail);
       await onSuccess(result.user.name, result.user.email, result.user.role);
       setAuthState("idle");
     }, 280);
@@ -1041,30 +1076,40 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   const handleRequestEmailVerification = async () => {
+    if (remaining || isSubmitting || resending) return;
+    setResending(true);
+    setVerificationNote("");
     setErrorMessage("");
     try {
       await requestEmailVerification(identifier);
-      setErrorMessage("Nếu email thuộc tài khoản chưa xác minh, mã mới sẽ được gửi. Mã cũ không còn hiệu lực.");
+      startWait();
+      setEmailVerificationCode("");
+      setVerificationNote("Nếu email thuộc tài khoản chưa xác minh, mã mới sẽ được gửi. Mã cũ không còn hiệu lực.");
     } catch {
       setErrorMessage("Chưa gửi được mã xác minh lúc này. Vui lòng thử lại sau.");
+    } finally {
+      setResending(false);
     }
   };
 
   const handleVerifyEmail = async (event: React.FormEvent) => {
     event.preventDefault();
     setErrorMessage("");
+    if (isSubmitting || resending) return;
+    setVerificationNote("");
     if (!/^\d{6}$/.test(emailVerificationCode.trim())) {
       setErrorMessage("Vui lòng nhập mã xác minh gồm 6 chữ số.");
       return;
     }
     setAuthState("submitting");
-    const result = await verifyRegistrationEmail(identifier, emailVerificationCode, password);
+    const result = await verifyRegistrationEmail(identifier, emailVerificationCode, password, rememberEmail);
     if (!result.success) {
       setAuthState("error");
       setErrorMessage(result.error || "Mã xác minh không đúng hoặc đã hết hạn.");
       return;
     }
     setEmailVerificationPending(false);
+    syncRememberedEmail(result.user.email, rememberEmail);
     await onSuccess(result.user.name, result.user.email, result.user.role);
     setAuthState("idle");
   };
@@ -1238,7 +1283,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </div>
                   <div>
                     <h1 className="font-serif text-[1.45rem] sm:text-[1.65rem] font-bold text-ink tracking-tight leading-tight">
-                      Trở về an yên
+                      {emailVerificationPending ? "Xác minh email" : "Đăng nhập"}
                     </h1>
                   </div>
                 </div>
@@ -1273,7 +1318,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </p>
                 ) : (
                   <p className="text-xs text-muted leading-relaxed transition-all">
-                    {getTimeBasedGreeting()}
+                    {emailVerificationPending ? identifier : getTimeBasedGreeting()}
                   </p>
                 )}
               </div>
@@ -1305,7 +1350,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <form onSubmit={handleVerifyEmail} className="mb-4 space-y-2.5 rounded-xl border border-amber-900/15 bg-amber-50/60 p-3 dark:border-amber-300/20 dark:bg-stone-900/60">
               <label htmlFor="login-email-verification-code" className="block text-xs font-semibold text-ink">Mã xác minh email</label>
               <input
-                id="login-email-verification-code"
+                id="login-email-verification-code" autoFocus
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={6}
@@ -1315,19 +1360,30 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 placeholder="Nhập mã 6 chữ số"
                 className="w-full h-10 px-3 rounded-lg border border-stone-300 bg-white text-center tracking-[0.35em] text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
-              <button type="submit" disabled={isSubmitting} className="w-full rounded-lg bg-[#8f202b] py-2 text-sm font-semibold text-white disabled:opacity-60">
+              <button type="submit" disabled={isSubmitting || resending || emailVerificationCode.length !== 6} className="w-full rounded-lg bg-[#8f202b] py-2 text-sm font-semibold text-white disabled:opacity-60">
                 {isSubmitting ? "Đang xác minh..." : "Xác minh email và đăng nhập"}
               </button>
-              <button type="button" onClick={() => void handleRequestEmailVerification()} disabled={isSubmitting} className="w-full text-xs font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
-                Gửi lại mã xác minh
+              <button type="button" onClick={() => void handleRequestEmailVerification()} disabled={isSubmitting || resending || remaining > 0} className="w-full text-xs font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
+                {resending ? "Đang gửi lại…" : remaining ? `Gửi lại sau ${remaining}s` : "Gửi lại mã xác minh"}
               </button>
+              {verificationNote && <p role="status" className="text-muted">{verificationNote}</p>}
+              <button type="button" className="w-full min-h-11 text-sm text-accent" disabled={isSubmitting || resending}
+                onClick={() => {
+                  setEmailVerificationPending(false);
+                  setEmailVerificationCode("");
+                  setVerificationNote("");
+                  setPassword("");
+                  setErrorMessage("");
+                  resetWait();
+                  requestAnimationFrame(() => document.getElementById("login-email")?.focus());
+                }}>Dùng tài khoản khác</button>
             </form>
           )}
 
 
 
           {/* FORM NHẬP LIỆU GỌN GÀNG, ĐẸP MẮT */}
-          <form onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
+          <form hidden={emailVerificationPending} onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
             <div>
               <label
                 htmlFor="login-email"
@@ -1365,7 +1421,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     type="button"
                     onClick={onGoToForgotPassword}
                     disabled={isSubmitting}
-                    className="text-[11px] text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 hover:underline cursor-pointer disabled:opacity-50 font-medium"
+                    className="text-[13px] text-accent dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 hover:underline cursor-pointer disabled:opacity-50 font-medium"
                   >
                     Quên mật khẩu?
                   </button>
@@ -1412,7 +1468,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   htmlFor="remember-email"
                   className="text-xs text-muted cursor-pointer select-none font-medium"
                 >
-                  Duy trì đăng nhập an tâm trên thiết bị này
+                  Ghi nhớ đăng nhập trên thiết bị này
                 </label>
               </div>
             </div>
@@ -1434,7 +1490,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 text-amber-300" />
-                  <span>Bước vào không gian</span>
+                  <span>Đăng nhập</span>
                 </>
               )}
             </button>
@@ -1453,14 +1509,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <div className="relative w-full min-h-9.5 flex justify-center" aria-label="Đăng nhập bằng Google">
               <div
                 ref={googleButtonRef}
-                className={`w-full flex justify-center ${googleButtonState === "ready" ? "" : "hidden"} ${isSubmitting ? "pointer-events-none opacity-60" : ""}`}
+                className={`w-full min-w-0 flex justify-center ${googleButtonState === "ready" ? "" : "absolute inset-x-0 invisible"} ${isSubmitting ? "pointer-events-none opacity-60" : ""}`}
                 aria-busy={isSubmitting}
               />
               {googleButtonState !== "ready" && (
                 <button
                   type="button"
                   onClick={handleGoogleClick}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || googleButtonState === "loading" || googleButtonState === "missing-config"}
                   className="w-full h-10 rounded-xl border border-stone-300 dark:border-stone-700 bg-white hover:bg-stone-50 dark:bg-stone-900 dark:hover:bg-stone-850 text-stone-700 dark:text-stone-200 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-2xs hover:shadow-xs hover:border-stone-400 cursor-pointer disabled:opacity-60 active:scale-[0.99]"
                 >
                   <svg className="w-4.5 h-4.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -1481,7 +1537,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                     />
                   </svg>
-                  <span>Tiếp tục cùng Google</span>
+                  <span>{googleButtonState === "loading" ? "Đang tải Google…" : googleButtonState === "missing-config" ? "Google chưa khả dụng" : "Tiếp tục với Google"}</span>
                 </button>
               )}
             </div>

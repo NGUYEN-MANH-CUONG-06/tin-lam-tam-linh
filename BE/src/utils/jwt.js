@@ -11,9 +11,10 @@ function credentialVersion(passwordHash) {
   return crypto.createHmac("sha256", env.JWT_ACCESS_SECRET).update(passwordHash).digest("base64url");
 }
 
-function signAccessToken(user) {
+function signAccessToken(user, sessionId) {
+  if (!sessionId) throw new Error("Session ID required");
   return jwt.sign(
-    { sub: user.id, role: user.role, ver: credentialVersion(user.password_hash) },
+    { sub: user.id, sid: sessionId, role: user.role, ver: credentialVersion(user.password_hash) },
     env.JWT_ACCESS_SECRET,
     {
     ...verificationOptions,

@@ -14,11 +14,13 @@ const registerSchema = z.object({
 });
 
 const loginSchema = z.object({
+  rememberMe: z.boolean().optional(),
   email: z.string().trim().toLowerCase().email("Email is invalid").max(255),
   password: z.string().min(1, "Password is required"),
 });
 
 const googleLoginSchema = z.object({
+  rememberMe: z.boolean().optional(),
   credential: z.string().min(1, "Google credential is required").max(8192),
 });
 

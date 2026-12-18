@@ -1,7 +1,7 @@
+import { resetError, validPassword } from "../lib/resetFeedback";
 import React, { useState } from "react";
 import { KeyRound, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { resetPassword } from "../data/authService";
-import { ApiError } from "../lib/api";
 import { CelestialAuthLeft } from "../components/CelestialAuthLeft";
 import "../styles/LoginScreen.css";
 
@@ -15,14 +15,20 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
+  const [visible, setVisible] = useState(false);
   const [complete, setComplete] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (submitting) return;
     setError("");
     if (!email.trim() || !/^\d{6}$/.test(code.trim())) {
       setError("Vui lòng nhập email và mã xác minh gồm 6 chữ số.");
+      return;
+    }
+    if (!validPassword(password)) {
+      setError("Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường và chữ số.");
       return;
     }
     if (password !== confirmation) {
@@ -32,9 +38,12 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
     setSubmitting(true);
     try {
       await resetPassword(email, code, password);
+      setPassword("");
+      setConfirmation("");
+      setCode("");
       setComplete(true);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Không thể đặt lại mật khẩu. Vui lòng thử lại.");
+      setError(resetError(cause, "save").message);
     } finally {
       setSubmitting(false);
     }
@@ -116,6 +125,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
                   name="email"
                   type="email"
                   autoComplete="email"
+                  disabled={submitting}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -136,6 +146,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
                   autoComplete="one-time-code"
                   pattern="[0-9]{6}"
                   maxLength={6}
+                  disabled={submitting}
                   required
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -151,9 +162,10 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
                 <input
                   id="reset-password"
                   name="new-password"
-                  type="password"
+                  type={visible ? "text" : "password"}
                   autoComplete="new-password"
                   minLength={8}
+                  disabled={submitting}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -169,9 +181,10 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
                 <input
                   id="reset-confirmation"
                   name="new-password-confirmation"
-                  type="password"
+                  type={visible ? "text" : "password"}
                   autoComplete="new-password"
                   minLength={8}
+                  disabled={submitting}
                   required
                   value={confirmation}
                   onChange={(e) => setConfirmation(e.target.value)}
@@ -181,15 +194,18 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
               </div>
 
               <p className="text-[11px] text-muted">
-                Mật khẩu cần có chữ hoa, chữ thường và chữ số.
+                Dùng ít nhất 8 ký tự, gồm chữ hoa, chữ thường và chữ số.
               </p>
 
+              <label className="flex min-h-10 items-center gap-2 text-ink">
+                <input type="checkbox" checked={visible} onChange={e => setVisible(e.target.checked)} /> Hiện mật khẩu
+              </label>
               <button
                 type="submit"
                 disabled={submitting}
                 className="w-full h-11 relative overflow-hidden rounded-xl font-serif font-bold text-sm text-[#fffaf0] tracking-wider shadow-[0_4px_18px_rgba(143,32,43,0.32),0_0_10px_rgba(212,175,55,0.18)] hover:shadow-[0_6px_26px_rgba(143,32,43,0.46),0_0_16px_rgba(212,175,55,0.32)] transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer flex items-center justify-center gap-2 border border-amber-300/50 hover:border-amber-200/80 active:scale-[0.99] bg-gradient-to-r from-[#8f202b] via-[#a62432] to-[#781721] hover:from-[#7e1923] hover:via-[#95202c] hover:to-[#68131b]"
               >
-                <span>{submitting ? "ĐANG CẬP NHẬT…" : "LƯU MẬT KHẨU MỚI"}</span>
+                <span>{submitting ? "Đang lưu…" : "Lưu mật khẩu mới"}</span>
               </button>
             </form>
           )}

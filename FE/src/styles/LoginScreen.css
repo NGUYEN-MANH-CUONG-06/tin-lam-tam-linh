@@ -1096,3 +1096,82 @@
   color: #dfbd7d;
 }
 
+/* Biểu mẫu xác thực */
+.split-login-right { scroll-padding-block: 20px; }
+.split-login-right > :has(.split-form-header) {
+  container: auth-card / inline-size;
+  flex-shrink: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.split-login-right .split-form-header { margin-bottom: 16px; }
+.split-login-right .split-form-title-row { align-items: center; gap: 8px; }
+.split-form-title-row > button { min-width: 44px; min-height: 44px; justify-content: center; flex-shrink: 0; }
+.split-form-title-row > button svg { width: 17px; height: 17px; }
+.split-form-header p { font-size: .875rem; line-height: 1.5; }
+.split-login-right form label { font-size: .8125rem; }
+.split-login-right form input:not([type=checkbox]) {
+  min-height: 44px;
+  font-size: 1rem;
+  scroll-margin-block: 18px;
+  color: var(--ui-ink);
+}
+.split-login-right input:not([type=checkbox])::placeholder { color: #766e66; opacity: 1; font-size: .9rem; letter-spacing: normal; }
+.split-login-right input[autocomplete="one-time-code"] {
+  text-align: center;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .32em;
+  padding-inline: 2.3rem;
+}
+.split-login-right form button[type=submit] { min-height: 44px; height: auto; padding-block: 10px; line-height: 1.4; }
+.split-login-right form button:disabled { cursor: not-allowed; }
+.split-login-right [role=alert], .split-login-right [role=status] { font-size: .875rem; line-height: 1.5; }
+.split-login-right [role=progressbar] + ul li { font-size: .75rem; }
+.split-login-viewport :is(button, a, input):focus-visible, #settings-profile :is(button,input):focus-visible,
+.account-security :is(button,input):focus-visible { outline: 2px solid var(--ui-accent, #a32931); outline-offset: 3px; }
+.dark .split-login-right input:not([type=checkbox]) { color: #fff7eb; background: #292124; border-color: #806d67; color-scheme: dark; }
+.dark .split-login-right input:not([type=checkbox])::placeholder { color: #c4b7af; }
+.auth-steps { display: flex; gap: 6px; margin: 12px 0 18px; padding: 0; list-style: none; }
+.auth-steps li { flex: 1; text-align: center; font-size: .75rem; color: var(--ui-muted); border-top: 3px solid var(--ui-line, #dacfc1); padding-top: 6px; }
+.auth-steps [aria-current] { font-weight: 700; color: var(--ui-accent, #93242a); border-color: currentColor; }
+.auth-steps .passed { border-color: #b78b45; }
+@container auth-card (max-width: 380px) {
+  .split-form-title-row > button { width: 44px; padding: 0; }
+  .split-form-title-row > button span:last-child { display: none; }
+  .split-form-title-row h1 { font-size: clamp(1.15rem, 7.2cqi, 1.55rem); text-wrap: balance; }
+}
+@container auth-card (max-width: 280px) {
+  .split-form-title-row [title^="Triện son"] { display: none; }
+}
+@media (max-width:767px) {
+  .split-login-viewport:not(.login-success-screen), .split-login-viewport.register-auth-viewport { height: auto; min-height: 100dvh; overflow: visible; }
+  .split-login-viewport:not(.login-success-screen) .split-login-left {
+    height: clamp(162px, 22dvh, 218px); min-height: 162px;
+  }
+  .split-login-viewport:not(.login-success-screen) .split-login-right {
+    padding: 18px 14px max(24px, env(safe-area-inset-bottom)); min-height: 0; flex: 1 0 auto;
+  }
+  .split-login-right > :has(.split-form-header) { padding: 18px 16px; }
+  .split-login-right .split-form-header { margin-bottom: 12px; }
+  .split-login-right .split-divider-row { margin-block: 16px; }
+}
+@media (min-width:768px) and (max-width:1024px) {
+  .split-login-viewport:not(.login-success-screen) { height: 100dvh; min-height: 100dvh; }
+}
+.split-login-right form:has(input[autocomplete="one-time-code"]) > button[type=button] {
+  min-height: 44px;
+  color: var(--ui-accent);
+  font-size: .875rem;
+}
+.split-login-right form:has(input[autocomplete="one-time-code"]) > button[type=button]:disabled {
+  color: var(--ui-muted);
+  opacity: 1;
+  text-decoration: none;
+}
+.split-login-right input[autocomplete="one-time-code"]:disabled { opacity: .75; }
+.split-login-right[aria-label="Biểu mẫu đăng nhập"] > div > div:has(> .split-form-header) { border-radius: 24px; }
+@media (max-width:767px) {
+  .split-login-right[aria-label="Biểu mẫu đăng nhập"] > div:has(.split-form-header) { padding: 0; }
+  .split-login-right[aria-label="Biểu mẫu đăng nhập"] > div > div:has(> .split-form-header) { padding: 18px 16px; }
+}

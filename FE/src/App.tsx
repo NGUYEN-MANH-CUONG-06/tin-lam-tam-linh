@@ -8,7 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 import { readPrivateJson, writePrivateJson } from "./lib/privateStorage";
-import { apiRequest, ApiError } from "./lib/api";
+import { apiRequest, ApiError, beginSessionTransition, getSessionGeneration, isSessionCurrent } from "./lib/api";
 import { clearPersonalStorage } from "./lib/clearPersonalStorage";
 import { getMoodContentUnavailableMessage } from "./data/moodAvailability";
 import { AppHeader, NavScreen } from "./components/AppHeader";
@@ -46,7 +46,7 @@ import {
 } from "lucide-react";
 import {
   loadStoredUser,
-  logoutAccount,
+  logoutAccount, clearStoredUser,
   restoreSession,
   saveStoredProfile,
 } from "./data/authService";
@@ -262,6 +262,7 @@ const AboutScreen = lazy(() =>
 export type SavedEntry = SavedSignalItem;
 
 export interface UserProfile {
+  id?: string;
   name: string;
   email: string;
   role?: string;
@@ -682,18 +683,36 @@ export default function App() {
 
   const cornerDeleteLocksRef = useRef(new Set<string>());
   const [sessionResolved, setSessionResolved] = useState(false);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const retryRestore = useCallback(() => {
+    setRestoreFailed(false);
+    setRestoreAttempt(n => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!restoreFailed) return;
+    window.addEventListener("online", retryRestore, { once: true });
+    return () => window.removeEventListener("online", retryRestore);
+  }, [restoreFailed, retryRestore]);
   const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [isLoginImmersive, setIsLoginImmersive] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setSessionResolved(false);
+    setRestoreFailed(false);
     const finishStartup = async () => {
       try {
         const result = await restoreSession();
         if (!active) return;
 
-        const user = result.status === "authenticated" ? result.user : null;
+        if (result.status === "unavailable") {
+          setRestoreFailed(true);
+          return;
+        }
+        const user = result.user;
         const session = loadUserSessionState(user, todayDateString);
         const cornerData = await loadUserCornerData(user);
         if (!active) return;
@@ -739,8 +758,9 @@ export default function App() {
             })
             .catch(() => {});
         }
-      } finally {
         if (active) setSessionResolved(true);
+      } catch {
+        if (active) setRestoreFailed(true);
       }
     };
 
@@ -749,7 +769,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [todayDateString]);
+  }, [todayDateString, restoreAttempt]);
 
 
   useEffect(() => {
@@ -1081,7 +1101,8 @@ export default function App() {
 
     if (!needsLogin) return;
 
-    returnScreenRef.current = savedRecordId ? "result" : "account";
+    returnScreenRef.current = savedRecordId ? "result"
+      : path === "settings" || screen === "settings" ? "settings" : "account";
 
     setScreen("login");
 
@@ -1247,16 +1268,15 @@ export default function App() {
     const effectiveUser =
       authenticatedUser !== undefined
         ? authenticatedUser
-        : (currentUser ?? loadStoredUser());
+        : currentUser;
 
     if (
       ["account", "settings"].includes(targetScreen) &&
       !effectiveUser
     ) {
+      returnScreenRef.current = targetScreen;
       targetScreen = "login";
-    }
-
-    if (
+    } else if (
       ["login", "register"].includes(targetScreen) &&
       !["login", "register", "forgot"].includes(screen)
     ) {
@@ -1889,8 +1909,11 @@ export default function App() {
       );
       return;
     }
-    const userRole = role || loadStoredUser()?.role;
+    const cachedProfile = loadStoredUser();
+    const matchingProfile = cachedProfile?.email === authenticatedEmail ? cachedProfile : null;
+    const userRole = role || matchingProfile?.role;
     const user: UserProfile = {
+      id: matchingProfile?.id,
       name: name?.trim() || authenticatedEmail.split("@")[0],
       email: authenticatedEmail,
       role: userRole,
@@ -2161,8 +2184,33 @@ export default function App() {
     await handleLogout();
   };
 
+  const logoutBusy = useRef(false);
   const handleLogout = async () => {
-    const logoutResult = await logoutAccount();
+    if (logoutBusy.current) return;
+    logoutBusy.current = true;
+    try {
+      const result = await logoutAccount();
+      if (result.completedGeneration !== undefined && isSessionCurrent(result.completedGeneration)) finishLogout(result);
+    } finally {
+      logoutBusy.current = false;
+    }
+  };
+
+  const handleSecurityComplete = (changed: boolean) => {
+    beginSessionTransition();
+    clearStoredUser();
+    finishLogout({ serverRevoked: true, pushDetached: true }, changed
+      ? "Đã đổi mật khẩu và đăng xuất tất cả thiết bị. Vui lòng đăng nhập lại."
+      : "Đã đăng xuất tất cả thiết bị.");
+    const generation = getSessionGeneration();
+    void import("./data/pushService").then(service =>
+      isSessionCurrent(generation) ? service.detachDevicePushForLogout(true) : true
+    ).catch(() => false).then(ok => {
+      if (!ok && isSessionCurrent(generation)) toast.warning("Chưa tắt được thông báo trên trình duyệt này.");
+    });
+  };
+
+  const finishLogout = (logoutResult: {serverRevoked: boolean; pushDetached: boolean}, notice?: string) => {
 
     const guestSession = loadUserSessionState(null, todayDateString);
 
@@ -2203,7 +2251,7 @@ export default function App() {
     // Truyền null rõ ràng để không dùng hồ sơ của lần render cũ.
     if (logoutResult.serverRevoked)
       toast.info(
-        "Phiên trên máy chủ đã được thu hồi và dữ liệu nhạy cảm trên thiết bị đã được xóa.",
+        notice ?? "Phiên đăng nhập trên thiết bị này đã kết thúc.",
         "Đã đăng xuất",
       );
     else
@@ -2234,8 +2282,11 @@ export default function App() {
     }
 
     try {
-      const updatedUser = await updateProfile(cleanName);
-      saveStoredProfile(updatedUser);
+      const generation = getSessionGeneration();
+      const saved = await updateProfile(cleanName);
+      if (!isSessionCurrent(generation) || saved.email !== currentUser.email.trim().toLowerCase()) return false;
+      const updatedUser = { ...currentUser, ...saved };
+      if (!saveStoredProfile(updatedUser)) toast.warning("Đã lưu tên trên máy chủ. Trình duyệt chưa lưu được hồ sơ.");
       setCurrentUser(updatedUser);
       return true;
     } catch {
@@ -2274,6 +2325,7 @@ export default function App() {
     if (!currentUser) {
       return false;
     }
+    const generation = getSessionGeneration();
     const previous = themePreference;
     setThemePreference(theme);
 
@@ -2283,7 +2335,7 @@ export default function App() {
       setThemePreference(saved.theme);
       return true;
     } catch {
-      setThemePreference(previous);
+      if (isSessionCurrent(generation)) setThemePreference(previous);
       return false;
     }
   };
@@ -2838,6 +2890,30 @@ export default function App() {
       return next;
     });
   }, []);
+
+  if (!sessionResolved && (initialUser || restoreFailed || restoreAttempt > 0)) {
+    return (
+      <main className={`app-shell ${dark ? "dark" : ""} grid min-h-dvh place-items-center p-5`}>
+        <section className="mx-auto my-auto w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center text-ink shadow-sm">
+          <p className="mb-3 font-display text-accent">Tin Lắm Tâm Linh</p>
+          {restoreFailed ? (
+            <>
+              <h1 role="alert" className="font-display text-2xl font-semibold">Chưa thể xác nhận phiên đăng nhập</h1>
+              <p className="my-4 text-sm leading-relaxed text-muted">
+                Hãy kiểm tra kết nối và thử lại. Nếu máy chủ đang bận, bạn có thể thử lại sau ít phút.
+              </p>
+              <button type="button" onClick={retryRestore}
+                className="min-h-11 rounded-xl bg-[#8f202b] px-6 py-3 font-semibold text-white focus-visible:outline-offset-4">
+                Thử lại
+              </button>
+            </>
+          ) : (
+            <p role="status">Đang kiểm tra phiên đăng nhập…</p>
+          )}
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div
@@ -3432,7 +3508,7 @@ export default function App() {
 
                 {screen === "account" &&
                   sessionResolved &&
-                  (!currentUser || cornerReady) && (
+                  currentUser && cornerReady && (
                     <AccountScreen
                       key={currentUser?.email ?? "guest"}
                       currentUser={displayUser}
@@ -3520,8 +3596,10 @@ export default function App() {
                   />
                 )}
 
-                {screen === "settings" && (
+                {screen === "settings" && currentUser && (
                   <SettingsScreen
+                    key={currentUser?.email}
+                    onSecurityComplete={handleSecurityComplete}
                     onBackToAccount={() => navigateTo("account")}
                     onGoToHome={() => navigateTo("today")}
                     themePreference={themePreference}

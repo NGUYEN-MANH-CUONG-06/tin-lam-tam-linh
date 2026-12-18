@@ -14,7 +14,10 @@ async function authenticate(req, res, next) {
     const payload = verifyAccessToken(match[1]);
     if (typeof payload !== "object" || !payload.sub) throw new Error("Invalid token payload");
 
-    const user = await userRepository.findAuthStateById(payload.sub);
+    if (typeof payload.sid !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.sid)) {
+      return res.status(401).json({ success: false, message: "Session expired", errors: [] });
+    }
+    const user = await userRepository.findAuthStateById(payload.sub, payload.sid);
     if (!user) {
       return res.status(401).json({ success: false, message: "Invalid access token", errors: [] });
     }
@@ -22,7 +25,11 @@ async function authenticate(req, res, next) {
       return res.status(401).json({ success: false, message: "Session is no longer valid", errors: [] });
     }
     if (user.status !== ACCOUNT_STATUS.ACTIVE) {
-      return res.status(403).json({ success: false, message: "Account is not active", errors: [] });
+      return res.status(403).json({ success: false, message: "Account is not active", errors: [{ code: "ACCOUNT_INACTIVE" }] });
+    }
+
+    if (payload.role !== user.role) {
+      return res.status(403).json({ success: false, message: "Account permissions changed", errors: [{ code: "ROLE_CHANGED" }] });
     }
 
     req.user = { id: user.id, role: user.role, status: user.status };

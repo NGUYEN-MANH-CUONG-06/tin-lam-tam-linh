@@ -41,7 +41,7 @@ function createEmailVerificationService({ prisma, userRepository, emailService, 
         where: { token_hash: tokenHash, used_at: null },
         data: { used_at: now() },
       }).catch(() => {});
-      throw new ApiError(503, "Unable to send verification email right now");
+      throw new ApiError(503, "Unable to send verification email right now", [{ code: "VERIFICATION_DELIVERY_FAILED" }]);
     }
     return { email: user.email, expiresAt };
   }

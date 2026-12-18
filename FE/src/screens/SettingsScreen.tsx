@@ -1,4 +1,4 @@
-import { toast } from "../components/ui/Toast";
+import { AccountSecurity } from "../components/AccountSecurity";
 import React, { useState, useEffect } from "react";
 import {
   User,
@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   CheckCircle2,
   Sparkles,
-  Camera,
   Edit2,
   Check,
   AlertTriangle,
@@ -43,6 +42,7 @@ interface SettingsScreenProps {
   onUpdateProfile?: (
     updated: { name: string; email?: string }
   ) => Promise<boolean>;
+  onSecurityComplete: (changed: boolean) => void;
   onLogout?: () => void;
   onClearAllLocalData?: () => boolean | Promise<boolean>;
 }
@@ -58,6 +58,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onChangeNotifications,
   user,
   onUpdateProfile,
+  onSecurityComplete,
   onLogout,
   onClearAllLocalData,
 }) => {
@@ -98,6 +99,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
 
   const handleSaveName = async () => {
+    if (isSavingName) return;
     setNameSaveError("");
 
     const cleanName = tempName.trim();
@@ -247,32 +249,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 Thông tin người dùng
               </h3>
               <p className="text-sm text-muted mb-6">
-                Thông tin hiển thị khi check-in tâm trạng và lưu giữ các mục chiêm nghiệm.
+                Tên hiển thị được dùng trong lời chào và Góc của tôi.
               </p>
 
-              {/* Avatar Row */}
-              <div className="flex items-center justify-between p-4 rounded-panel bg-surface border border-line mb-5">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-14 h-14 rounded-full overflow-hidden bg-surface border border-line">
-                    <span className="grid h-full w-full place-items-center bg-accent-soft font-display text-2xl font-semibold text-accent" aria-hidden="true">
-                      {displayName.trim().charAt(0).toUpperCase()}
-                    </span>
-                  </div>
-                  <div>
-                    <div className="font-bold text-sm text-ink">Ảnh đại diện người dùng</div>
-                    <div className="text-xs text-muted">Định dạng JPG, PNG • Chỉ lưu tại bộ nhớ máy</div>
-                  </div>
+              <div className="mb-5 flex items-center gap-3 rounded-xl bg-accent-soft px-4 py-3">
+                <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface font-display text-xl font-bold text-accent">
+                  {Array.from(displayName.trim())[0]?.toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted">Tài khoản đang dùng</p>
+                  <p className="break-all font-semibold text-ink">{displayName}</p>
                 </div>
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-xs border-line gap-1.5"
-                  onClick={() => toast.info("Tính năng đổi ảnh đại diện cá nhân hóa từ tệp tin sẽ có khi mở rộng bộ nhớ.", "Ảnh đại diện")}
-                >
-                  <Camera className="w-3.5 h-3.5 text-accent" />
-                  <span>Đổi ảnh</span>
-                </Button>
               </div>
 
               {/* Fields */}
@@ -286,12 +273,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                       <input
                         id="settings-display-name"
                         type="text"
-                        maxLength={80}
+                        maxLength={120}
+                        disabled={isSavingName}
                         autoFocus
                         aria-invalid={Boolean(nameSaveError)}
                         aria-describedby={
                           nameSaveError ? "settings-name-error" : undefined
                         }
+                        onKeyDown={event => {
+                          if (event.nativeEvent.isComposing || isSavingName) return;
+                          if (event.key === "Enter") { event.preventDefault(); void handleSaveName(); }
+                          if (event.key === "Escape") { setTempName(displayName); setNameSaveError(""); setIsEditingName(false); }
+                        }}
                         value={tempName}
                         onChange={(e) => {
                           setTempName(e.target.value);
@@ -300,8 +293,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         className="min-w-0 flex-1 px-3 py-2 rounded-control border border-accent bg-surface text-base text-ink font-medium outline-none"
                       />
                       <Button size="sm" onClick={() => void handleSaveName()} disabled={isSavingName} className="text-xs bg-action text-white">
-                        {isSavingName ? "Đang lưu..." : "Lưu"}
+                        {isSavingName ? "Đang lưu…" : "Lưu"}
                       </Button>
+                      <button type="button" disabled={isSavingName} className="px-1 text-sm text-accent" onClick={() => {
+                        setTempName(displayName); setNameSaveError(""); setIsEditingName(false);
+                      }}>Hủy</button>
                     </div>
                   ) : (
                     <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-line bg-surface text-xs font-medium">
@@ -335,7 +331,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <div>
                   <div className="block text-xs font-semibold text-ink mb-1.5">Địa chỉ hòm thư (Email):</div>
                   <div className="px-3.5 py-2.5 rounded-xl border border-line bg-surface-soft text-xs font-medium text-muted flex items-center justify-between">
-                    <span className="font-sans tabular-nums text-xs">{user?.email || "Chưa có thông tin"}</span>
+                    <span className="font-sans tabular-nums text-xs break-all">{user?.email || "Chưa có thông tin"}</span>
                     <span className="text-xs text-muted">
                       Tài khoản đã xác thực
                     </span>
@@ -637,11 +633,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </div>
             </Card>
 
+            {user && <AccountSecurity onComplete={onSecurityComplete} />}
+
             {/* Block 5: Đang đăng nhập dưới phiên */}
             <div className="p-5 rounded-panel bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div>
                 <div className="font-bold text-ink">
-                  Đang đăng nhập dưới phiên: {displayName}
+                  Đang đăng nhập dưới tên <span className="break-all">{displayName}</span>
                 </div>
                 <div className="text-xs text-muted mt-0.5">
                   Khi đăng xuất, dữ liệu cục bộ trên trình duyệt này vẫn được giữ trên thiết bị.

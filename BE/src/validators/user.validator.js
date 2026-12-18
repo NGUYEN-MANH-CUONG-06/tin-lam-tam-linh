@@ -9,6 +9,7 @@ const profileSchema = z
     phone: z.string().trim().max(30).nullable().optional(),
     bio: z.string().trim().max(1000).nullable().optional(),
   })
+  .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "At least one profile field is required" });
 
 const settingsSchema = z

@@ -22,9 +22,10 @@ function findById(id, client = prisma) {
   return client.users.findUnique({ where: { id } });
 }
 
-function findAuthStateById(id, client = prisma) {
-  return client.users.findUnique({
-    where: { id },
+function findAuthStateById(id, sessionId, client = prisma) {
+  if (!sessionId) return null;
+  return client.users.findFirst({
+    where: { id, refresh_tokens: { some: { id: sessionId, revoked_at: null, expires_at: { gt: new Date() } } } },
     select: { id: true, role: true, status: true, password_hash: true },
   });
 }

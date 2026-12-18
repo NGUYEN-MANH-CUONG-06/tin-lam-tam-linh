@@ -1,3 +1,4 @@
+import { resetError, validPassword } from "../lib/resetFeedback";
 import React, { useState, useRef, useEffect } from "react";
 import { requestPasswordReset, verifyResetCode, resetPassword } from "../data/authService";
 import {
@@ -44,6 +45,14 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const [resending, setResending] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = window.setTimeout(() => setSeconds(seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [seconds]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -155,6 +164,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   // Bước 0: Gửi email yêu cầu đặt lại mật khẩu
   const handleRequestReset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMessage("");
     setNoticeMessage("");
 
@@ -171,13 +181,16 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
         setErrorMessage("Hiện chưa thể gửi email khôi phục. Vui lòng thử lại sau hoặc liên hệ bộ phận hỗ trợ.");
         return;
       }
+      setSeconds(60);
       setEmail(cleanEmail);
       setSubmitted(true); toast.success("Yêu cầu đã được tiếp nhận. Nếu email gắn với tài khoản và dịch vụ gửi thư xác nhận, mã sẽ được chuyển tới hộp thư.", "Kiểm tra hòm thư");
       setIsCodeVerified(false);
       setCode("");
-    } catch {
-      setErrorMessage("Chưa gửi được mã xác minh. Vui lòng kiểm tra kết nối rồi thử lại.");
+    } catch (error) {
+      const feedback = resetError(error, "send");
+      setErrorMessage(feedback.message);
     } finally {
+      setResending(false);
       setIsSubmitting(false);
     }
   };
@@ -185,6 +198,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   // Bước 1: Chỉ xác minh mã 6 chữ số
   const handleVerifyCodeOnly = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMessage("");
     setNoticeMessage("");
 
@@ -199,9 +213,11 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       await verifyResetCode(email, cleanCode);
       setIsCodeVerified(true);
       setNoticeMessage("Mã xác minh chính xác. Mời bạn thiết lập mật khẩu mới.");
-    } catch {
-      setErrorMessage("Mã xác minh không đúng hoặc đã hết hạn. Hãy kiểm tra lại hòm thư.");
+    } catch (error) {
+      const feedback = resetError(error, "verify");
+      setErrorMessage(feedback.message);
     } finally {
+      setResending(false);
       setIsSubmitting(false);
     }
   };
@@ -209,11 +225,12 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   // Bước 2: Nhập và lưu mật khẩu mới
   const handleSaveNewPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMessage("");
     setNoticeMessage("");
 
     const cleanCode = code.trim();
-    if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+    if (!validPassword(newPassword)) {
       setErrorMessage("Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường và chữ số.");
       return;
     }
@@ -225,15 +242,32 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
     setIsSubmitting(true);
     try {
       await resetPassword(email, cleanCode, newPassword);
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+      setCode("");
       setComplete(true); toast.success("Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay.", "Hoàn tất khôi phục");
-    } catch {
-      setErrorMessage("Không thể cập nhật mật khẩu. Mã xác minh có thể đã hết hạn, vui lòng gửi lại mã mới.");
+    } catch (error) {
+      const feedback = resetError(error, "save");
+      setErrorMessage(feedback.message);
+      if (feedback.invalidCode) {
+        setIsCodeVerified(false);
+        setNewPassword("");
+        setConfirmPassword("");
+        setShowNewPassword(false);
+        setShowConfirmPassword(false);
+        setCode("");
+      }
     } finally {
+      setResending(false);
       setIsSubmitting(false);
     }
   };
 
   const handleResendCode = async () => {
+    if (isSubmitting || seconds) return;
+    setResending(true);
     setErrorMessage("");
     setNoticeMessage("");
     setIsSubmitting(true);
@@ -242,18 +276,22 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       if (!result.deliveryConfigured) {
         setErrorMessage("Hiện chưa thể gửi email khôi phục. Vui lòng thử lại sau hoặc liên hệ bộ phận hỗ trợ.");
       } else {
+        setSeconds(60);
         setCode("");
         setIsCodeVerified(false);
-        setNoticeMessage("Yêu cầu gửi lại đã được tiếp nhận. Chỉ dùng mã mới nếu bạn nhận được email; mã cũ không còn hiệu lực.");
+        setNoticeMessage("Yêu cầu gửi lại đã được tiếp nhận. Hãy dùng mã trong thư mới nhất. Mỗi phút chỉ gửi một mã.");
       }
-    } catch {
-      setErrorMessage("Chưa gửi lại được mã. Vui lòng thử lại sau.");
+    } catch (error) {
+      const feedback = resetError(error, "send");
+      setErrorMessage(feedback.message);
     } finally {
+      setResending(false);
       setIsSubmitting(false);
     }
   };
 
   const handleResetToEmailStep = () => {
+    setSeconds(0);
     setSubmitted(false);
     setIsCodeVerified(false);
     setCode("");
@@ -325,7 +363,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 </div>
                 <div>
                   <h1 className="font-serif text-[1.45rem] sm:text-[1.65rem] font-bold text-ink tracking-tight leading-tight">
-                    Khôi phục mật khẩu
+                    {complete ? "Đã đổi mật khẩu" : isCodeVerified ? "Mật khẩu mới" : submitted ? "Xác minh email" : "Quên mật khẩu"}
                   </h1>
                 </div>
               </div>
@@ -360,8 +398,8 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 </p>
               ) : (
                 <p className="text-xs text-muted leading-relaxed transition-all">
-                  {!submitted
-                    ? "Nhập email tài khoản để nhận mã xác minh khôi phục mật khẩu."
+                  {complete ? "Bạn có thể đăng nhập với mật khẩu mới." : !submitted
+                    ? "Nhập email đã đăng ký để nhận mã xác minh."
                     : !isCodeVerified
                     ? "Nhập mã 6 chữ số trong hộp thư để xác minh quyền sở hữu."
                     : "Nhập mật khẩu mới để hoàn tất khôi phục tài khoản."}
@@ -377,6 +415,13 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
             </div>
           </div>
 
+          {!complete && <ol className="auth-steps" aria-label="Tiến trình khôi phục">
+            {["Email", "Xác minh", "Mật khẩu"].map((label, index) => {
+              const step = isCodeVerified ? 2 : submitted ? 1 : 0;
+              return <li key={label} className={index < step ? "passed" : ""}
+                aria-current={index === step ? "step" : undefined}>{index + 1}. {label}</li>;
+            })}
+          </ol>}
           {/* THÔNG BÁO LỖI */}
           {errorMessage && (
             <div
@@ -407,7 +452,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
                 <h3 className="font-serif font-bold text-base text-ink mb-1">
-                  Đã Đặt Lại Mật Khẩu Thành Công
+                  Đổi mật khẩu thành công
                 </h3>
                 <p className="text-xs text-muted leading-relaxed">
                   Hồ sơ của bạn đã được bảo vệ với mật khẩu mới. Bạn có thể đăng nhập ngay bây giờ.
@@ -434,7 +479,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   htmlFor="recovery-email"
                   className="block text-xs font-semibold text-ink mb-1.5 tracking-wide"
                 >
-                  Địa chỉ Email tài khoản
+                  Email tài khoản
                 </label>
                 <div className="relative group">
                   <Mail className="w-4 h-4 text-stone-400 group-focus-within:text-amber-600 dark:group-focus-within:text-amber-400 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -462,7 +507,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 <span className="split-sheen" />
                 <ButtonOrnament className="split-btn-ornament split-btn-ornament--left" />
                 <ButtonOrnament className="split-btn-ornament split-btn-ornament--right" />
-                <span>{isSubmitting ? "ĐANG GỬI MÃ…" : "GỬI MÃ XÁC MINH"}</span>
+                <span>{isSubmitting ? "Đang gửi…" : "Gửi mã xác minh"}</span>
                 <ArrowRight className="w-4 h-4 text-amber-200 transition-transform group-hover:translate-x-1" />
               </button>
             </form>
@@ -473,7 +518,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
               <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-stone-800/80 border border-amber-300/40 dark:border-amber-700/40 text-xs">
                 <div className="flex items-center gap-2 font-medium text-amber-900 dark:text-amber-200">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span>Yêu cầu khôi phục đã tiếp nhận cho:</span>
+                    <span>Đã nhận yêu cầu cho email</span>
                 </div>
                 <div className="mt-1 font-semibold text-ink break-all select-all font-mono">
                   {email}
@@ -506,7 +551,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                       disabled={isSubmitting}
                       value={code}
                       onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      placeholder="000000"
+                      placeholder="Nhập 6 chữ số"
                       className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-ink placeholder:text-stone-400 focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-xs font-mono text-center text-lg tracking-[0.35em] font-bold disabled:opacity-60"
                     />
                   </div>
@@ -520,7 +565,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   <span className="split-sheen" />
                   <ButtonOrnament className="split-btn-ornament split-btn-ornament--left" />
                   <ButtonOrnament className="split-btn-ornament split-btn-ornament--right" />
-                  <span>{isSubmitting ? "ĐANG KIỂM TRA MÃ…" : "XÁC MINH MÃ"}</span>
+                  <span>{isSubmitting && !resending ? "Đang kiểm tra…" : "Xác minh mã"}</span>
                   <ArrowRight className="w-4 h-4 text-amber-200 transition-transform group-hover:translate-x-1" />
                 </button>
               </form>
@@ -539,10 +584,10 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 <button
                   type="button"
                   onClick={handleResendCode}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || seconds > 0}
                   className="text-amber-700 dark:text-amber-400 font-medium hover:underline transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  Gửi lại mã
+                  {resending ? "Đang gửi lại…" : seconds ? `Gửi lại sau ${seconds}s` : "Gửi lại mã"}
                 </button>
               </div>
             </div>
@@ -555,7 +600,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <div>
                     <span className="font-medium">Mã hợp lệ cho tài khoản:</span>
-                    <div className="font-semibold text-ink">{email}</div>
+                    <div className="font-semibold text-ink break-all">{email}</div>
                   </div>
                 </div>
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-semibold shrink-0">
@@ -646,7 +691,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                   <span className="split-sheen" />
                   <ButtonOrnament className="split-btn-ornament split-btn-ornament--left" />
                   <ButtonOrnament className="split-btn-ornament split-btn-ornament--right" />
-                  <span>{isSubmitting ? "ĐANG LƯU MẬT KHẨU…" : "LƯU MẬT KHẨU MỚI & HOÀN TẤT"}</span>
+                  <span>{isSubmitting ? "Đang lưu…" : "Lưu mật khẩu mới"}</span>
                   <ArrowRight className="w-4 h-4 text-amber-200 transition-transform group-hover:translate-x-1" />
                 </button>
               </form>

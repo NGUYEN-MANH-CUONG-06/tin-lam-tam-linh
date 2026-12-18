@@ -51,7 +51,7 @@ export async function disableDevicePush() {
   }
 }
 
-export async function detachDevicePushForLogout():
+export async function detachDevicePushForLogout(localOnly = false):
   Promise<boolean> {
   if (!("serviceWorker" in navigator)) {
     return true;
@@ -59,7 +59,7 @@ export async function detachDevicePushForLogout():
 
   // Thử xóa đăng ký trên BE khi còn phiên đăng nhập.
   try {
-    await disableDevicePush();
+    if (!localOnly) await disableDevicePush();
   } catch {
     // Dù BE chưa xác nhận, vẫn thử ngừng nhận trên thiết bị.
   }

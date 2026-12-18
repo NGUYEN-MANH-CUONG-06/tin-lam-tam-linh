@@ -85,18 +85,20 @@ async function login({ email, password }) {
   assertActive(user);
 
   const refresh = createRefreshCredentials();
-  const updatedUser = await prisma.$transaction(async (transaction) => {
+  const {updatedUser, sessionId} = await prisma.$transaction(async (transaction) => {
     const currentUser = await userRepository.updateLastLogin(user.id, transaction);
-    await refreshTokenRepository.create(
+    assertActive(currentUser);
+    if (currentUser.password_hash !== user.password_hash) throw new ApiError(401, "Please sign in again");
+    const session = await refreshTokenRepository.create(
       { userId: user.id, tokenHash: refresh.tokenHash, expiresAt: refresh.expiresAt },
       transaction,
     );
-    return currentUser;
+    return {updatedUser: currentUser, sessionId: session.id};
   });
 
   return {
     user: toPublicUser(updatedUser),
-    accessToken: signAccessToken(updatedUser),
+    accessToken: signAccessToken(updatedUser, sessionId),
     refreshToken: refresh.token,
   };
 }
@@ -159,18 +161,20 @@ async function loginWithGoogle(credential) {
 
   assertActive(user);
   const refresh = createRefreshCredentials();
-  const updatedUser = await prisma.$transaction(async (transaction) => {
+  const {updatedUser, sessionId} = await prisma.$transaction(async (transaction) => {
     const currentUser = await userRepository.updateLastLogin(user.id, transaction);
-    await refreshTokenRepository.create(
+    assertActive(currentUser);
+    if (currentUser.password_hash !== user.password_hash) throw new ApiError(401, "Please sign in again");
+    const session = await refreshTokenRepository.create(
       { userId: user.id, tokenHash: refresh.tokenHash, expiresAt: refresh.expiresAt },
       transaction,
     );
-    return currentUser;
+    return {updatedUser: currentUser, sessionId: session.id};
   });
 
   return {
     user: toPublicUser(updatedUser),
-    accessToken: signAccessToken(updatedUser),
+    accessToken: signAccessToken(updatedUser, sessionId),
     refreshToken: refresh.token,
   };
 }
@@ -192,28 +196,21 @@ async function refresh(rawToken) {
   const nextRefresh = createRefreshCredentials();
 
   await prisma.$transaction(async (transaction) => {
-    const revoked = await transaction.refresh_tokens.updateMany({
-      where: {
-        id: storedToken.id,
-        token_hash: oldHash,
-        revoked_at: null,
-        expires_at: { gt: new Date() },
-      },
-      data: { revoked_at: new Date() },
+    // Rotate the secret atomically while retaining the session ID across tabs.
+    const now = new Date();
+    const rotated = await transaction.refresh_tokens.updateMany({
+      where: { id: storedToken.id, token_hash: oldHash, revoked_at: null, expires_at: { gt: now } },
+      data: { token_hash: nextRefresh.tokenHash, expires_at: nextRefresh.expiresAt },
     });
-    if (revoked.count !== 1) throw new ApiError(401, "Invalid or expired refresh token");
-    await refreshTokenRepository.create(
-      {
-        userId: storedToken.user_id,
-        tokenHash: nextRefresh.tokenHash,
-        expiresAt: nextRefresh.expiresAt,
-      },
-      transaction,
-    );
+    if (rotated.count !== 1) throw new ApiError(401, "Invalid or expired refresh token");
+    await transaction.refresh_tokens.create({
+      data: { user_id: storedToken.user_id, token_hash: oldHash,
+        expires_at: storedToken.expires_at, created_at: storedToken.created_at, revoked_at: now },
+    });
   });
 
   return {
-    accessToken: signAccessToken(storedToken.users),
+    accessToken: signAccessToken(storedToken.users, storedToken.id),
     refreshToken: nextRefresh.token,
   };
 }
@@ -245,9 +242,21 @@ async function changePassword(userId, { currentPassword, newPassword }) {
 
   const passwordHash = await hashPassword(newPassword);
   await prisma.$transaction(async (transaction) => {
+    if (!(await lockResetAccount(transaction, user))) throw new ApiError(409, "Please sign in again");
     await userRepository.updatePassword(userId, passwordHash, transaction);
+    await transaction.password_reset_tokens.updateMany({
+      where: { user_id: userId, used_at: null }, data: { used_at: new Date() },
+    });
     await refreshTokenRepository.revokeAllForUser(userId, transaction);
   });
+}
+
+// Serialize issuance, verification and password changes, even before the first OTP exists.
+async function lockResetAccount(tx, user) {
+  const [current] = await tx.$queryRaw`SELECT status, email, password_hash FROM users
+    WHERE id = ${user.id}::uuid FOR UPDATE`;
+  return current?.status === ACCOUNT_STATUS.ACTIVE && current.email === user.email &&
+    current.password_hash === user.password_hash;
 }
 
 async function requestPasswordReset(email) {
@@ -263,7 +272,12 @@ async function requestPasswordReset(email) {
   const tokenHash = createHmac("sha256", env.JWT_ACCESS_SECRET)
     .update(`${user.id}:${code}:${expiresAt.toISOString()}`)
     .digest("hex");
-  await prisma.$transaction(async (transaction) => {
+  const issued = await prisma.$transaction(async (transaction) => {
+    if (!(await lockResetAccount(transaction, user))) return false;
+    const recent = await transaction.password_reset_tokens.findFirst({
+      where: { user_id: user.id, created_at: { gt: new Date(Date.now() - 60_000) } },
+    });
+    if (recent) return false;
     await transaction.password_reset_tokens.updateMany({
       where: { user_id: user.id, used_at: null },
       data: { used_at: now },
@@ -271,10 +285,12 @@ async function requestPasswordReset(email) {
     await transaction.password_reset_tokens.create({
       data: { user_id: user.id, token_hash: tokenHash, expires_at: expiresAt },
     });
+    return true;
   });
+  if (!issued) return { deliveryConfigured: true, deliveryStatus: "request_received" };
 
   try {
-    await emailService.sendPasswordResetCodeEmail(user.email, code);
+    if (!await emailService.sendPasswordResetCodeEmail(user.email, code)) throw new Error("Delivery unavailable");
   } catch {
     // Do not reveal provider or account status through this public endpoint.
     logger.warn("Password reset email delivery failed");
@@ -295,13 +311,10 @@ async function verifyEmail(email, code) {
   return { email: user.email, verified: true };
 }
 
-async function getValidResetToken(transaction, userId, code) {
+async function getValidResetToken(transaction, user, code) {
+  if (!(await lockResetAccount(transaction, user))) return null;
+  const userId = user.id;
   const now = new Date();
-  await transaction.$queryRaw`
-    SELECT id FROM password_reset_tokens
-    WHERE user_id = ${userId} AND used_at IS NULL AND expires_at > ${now}
-    ORDER BY created_at DESC LIMIT 1 FOR UPDATE
-  `;
   const reset = await transaction.password_reset_tokens.findFirst({
     where: { user_id: userId, used_at: null, expires_at: { gt: now } },
     orderBy: { created_at: "desc" },
@@ -333,7 +346,7 @@ async function verifyResetCode(email, code) {
   if (!user) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
 
   const reset = await prisma.$transaction((transaction) =>
-    getValidResetToken(transaction, user.id, code),
+    getValidResetToken(transaction, user, code),
   );
   if (!reset) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
   return { valid: true };
@@ -344,14 +357,20 @@ async function resetPassword(email, code, newPassword) {
   if (!user) throw new ApiError(400, "Mã xác minh không hợp lệ hoặc đã hết hạn.");
 
   const reset = await prisma.$transaction(async (transaction) => {
-    const validToken = await getValidResetToken(transaction, user.id, code);
+    const validToken = await getValidResetToken(transaction, user, code);
     if (!validToken) return false;
+    if (await comparePassword(newPassword, user.password_hash)) {
+      throw new ApiError(409, "Mật khẩu mới phải khác mật khẩu hiện tại.");
+    }
     const passwordHash = await hashPassword(newPassword);
     const consumed = await transaction.password_reset_tokens.updateMany({
       where: { id: validToken.id, used_at: null, expires_at: { gt: new Date() }, attempt_count: { lt: 5 } },
       data: { used_at: new Date() },
     });
     if (consumed.count !== 1) return false;
+    await transaction.password_reset_tokens.updateMany({
+      where: { user_id: user.id, used_at: null }, data: { used_at: new Date() },
+    });
     await userRepository.updatePassword(validToken.user_id, passwordHash, transaction);
     await refreshTokenRepository.revokeAllForUser(validToken.user_id, transaction);
     return true;
