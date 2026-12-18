@@ -140,7 +140,7 @@ export function NotificationScreen({
                     Nhắc chu kỳ Sóc Vọng (Hàng tháng)
                   </h2>
                   <p className="text-xs text-stone-500">
-                    Bật thông báo gợi ý ngày Mùng Một và ngày Rằm âm lịch
+                    Lựa chọn Mùng Một và Rằm được lưu trong trình duyệt này. Bạn có thể xem các ngày sắp tới ở bên dưới. Lịch này không tự gửi email hay thông báo đẩy.
                   </p>
                 </div>
               </div>
@@ -161,7 +161,7 @@ export function NotificationScreen({
                   className="mt-0.5 rounded text-amber-600 focus:ring-amber-500"
                 />
                 <div>
-                  <span className="font-bold text-ink block">Mùng Một sớm mai (Lễ Sóc)</span>
+                  <span className="font-bold text-ink block">Mùng Một (Lễ Sóc)</span>
                   <span className="text-stone-500 text-[11px] leading-relaxed">
                     Nhắc thay chén nước thanh tịnh, thắp nén hương trầm cầu tháng mới bình an.
                   </span>
@@ -182,7 +182,7 @@ export function NotificationScreen({
                   className="mt-0.5 rounded text-amber-600 focus:ring-amber-500"
                 />
                 <div>
-                  <span className="font-bold text-ink block">Đêm Rằm tròn trăng (Lễ Vọng)</span>
+                  <span className="font-bold text-ink block">Ngày Rằm (Lễ Vọng)</span>
                   <span className="text-stone-500 text-[11px] leading-relaxed">
                     Nhắc ngày trăng tròn sum họp gia đình, dâng hoa quả tươi và ăn bữa cơm chay nhẹ nhàng.
                   </span>
@@ -220,7 +220,7 @@ export function NotificationScreen({
               <ul className="divide-y divide-line text-xs">
                 {upcoming.map((item) => (
                   <li key={item.id} className="py-3 flex items-center justify-between gap-3">
-                    <div>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <p className="font-bold text-ink text-sm">{item.title}</p>
                       <p className="text-stone-500 mt-0.5">
                         {item.date.toLocaleDateString("vi-VN")}

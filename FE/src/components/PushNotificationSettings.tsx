@@ -1,10 +1,21 @@
-import { useState } from "react";
-import { enableDevicePush, disableDevicePush } from "../data/pushService";
-export function PushNotificationSettings() {
+import { useEffect, useState } from "react";
+import { loadPushKey, enableDevicePush, disableDevicePush } from "../data/pushService";
+export function PushNotificationSettings({ enabled }: { enabled: boolean }) {
+  const [config, setConfig] = useState<Awaited<ReturnType<typeof loadPushKey>> | null>();
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setConfig(undefined);
+    if (enabled) void loadPushKey().then(
+      value => { if (active) setConfig(value); },
+      () => { if (active) setConfig(null); }
+    );
+    return () => { active = false; };
+  }, [enabled, retry]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const change = async (enabled: boolean) => {
-    if (busy) return;
+    if (busy || (enabled && !config?.publicKey)) return;
 
     setBusy(true);
     setMessage("");
@@ -12,10 +23,10 @@ export function PushNotificationSettings() {
     try {
       
       if (enabled) {
-        await enableDevicePush();
+        await enableDevicePush(config!);
 
         setMessage(
-          "Máy chủ đã ghi nhận đăng ký thiết bị. Bạn cần bật tùy chọn Thông báo đẩy của tài khoản để nhận nhắc lịch. Việc hiển thị còn phụ thuộc quyền thông báo và cài đặt của thiết bị."
+          "Đã đăng ký trình duyệt với máy chủ. Bạn có thể ngừng nhận trên thiết bị này bất cứ lúc nào."
         );
       } else {
         await disableDevicePush();
@@ -36,18 +47,20 @@ export function PushNotificationSettings() {
   };
   return (
     <section className="mt-5 border-t border-line pt-5" aria-labelledby="device-reminders-title">
-      <h3 id="device-reminders-title" className="font-semibold">Nhắc giỗ trên thiết bị này</h3>
-      <p className="my-2 text-sm text-muted">
-        Đăng ký trình duyệt này, sau đó bật “Thông báo trên thiết bị” ở phía trên
-        để nhận lời nhắc trước 3 ngày theo lịch đã lưu.
-        Thông báo có thể đến khi trang web không mở; thời điểm hiển thị
-        phụ thuộc kết nối và cài đặt của thiết bị.
+      <h3 id="device-reminders-title" className="font-semibold">Thông báo trên trình duyệt này</h3>
+      <p role="status" className="my-2 text-sm text-muted">
+        {!enabled ? "Bật Thông báo trên thiết bị ở trên để đăng ký trình duyệt."
+          : config === undefined ? "Đang kiểm tra cấu hình thông báo…"
+          : config === null ? "Chưa kiểm tra được cấu hình. Hãy thử lại khi có kết nối."
+          : !config.publicKey ? "Máy chủ chưa bật tính năng gửi thông báo. Bạn vẫn có thể xem lịch trong ứng dụng."
+          : "Chỉ cấp quyền trên thiết bị bạn sử dụng riêng. Đăng ký trình duyệt không tạo lịch gửi tự động."}
       </p>
+      {enabled && config === null && <button type="button" className="min-h-11 text-accent" onClick={() => setRetry(v => v + 1)}>Kiểm tra lại</button>}
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          disabled={busy}
-          className="min-h-11 rounded-lg border border-line px-4 py-2 disabled:cursor-wait disabled:opacity-60"
+          disabled={busy || !enabled || !config?.publicKey}
+          className="min-h-11 rounded-lg border border-line px-4 py-2 disabled:opacity-60"
           onClick={() => void change(true)}
         >
           {busy ? "Đang cập nhật…" : "Đăng ký trình duyệt này"}

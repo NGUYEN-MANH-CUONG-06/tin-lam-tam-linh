@@ -2,13 +2,16 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useLayoutEffect,
   useEffect,
   useRef,
   useState,
   type SetStateAction,
 } from "react";
+import { bindAnalyticsAccount, setProductAnalyticsConsent } from "./data/productAnalytics";
 import { readPrivateJson, writePrivateJson } from "./lib/privateStorage";
 import { apiRequest, ApiError, beginSessionTransition, getSessionGeneration, isSessionCurrent } from "./lib/api";
+import { createPreferenceClock, type NotificationKey } from "./lib/preferenceClock";
 import { clearPersonalStorage } from "./lib/clearPersonalStorage";
 import { getMoodContentUnavailableMessage } from "./data/moodAvailability";
 import { AppHeader, NavScreen } from "./components/AppHeader";
@@ -683,6 +686,10 @@ export default function App() {
 
   const cornerDeleteLocksRef = useRef(new Set<string>());
   const [sessionResolved, setSessionResolved] = useState(false);
+  useLayoutEffect(() => {
+    bindAnalyticsAccount(sessionResolved ? currentUser?.id : undefined);
+    return () => bindAnalyticsAccount();
+  }, [sessionResolved, currentUser?.id]);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const retryRestore = useCallback(() => {
@@ -695,6 +702,7 @@ export default function App() {
     window.addEventListener("online", retryRestore, { once: true });
     return () => window.removeEventListener("online", retryRestore);
   }, [restoreFailed, retryRestore]);
+  const [preferenceClock] = useState(() => createPreferenceClock(getSessionGeneration));
   const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [isLoginImmersive, setIsLoginImmersive] = useState(false);
@@ -730,15 +738,16 @@ export default function App() {
         setPendingSave(null);
 
         if (user) {
-          const themeBeforeAuthentication = themePreference;
+          const initialPrefs = preferenceClock.snapshot();
           void loadUserPreferences()
             .then((preferences) => {
               if (!active) return;
-              setUserSettings(preferences.settings);
-              setThemePreference((currentTheme) =>
-                currentTheme === "system" ? themeBeforeAuthentication : currentTheme,
-              );
-              setSelectedTopics(sanitizeCulturalTopics(preferences.topics));
+              if (!initialPrefs.current()) return;
+              setUserSettings(prev => ({
+                ...prev, locale: preferences.settings.locale,
+                ...initialPrefs.pick(preferences.settings),
+              }));
+              if (initialPrefs.current("topics")) setSelectedTopics(sanitizeCulturalTopics(preferences.topics));
             })
             .catch(() => {
               // Keep cached preferences if the server is temporarily unavailable.
@@ -1896,12 +1905,6 @@ export default function App() {
     email?: string,
     role?: string,
   ) => {
-    const themeBeforeAuthentication =
-      themePreference === "system"
-        ? dark
-          ? "dark"
-          : "light"
-        : themePreference;
     const authenticatedEmail = email?.trim().toLowerCase();
     if (!authenticatedEmail) {
       toast.error(
@@ -2030,13 +2033,16 @@ export default function App() {
     setUserCornerData(nextData);
     setSelectedTopics(userSession.topics);
 
+    const initialPrefs = preferenceClock.snapshot();
     void loadUserPreferences()
       .then((preferences) => {
-        setUserSettings(preferences.settings);
-        setThemePreference((currentTheme) =>
-          currentTheme === "system" ? themeBeforeAuthentication : currentTheme,
-        );
-        setSelectedTopics(sanitizeCulturalTopics(preferences.topics));
+
+        if (!initialPrefs.current()) return;
+        setUserSettings(prev => ({
+          ...prev, locale: preferences.settings.locale,
+          ...initialPrefs.pick(preferences.settings),
+        }));
+        if (initialPrefs.current("topics")) setSelectedTopics(sanitizeCulturalTopics(preferences.topics));
       })
       .catch(() => {
         // Phiên đăng nhập vẫn hợp lệ; giữ tùy chọn cache để người dùng tiếp tục.
@@ -2301,9 +2307,11 @@ export default function App() {
     }
 
     try {
+      const attempt = preferenceClock.start("topics");
       const savedTopics = sanitizeCulturalTopics(
         await replaceTopics(nextTopics),
       );
+      if (!attempt.current("topics")) return false;
       setSelectedTopics(savedTopics);
       try {
         localStorage.setItem(
@@ -2325,34 +2333,32 @@ export default function App() {
     if (!currentUser) {
       return false;
     }
-    const generation = getSessionGeneration();
+    const attempt = preferenceClock.start("theme");
     const previous = themePreference;
     setThemePreference(theme);
 
     try {
       const saved = await updateSettings({ theme });
-      setUserSettings(saved);
+      if (!attempt.current("theme")) return false;
+      setUserSettings(prev => ({ ...prev, theme: saved.theme }));
       setThemePreference(saved.theme);
       return true;
     } catch {
-      if (isSessionCurrent(generation)) setThemePreference(previous);
+      if (attempt.current("theme")) setThemePreference(previous);
       return false;
     }
   };
 
   const handleChangeNotifications = async (
-    notifications: Pick<
-      UserSettings,
-      "emailNotifications" | "pushNotifications"
-    >,
+    key: NotificationKey, enabled: boolean,
   ): Promise<boolean> => {
-    if (!currentUser) {
-      return false;
-    }
+    if (!currentUser) return false;
+    const attempt = preferenceClock.start(key);
     try {
-      const saved = await updateSettings(notifications);
-      setUserSettings(saved);
-      return true;
+      const saved = await updateSettings({ [key]: enabled });
+      if (!attempt.current(key)) return false;
+      setUserSettings(prev => ({ ...prev, [key]: saved[key] }));
+      return saved[key] === enabled;
     } catch {
       return false;
     }
@@ -3611,27 +3617,32 @@ export default function App() {
                     user={displayUser}
                     onUpdateProfile={handleUpdateProfile}
                     onLogout={handleRequestLogout}
-                    onClearAllLocalData={async () => {
-                      
-                      if (!currentUser) return false;
-                      try {
-                        await apiRequest("/users/me/personal-content", {
-                          method: "DELETE",
-                        });
-                      } catch {
-                        return false;
+                    onClearPersonalContent={async (localOnly) => {
+                      if (!currentUser) return "failed";
+                      const generation = getSessionGeneration();
+                      if (!localOnly) {
+                        try {
+                          await apiRequest("/users/me/personal-content", { method: "DELETE" });
+                        } catch {
+                          return "failed";
+                        }
                       }
-                      setUserCornerData({ signals: [], xam: [], wishes: [] });
-                      setOpenedSavedSignal(null);
-                      setJournalText("");
-                      setPendingSave(null);
-                      setIsCheckedIn(false);
+                      if (!isSessionCurrent(generation)) return "failed";
+                      if (!localOnly) {
+                        setUserCornerData({ signals: [], xam: [], wishes: [] });
+                        setOpenedSavedSignal(null);
+                        setJournalText("");
+                        setPendingSave(null);
+                        setIsCheckedIn(false);
+                      }
                       try {
+                        const consentCleared = !currentUser.id || setProductAnalyticsConsent(false);
                         clearPersonalStorage(currentUser.email);
+                        if (!consentCleared) return "local";
+                        return "done";
                       } catch {
-                        return false;
+                        return "local";
                       }
-                      return true;
                     }}
                   />
                 )}
