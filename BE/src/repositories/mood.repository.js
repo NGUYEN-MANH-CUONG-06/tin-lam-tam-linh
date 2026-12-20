@@ -48,7 +48,7 @@ async function historyForUser(userId, { start, end, mood, skip, take } = {}, cli
   const itemWhere = { ...where, ...(mood ? { mood } : {}) };
   const [total, items, grouped, daily] = await Promise.all([
     client.mood_checkins.count({ where: itemWhere }),
-    client.mood_checkins.findMany({ where: itemWhere, orderBy: { created_at: "desc" }, skip, take, include: signalInclude }),
+    client.mood_checkins.findMany({ where: itemWhere, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take, include: signalInclude }),
     client.mood_checkins.groupBy({ by: ["mood"], where, _count: { _all: true } }),
     client.$queryRaw`SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS day, COUNT(*)::int AS count
       FROM mood_checkins

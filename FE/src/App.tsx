@@ -1,3 +1,5 @@
+import { createMoodSaveGuard, saveIdentity } from "./lib/moodSave";
+import { createMoodTurn } from "./lib/moodTurn";
 import {
   lazy,
   Suspense,
@@ -819,6 +821,8 @@ export default function App() {
   const moodRequestControllerRef = useRef<AbortController | null>(null);
   const moodRequestVersionRef = useRef(0);
   const moodSubmittingRef = useRef(false);
+  const [moodTurn] = useState(createMoodTurn);
+  useEffect(() => () => moodTurn.reset(), [moodTurn, screen, currentUser?.email]);
   const [isMoodSubmitting, setIsMoodSubmitting] = useState(false);
   const moodSubmissionKeyRef = useRef<{
     fingerprint: string;
@@ -828,7 +832,7 @@ export default function App() {
   const resultSaveKeyRef = useRef<{ fingerprint: string; key: string } | null>(
     null,
   );
-  const resultSaveLockRef = useRef(false);
+  const [saveGuard] = useState(createMoodSaveGuard);
 
   // Trạng thái hành động hoàn thành theo từng tài khoản
   const [isActionDone, setIsActionDone] = useState<boolean>(() =>
@@ -1379,7 +1383,10 @@ export default function App() {
   };
 
   const handleToggleAction = async (completed: boolean): Promise<boolean> => {
-    if (completed && !publishedSignal) return false;
+    if (moodTurn.busy() || (completed && !publishedSignal)) return false;
+    const generation = getSessionGeneration();
+    const version = moodRequestVersionRef.current;
+    const stillCurrent = () => isSessionCurrent(generation) && version === moodRequestVersionRef.current;
     const checkInId =
       pendingMoodCheckInId ||
       activeResultIdempotencyKeyRef.current ||
@@ -1393,6 +1400,7 @@ export default function App() {
       }
       try {
         const updated = await updateMoodAction(pendingMoodCheckInId, completed);
+        if (!stillCurrent()) return false;
         if (
           !isConfirmedActionUpdate(pendingMoodCheckInId, completed, updated)
         ) {
@@ -1402,6 +1410,7 @@ export default function App() {
           return false;
         }
       } catch {
+        if (!stillCurrent()) return false;
         toast.error(
           "Chưa đồng bộ được trạng thái hành động. Trạng thái hiện tại được giữ.",
         );
@@ -1548,61 +1557,57 @@ export default function App() {
     navigateTo("loading");
   };
 
-  const handleChangeSignalContext = async (contextKey: MoodContextKey) => {
-    if (!activeSignal) return;
-    const requestVersion = ++moodRequestVersionRef.current;
-    const controller = new AbortController();
-    moodRequestControllerRef.current?.abort();
-    moodRequestControllerRef.current = controller;
-    const idempotencyKey = crypto.randomUUID();
-    try {
-      if (currentUser) {
-        const result = await createMoodCheckIn(
-          {
-            mood: selectedMood,
-            contextKey,
-            note: journalText.trim() || undefined,
-            idempotencyKey,
-          },
-          { signal: controller.signal },
-        );
-        if (requestVersion !== moodRequestVersionRef.current) return;
-        setPendingMoodCheckInId(result.checkIn.id);
+  const replaceSignal = async (contextKey: MoodContextKey, refresh: boolean) => {
+    if (!activeSignal || moodSubmittingRef.current || moodTurn.busy() || saveGuard.busy()) return;
+    const generation = getSessionGeneration();
+    const version = ++moodRequestVersionRef.current;
+    const mood = activeSignal.mood;
+    const input = { mood, contextKey, ...(refresh ? { excludeSignalId: activeSignal.id } : {}) };
+    const email = currentUser?.email;
+    const note = currentUser ? journalText.trim() || undefined : undefined;
+    await moodTurn.run(
+      JSON.stringify([generation, email, pendingMoodCheckInId, activeSignal.id, input, note]),
+      MOOD_REQUEST_DEADLINE_MS,
+      () => isSessionCurrent(generation) && version === moodRequestVersionRef.current,
+      async (idempotencyKey, signal) => {
+        if (currentUser) {
+          const result = await createMoodCheckIn({ ...input, note, idempotencyKey }, { signal });
+          return { signal: result.signal, id: result.checkIn.id };
+        }
+        const result = await analyzeMoodSignal(input, { signal });
+        return { signal: result.signal, id: null };
+      },
+      ({ signal, id }, key) => {
+        activeResultIdempotencyKeyRef.current = id ? null : key;
+        resultSaveKeyRef.current = null;
+        setPendingSave(previous => previous?.type === "signal" ? null : previous);
+        setPendingMoodCheckInId(id);
+        setAnalyzedSignal(signal);
+        setCurrentSignalId(signal.id);
+        setSelectedContextKey(contextKey);
+        setSelectedMood(mood);
+        setIsActionDone(false);
+        setIsCheckedIn(true);
+        setMoodRequestNotice(null);
         try {
-          localStorage.setItem(
-            getAccountScopedKey("tltl-current-checkin-id", currentUser.email),
-            result.checkIn.id,
-          );
+          localStorage.removeItem(getAccountScopedKey("tltl-action-done-date", email));
+          localStorage.setItem(getAccountScopedKey("tltl-current-checkin-id", email), id || key);
+          localStorage.setItem(getAccountScopedKey("tltl-current-signal-id", email), signal.id);
+          localStorage.setItem(getAccountScopedKey("tltl-last-checkin-date", email), new Date().toDateString());
+          localStorage.setItem(getAccountScopedKey("tltl-today-mood", email), mood);
         } catch {}
-        setAnalyzedSignal(result.signal);
-        setCurrentSignalId(result.signal.id);
-      } else {
-        const result = await analyzeMoodSignal(
-          { mood: selectedMood, contextKey },
-          { signal: controller.signal },
-        );
-        if (requestVersion !== moodRequestVersionRef.current) return;
-        setPendingMoodCheckInId(null);
-        activeResultIdempotencyKeyRef.current = idempotencyKey;
-        try {
-          localStorage.setItem(
-            getAccountScopedKey("tltl-current-checkin-id", undefined),
-            idempotencyKey,
-          );
-        } catch {}
-        setAnalyzedSignal(result.signal);
-        setCurrentSignalId(result.signal.id);
-      }
-      setMoodRequestNotice(null);
-      setSelectedContextKey(contextKey);
-      setIsActionDone(false);
-    } catch (error) {
-      if (requestVersion === moodRequestVersionRef.current)
-        toast.error(
-          getMoodContentUnavailableMessage(error) ||
-            "Chưa tải được gợi mở cho bối cảnh này. Nội dung hiện tại vẫn được giữ.",
-        );
-    }
+        if (window.location.pathname === "/result")
+          window.history.replaceState({ ...window.history.state, screen: "result", signalId: signal.id, mood },
+            "", "/result?signalId=" + encodeURIComponent(signal.id));
+      },
+      error => toast.error(getMoodContentUnavailableMessage(error) ||
+        "Chưa đổi được gợi mở. Nội dung hiện tại vẫn được giữ. Bạn hãy thử lại."),
+    );
+  };
+
+  const handleChangeSignalContext = (contextKey: MoodContextKey) => replaceSignal(contextKey, false);
+  const handleRefreshSignal = async () => {
+    if (activeSignal) await replaceSignal(activeSignal.contextKey || selectedContextKey, true);
   };
 
   const handleFinishLoading = () => {
@@ -1630,6 +1635,7 @@ export default function App() {
         outcome,
         Boolean(currentUser),
       );
+      resultSaveKeyRef.current = null;
       activeResultIdempotencyKeyRef.current =
         moodSubmissionKeyRef.current?.key || null;
       moodSubmissionKeyRef.current = null;
@@ -1687,133 +1693,20 @@ export default function App() {
     navigateTo("mood");
   };
 
-  const handleRefreshSignal = async () => {
-    if (!activeSignal) return;
-    if (moodSubmittingRef.current) return;
-    moodSubmittingRef.current = true;
-    const requestVersion = ++moodRequestVersionRef.current;
-    const controller = new AbortController();
-    moodRequestControllerRef.current?.abort();
-    moodRequestControllerRef.current = controller;
-    const idempotencyKey = crypto.randomUUID();
-    if (currentUser) {
-      try {
-        const contextKey = activeSignal.contextKey || selectedContextKey;
-        const checkIn = await createMoodCheckIn(
-          {
-            mood: activeSignal.mood,
-            contextKey,
-            note: journalText.trim() || undefined,
-            excludeSignalId: activeSignal.id,
-            idempotencyKey,
-          },
-          { signal: controller.signal },
-        );
-        if (requestVersion !== moodRequestVersionRef.current) return;
-        setPendingMoodCheckInId(checkIn.checkIn.id);
-        try {
-          localStorage.setItem(
-            getAccountScopedKey("tltl-current-checkin-id", currentUser.email),
-            checkIn.checkIn.id,
-          );
-        } catch {}
-        setIsActionDone(false);
-        setSelectedMood(activeSignal.mood);
-        setAnalyzedSignal(checkIn.signal);
-        setCurrentSignalId(checkIn.signal.id);
-        window.history.replaceState(
-          {
-            screen: "result",
-            signalId: checkIn.signal.id,
-            mood: activeSignal.mood,
-          },
-          "",
-          `/result?signalId=${encodeURIComponent(checkIn.signal.id)}`,
-        );
-      } catch {
-        if (requestVersion === moodRequestVersionRef.current)
-          toast.error("Chưa đổi được lời chiêm nghiệm. Bạn hãy thử lại.");
-      } finally {
-        if (requestVersion === moodRequestVersionRef.current)
-          moodSubmittingRef.current = false;
-      }
-      return;
-    }
-
-    try {
-      const contextKey = activeSignal.contextKey || selectedContextKey;
-      const analyzed = await analyzeMoodSignal(
-        {
-          mood: activeSignal.mood,
-          contextKey,
-          excludeSignalId: activeSignal.id,
-        },
-        { signal: controller.signal },
-      );
-      if (requestVersion !== moodRequestVersionRef.current) return;
-      activeResultIdempotencyKeyRef.current = idempotencyKey;
-      try {
-        localStorage.setItem(
-          getAccountScopedKey("tltl-current-checkin-id", undefined),
-          idempotencyKey,
-        );
-      } catch {}
-      setAnalyzedSignal(analyzed.signal);
-      setSelectedContextKey(contextKey);
-      setIsActionDone(false);
-      setSelectedMood(activeSignal.mood);
-      setCurrentSignalId(analyzed.signal.id);
-      setPendingMoodCheckInId(null);
-      try {
-        localStorage.setItem(
-          getAccountScopedKey("tltl-current-signal-id", undefined),
-          analyzed.signal.id,
-        );
-        localStorage.removeItem(
-          getAccountScopedKey("tltl-action-done-date", undefined),
-        );
-      } catch {}
-      window.history.replaceState(
-        {
-          screen: "result",
-          signalId: analyzed.signal.id,
-          mood: activeSignal.mood,
-        },
-        "",
-        `/result?signalId=${encodeURIComponent(analyzed.signal.id)}`,
-      );
-    } catch {
-      if (requestVersion === moodRequestVersionRef.current)
-        toast.error(
-          "Chưa đổi được lời chiêm nghiệm từ máy chủ. Bạn hãy thử lại.",
-        );
-    } finally {
-      if (requestVersion === moodRequestVersionRef.current)
-        moodSubmittingRef.current = false;
-    }
-  };
-
   const handleSaveResult = async () => {
-    if (resultSaveLockRef.current) return;
+    if (moodTurn.busy() || saveGuard.busy()) return;
     if (!publishedSignal) {
       toast.error("Chưa có lời chiêm nghiệm được xuất bản để lưu.");
       return;
     }
-    resultSaveLockRef.current = true;
-    const fingerprint = JSON.stringify([
+    const generation = getSessionGeneration();
+    const version = moodRequestVersionRef.current;
+    resultSaveKeyRef.current = saveIdentity(resultSaveKeyRef.current, [
       currentUser?.email?.trim().toLowerCase() || "guest",
-      activeSignal.id,
-      journalText.trim(),
-    ]);
-    const pendingKey =
-      pendingSave?.type === "signal" ? pendingSave.item.idempotencyKey : null;
-    if (pendingKey) resultSaveKeyRef.current = { fingerprint, key: pendingKey };
-    if (resultSaveKeyRef.current?.fingerprint !== fingerprint) {
-      resultSaveKeyRef.current = {
-        fingerprint,
-        key: activeResultIdempotencyKeyRef.current || crypto.randomUUID(),
-      };
-    }
+      activeSignal.id, journalText.trim(), isActionDone,
+      activeSignal.contextKey || selectedContextKey, pendingMoodCheckInId,
+      activeSignal.mood, activeSignal.resultToken,
+    ], activeResultIdempotencyKeyRef.current);
     const idempotencyKey = resultSaveKeyRef.current.key;
     const createdAt = Date.now();
     const newEntry: SavedSignalItem & { idempotencyKey: string } = {
@@ -1850,6 +1743,9 @@ export default function App() {
       );
     } catch {}
 
+    const ticket = saveGuard.begin(() =>
+      isSessionCurrent(generation) && version === moodRequestVersionRef.current);
+    if (!ticket) return;
     try {
       if (!currentUser) {
         setPendingSave({ type: "signal", item: newEntry });
@@ -1866,6 +1762,7 @@ export default function App() {
         signalSnapshot: activeSignal,
         idempotencyKey,
       });
+      if (!ticket.current()) return;
       setUserCornerData((previous) => ({
         ...previous,
         signals: [
@@ -1888,7 +1785,7 @@ export default function App() {
         "Lưu thành công",
       );
     } catch (error) {
-      setPendingSave({ type: "signal", item: newEntry });
+      if (!ticket.current()) return;
       if (error instanceof ApiError && error.status === 404) {
         toast.error(
           "Nội dung này đã bị thu hồi hoặc không còn được phát hành. Kết quả đang mở vẫn được giữ.",
@@ -1899,7 +1796,7 @@ export default function App() {
         );
       }
     } finally {
-      resultSaveLockRef.current = false;
+      ticket.finish();
     }
   };
 
@@ -1948,9 +1845,11 @@ export default function App() {
     }
 
     // Giữ nội dung đang chờ trước khi cập nhật state.
+    const authGeneration = getSessionGeneration();
     const pending = pendingSave;
 
     const existingData = await loadUserCornerData(user);
+    if (!isSessionCurrent(authGeneration)) return;
 
     const nextData: UserCornerData = {
       signals: [...existingData.signals],
@@ -2003,6 +1902,7 @@ export default function App() {
         ];
       }
     } catch (error) {
+      if (!isSessionCurrent(authGeneration)) return;
       toast.error(
         error instanceof Error
           ? error.message
@@ -2011,6 +1911,15 @@ export default function App() {
       if (pending?.type === "signal") {
         setCurrentUser(user);
         setUserCornerData(existingData);
+        setPendingMoodCheckInId(null);
+        setPendingSave(null);
+        activeResultIdempotencyKeyRef.current = null;
+        resultSaveKeyRef.current = saveIdentity(null, [
+          user.email.trim().toLowerCase(), pending.item.signalId,
+          pending.item.journal?.trim() || "", Boolean(pending.item.actionDone),
+          pending.item.contextKey || "general", null, pending.item.mood,
+          pending.item.signalSnapshot?.resultToken,
+        ], pending.item.idempotencyKey);
         setAnalyzedSignal(pending.item.signalSnapshot || null);
         setCurrentSignalId(pending.item.signalId);
         setSelectedMood(pending.item.mood);
@@ -2027,7 +1936,9 @@ export default function App() {
       }
       return;
     }
+    if (!isSessionCurrent(authGeneration)) return;
     await saveUserCornerData(user.email, nextData);
+    if (!isSessionCurrent(authGeneration)) return;
     saveStoredProfile(user);
 
     const userSession = loadUserSessionState(user, todayDateString);
@@ -2221,6 +2132,8 @@ export default function App() {
 
   const finishLogout = (logoutResult: {serverRevoked: boolean; pushDetached: boolean}, notice?: string) => {
 
+    moodTurn.reset();
+    saveGuard.reset();
     const guestSession = loadUserSessionState(null, todayDateString);
 
     setCurrentUser(null);
@@ -3541,6 +3454,7 @@ export default function App() {
 
                 {screen === "mood-journey" && (
                   <MoodJourneyScreen
+                    key={JSON.stringify([currentUser?.id,getSessionGeneration()])}
                     savedSignals={userCornerData.signals}
                     isLoggedIn={Boolean(currentUser)}
                     onBack={() => navigateTo("account")}
@@ -3634,6 +3548,11 @@ export default function App() {
                         }
                       }
                       if (!isSessionCurrent(generation)) return "failed";
+                      moodTurn.reset();
+                      saveGuard.reset();
+                      resultSaveKeyRef.current = null;
+                      activeResultIdempotencyKeyRef.current = null;
+                      setPendingMoodCheckInId(null);
                       if (!localOnly) {
                         setUserCornerData({ signals: [], xam: [], wishes: [] });
                         setOpenedSavedSignal(null);
