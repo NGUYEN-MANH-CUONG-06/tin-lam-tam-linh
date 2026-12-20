@@ -10,6 +10,7 @@ import {
 } from "react";
 import { bindAnalyticsAccount, setProductAnalyticsConsent } from "./data/productAnalytics";
 import { readPrivateJson, writePrivateJson } from "./lib/privateStorage";
+import { useLunarSync } from "./hooks/useLunarSync";
 import { apiRequest, ApiError, beginSessionTransition, getSessionGeneration, isSessionCurrent } from "./lib/api";
 import { createPreferenceClock, type NotificationKey } from "./lib/preferenceClock";
 import { clearPersonalStorage } from "./lib/clearPersonalStorage";
@@ -702,6 +703,8 @@ export default function App() {
     window.addEventListener("online", retryRestore, { once: true });
     return () => window.removeEventListener("online", retryRestore);
   }, [restoreFailed, retryRestore]);
+  const lunarSync = useLunarSync(sessionResolved ? currentUser?.id : undefined,
+    sessionResolved ? currentUser?.email : undefined);
   const [preferenceClock] = useState(() => createPreferenceClock(getSessionGeneration));
   const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
@@ -2928,6 +2931,7 @@ export default function App() {
       {/* Universal Header - ẩn trên các màn Auth (login, register, forgot, reset-password) */}
       {!isLoginImmersive && !["login", "register", "forgot", "reset-password"].includes(screen) && (
         <AppHeader
+          inboxKey={sessionResolved && currentUser?.id ? currentUser.id+":"+getSessionGeneration() : undefined}
           currentScreen={screen}
           onNavigate={navigateTo}
           dark={dark}
@@ -3547,6 +3551,8 @@ export default function App() {
 
                 {screen === "notifications" && (
                   <NotificationScreen
+                    key={currentUser?.id || 'guest'}
+                    lunarSync={lunarSync}
                     currentUserEmail={currentUser?.email}
                     onBack={() => navigateTo("account")}
                     onGoToCalendar={() => navigateTo("calendar")}

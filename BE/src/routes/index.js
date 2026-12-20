@@ -18,6 +18,9 @@ const adminRoutes = require("./admin.routes");
 const router = express.Router();
 
 router.use("/auth", authRoutes);
+router.use("/memorial-anniversaries", require("./memorial.routes"));
+router.use("/inbox",require("./inbox.routes"));
+router.use("/lunar-options", require("./lunar.routes"));
 router.use("/users", userRoutes);
 router.use("/mood", moodRoutes);
 router.use("/moods", moodRoutes); // Legacy alias kept during migration.

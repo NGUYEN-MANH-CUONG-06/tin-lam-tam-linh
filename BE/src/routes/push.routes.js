@@ -6,7 +6,18 @@ const prisma = require("../config/prisma");
 const env = require("../config/env");
 const { sendSuccess } = require("../utils/response");
 router.use(authenticate);
-router.get("/key", (_req, res) => sendSuccess(res, { data: { publicKey: require("../services/push.service").configured() ? env.VAPID_PUBLIC_KEY : null } }));
+router.get("/key", (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const configured = require("../services/push.service").configured();
+  return sendSuccess(res, {data:{
+    publicKey: configured ? env.VAPID_PUBLIC_KEY : null,
+    delivery: {
+      lunar: process.env.LUNAR_REMINDERS_ENABLED === "true",
+      memorial: process.env.MEMORIAL_REMINDERS_ENABLED === "true",
+      push: configured && env.WEB_PUSH_ENABLED === "true"
+    }
+  }});
+});
 router.post("/subscriptions", validate(subscriptionSchema), async (req, res) => {
   const { endpoint, keys } = req.body;
   await prisma.push_subscriptions.upsert({ where: { endpoint }, create: { user_id: req.user.id, endpoint, ...keys }, update: { user_id: req.user.id, ...keys } });

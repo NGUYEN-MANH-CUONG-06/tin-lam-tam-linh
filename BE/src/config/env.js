@@ -127,6 +127,7 @@ const envSchema = z
       emptyToUndefined,
       z.string().url().optional(),
     ),
+    WEB_PUSH_ENABLED: z.enum(["true","false"]).default("false"),
     VAPID_SUBJECT: optionalString,
     VAPID_PUBLIC_KEY: optionalString,
     VAPID_PRIVATE_KEY: optionalString,

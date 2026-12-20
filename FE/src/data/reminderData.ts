@@ -54,8 +54,9 @@ export function getUpcomingReminders(
   settings: ReminderSettings,
   personalNotes: PersonalReminderNote[] = [],
 ): UpcomingReminder[] {
-  const today = new Date();
-  today.setHours(12, 0, 0, 0);
+  const vn = new Date(Date.now() + 7 * 3600000);
+  // Local noon represents the Vietnamese calendar label for the existing date formatters.
+  const today = new Date(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), 12);
 
   const result: UpcomingReminder[] = [];
 

@@ -43,7 +43,9 @@ export type NavScreen =
   | "about"
   | "settings";
 
+import {Inbox} from "./Inbox";
 interface AppHeaderProps {
+  inboxKey?:string;
   currentScreen: NavScreen;
   onNavigate: (screen: NavScreen) => void;
   dark?: boolean;
@@ -63,7 +65,7 @@ const navItems: { label: string; target: NavScreen; screens: NavScreen[] }[] = [
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
   currentScreen,
-  onNavigate,
+  inboxKey, onNavigate,
   dark = false,
   onToggleDark,
   onLoginClick,
@@ -189,6 +191,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {renderNavigation()}
 
         <div className="header-actions">
+          {user && inboxKey && <Inbox key={inboxKey} go={()=>goTo("notifications")}/>}
           <button
             type="button"
             className="icon-control"

@@ -1,0 +1,14 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {plan}=require("../src/jobs/lunarReminder.job");
+const {nextDate}=require("../src/routes/lunar-options");
+const row={user_id:"a",enabled:true,reminder_type:"LUNAR_01",remind_at:new Date("2026-02-17T01:00Z")};
+const now=row.remind_at;
+test("before 8 VN",()=>assert.equal(plan(row,new Date(+now-1)),null));
+test("disabled",()=>assert.equal(plan({...row,enabled:false},now),null));
+test("Tet rollover",()=>assert.equal(plan(row,now).next.toISOString(),"2026-03-19T01:00:00.000Z"));
+test("VN midnight skips yesterday",()=>assert.equal(plan(row,new Date("2026-02-17T17:00Z")).notification,null));
+test("same-day retries",()=>assert.equal(plan(row,now).notification.dedupe_key,plan(row,new Date("2026-02-17T16:59Z")).notification.dedupe_key));
+test("account isolation",()=>assert.notEqual(plan(row,now).notification.dedupe_key,plan({...row,user_id:"b"},now).notification.dedupe_key));
+test("leap month 6",()=>assert.equal(nextDate("firstDay",new Date("2025-06-25T01:00Z")).toISOString(),"2025-07-25T01:00:00.000Z"));
+test("full moon after downtime",()=>assert.equal(plan({...row,reminder_type:"LUNAR_15"},new Date("2026-03-03T01:00Z")).notification.data.key,"fullMoon"));

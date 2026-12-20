@@ -1,71 +1,55 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { loadPushKey } from "../data/pushService";
+import { isSessionCurrent } from "../lib/api";
+import { reminderStatus, type Delivery } from "../lib/reminderStatus";
+import { MemorialPanel } from "../components/MemorialPanel";
+import { milestones, type Anniversary } from "../lib/memorialForm";
+import type { useLunarSync } from "../hooks/useLunarSync";
 import {
   ArrowLeft,
-  CheckCircle2,
   Clock,
   Flower2,
-  Info,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Card } from "../components/ui/card";
-import {
-  getStorageKey,
-  loadSettings,
-  type ReminderSettings,
-} from "../data/reminderData";
-import {
-  REMINDERS_CHANGED_EVENT,
-  useReminderOverview,
-} from "../hooks/useReminderOverview";
+import { useReminderOverview } from "../hooks/useReminderOverview";
 import { useReminderSettings } from "../hooks/useReminderSettings";
 
 interface NotificationScreenProps {
+  lunarSync: ReturnType<typeof useLunarSync>;
   currentUserEmail?: string;
   onBack: () => void;
   onGoToCalendar: () => void;
 }
 
 export function NotificationScreen({
+  lunarSync,
   currentUserEmail,
   onBack,
   onGoToCalendar,
 }: NotificationScreenProps) {
   const settings = useReminderSettings(currentUserEmail);
+  const [delivery,setDelivery]=useState<Delivery | null>();
+  useEffect(()=>{
+    if(!currentUserEmail)return;
+    let live=true, seq=0;
+    const refresh=async()=>{
+      if(document.hidden)return;
+      const request=++seq;
+      try{
+        const result=await loadPushKey();
+        if(live && request===seq && isSessionCurrent(result.generation))setDelivery(result.delivery??null);
+      }catch{if(live && request===seq)setDelivery(null)}
+    };
+    void refresh();
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{live=false;document.removeEventListener("visibilitychange",refresh)};
+  },[currentUserEmail]);
 
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  const { upcoming } = useReminderOverview(currentUserEmail);
-
-  const commit = (
-    update: (latest: ReminderSettings) => ReminderSettings
-  ): boolean => {
-    setError("");
-    setNotice("");
-
-    try {
-      const latest = loadSettings(currentUserEmail);
-      const next = update(latest);
-
-      localStorage.setItem(
-        getStorageKey(currentUserEmail),
-        JSON.stringify(next)
-      );
-    } catch (cause) {
-      setError(
-        cause instanceof Error &&
-          cause.name === "ReminderValidationError"
-          ? cause.message
-          : "Chưa lưu được tùy chọn nhắc lịch. Bạn hãy thử lại."
-      );
-      return false;
-    }
-
-    window.dispatchEvent(new Event(REMINDERS_CHANGED_EVENT));
-    setNotice("Đã lưu thay đổi nếp nhà thành công.");
-    return true;
-  };
+  const { upcoming: local } = useReminderOverview(currentUserEmail);
+  const [rows,setRows]=useState<Anniversary[]>([]);
+  const upcoming=[...local,...milestones(rows)].sort((a,b)=>a.daysAway-b.daysAway);
 
   return (
     <div className="screen-shell">
@@ -113,23 +97,16 @@ export function NotificationScreen({
           </div>
         </section>
 
-        {notice && (
-          <div role="status" className="mb-6 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{notice}</span>
-          </div>
-        )}
-
-        {error && (
-          <div role="alert" className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 flex items-center gap-2">
-            <Info className="w-4 h-4 text-red-600 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+        <p role="status">{lunarSync.status}</p>
+        {lunarSync.pending.map(key => (
+          <button key={key} type="button" className="underline p-2" disabled={lunarSync.busy}
+            onClick={() => void lunarSync.sync({key, enabled:true})}>
+            Lưu nhắc {key === "firstDay" ? "Mùng Một" : "ngày Rằm"} vào tài khoản
+          </button>
+        ))}
 
         <div className="space-y-6">
-          {/* Card 1: Nhắc chu kỳ Sóc Vọng (Mùng 1 & Rằm) */}
-          <section className="p-6 rounded-3xl border border-line bg-surface shadow-xs">
+          <section id="inbox-lunar" tabIndex={-1} className="p-6 rounded-3xl border border-line bg-surface shadow-xs">
             <div className="flex items-center justify-between pb-3 mb-4 border-b border-line">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-800 dark:text-amber-300">
@@ -140,7 +117,7 @@ export function NotificationScreen({
                     Nhắc chu kỳ Sóc Vọng (Hàng tháng)
                   </h2>
                   <p className="text-xs text-stone-500">
-                    Lựa chọn Mùng Một và Rằm được lưu trong trình duyệt này. Bạn có thể xem các ngày sắp tới ở bên dưới. Lịch này không tự gửi email hay thông báo đẩy.
+                    {currentUserEmail ? reminderStatus(delivery,"lunar") : "Lựa chọn chỉ lưu trên trình duyệt này. Đăng nhập để đồng bộ lịch."}
                   </p>
                 </div>
               </div>
@@ -150,13 +127,11 @@ export function NotificationScreen({
               <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-surface-soft border border-line cursor-pointer hover:border-amber-500/40 transition-colors">
                 <input
                   type="checkbox"
+                  disabled={lunarSync.busy}
                   checked={settings.firstDay}
                   onChange={(event) => {
                     const checked = event.currentTarget.checked;
-                    commit((latest) => ({
-                      ...latest,
-                      firstDay: checked,
-                    }));
+                    void lunarSync.sync({ key: "firstDay", enabled: checked });
                   }}
                   className="mt-0.5 rounded text-amber-600 focus:ring-amber-500"
                 />
@@ -171,13 +146,11 @@ export function NotificationScreen({
               <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-surface-soft border border-line cursor-pointer hover:border-amber-500/40 transition-colors">
                 <input
                   type="checkbox"
+                  disabled={lunarSync.busy}
                   checked={settings.fullMoon}
                   onChange={(event) => {
                     const checked = event.currentTarget.checked;
-                    commit((latest) => ({
-                      ...latest,
-                      fullMoon: checked,
-                    }));
+                    void lunarSync.sync({ key: "fullMoon", enabled: checked });
                   }}
                   className="mt-0.5 rounded text-amber-600 focus:ring-amber-500"
                 />
@@ -192,6 +165,7 @@ export function NotificationScreen({
           </section>
 
 
+          {currentUserEmail && <MemorialPanel status={reminderStatus(delivery,"memorial")} rows={rows} onRows={setRows}/>}
           {/* Card 3: Sự kiện trong 60 ngày tới */}
           <section className="p-6 rounded-3xl border border-line bg-surface shadow-xs">
             <div className="flex items-center justify-between pb-3 mb-4 border-b border-line">

@@ -53,7 +53,10 @@ export function PushNotificationSettings({ enabled }: { enabled: boolean }) {
           : config === undefined ? "Đang kiểm tra cấu hình thông báo…"
           : config === null ? "Chưa kiểm tra được cấu hình. Hãy thử lại khi có kết nối."
           : !config.publicKey ? "Máy chủ chưa bật tính năng gửi thông báo. Bạn vẫn có thể xem lịch trong ứng dụng."
-          : "Chỉ cấp quyền trên thiết bị bạn sử dụng riêng. Đăng ký trình duyệt không tạo lịch gửi tự động."}
+          : !config.delivery ? "Chưa xác định được trạng thái gửi tự động."
+          : !config.delivery.push ? "Bạn có thể đăng ký trình duyệt trước. Máy chủ đang tắt gửi thông báo đẩy tự động."
+          : !config.delivery.lunar && !config.delivery.memorial ? "Máy chủ đã bật gửi thông báo đẩy. Lịch nhắc tự động đang tắt."
+          : "Chỉ đăng ký trên thiết bị riêng. Bạn có thể ngừng nhận bất cứ lúc nào."}
       </p>
       {enabled && config === null && <button type="button" className="min-h-11 text-accent" onClick={() => setRetry(v => v + 1)}>Kiểm tra lại</button>}
       <div className="flex flex-wrap gap-3">

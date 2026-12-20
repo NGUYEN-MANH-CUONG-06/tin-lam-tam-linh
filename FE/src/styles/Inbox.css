@@ -1,0 +1,31 @@
+.inbox-bell{position:relative;flex:none}
+.inbox-bell span{position:absolute;right:-5px;top:-5px;background:#992433;color:white;border-radius:20px;min-width:19px;padding:2px 4px;font:700 11px/15px sans-serif}
+body:has(.inbox[open]){overflow:hidden}
+dialog.inbox{--red:#912532;--edge:#b8925044;position:fixed;inset:0;margin:auto;width:min(460px,94vw);max-height:88dvh;padding:0;border:1px solid var(--edge);border-radius:22px;box-shadow:0 25px 80px #190b0744;font-size:14px}
+.dark dialog.inbox{--red:#ffafa4}
+.inbox[open]{display:flex;flex-direction:column}
+.inbox::backdrop{background:#23181288}
+.inbox header,.inbox-tools,.inbox article>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
+.inbox header,.inbox-tools{padding:0 18px}
+.inbox header{padding-top:12px}
+.inbox h2{font-size:24px;font-weight:700}
+.inbox button{display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--red);font-weight:600;font-size:13px;padding:0 5px;cursor:pointer}
+.inbox header button{width:44px;justify-content:center}
+.inbox button:disabled{opacity:.55}
+.inbox button:hover{background:#b892501a;border-radius:12px}
+.inbox-list{overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;border-top:1px solid var(--edge)}
+.inbox article{padding:15px 19px 8px;border-bottom:1px solid var(--edge)}
+.inbox article[data-unread=true]{background:#c9903612}
+.inbox article[data-unread=true] h3:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:8px}
+.inbox h3{font-size:16px;font-weight:700}
+.inbox p{margin:5px 0;line-height:1.6}
+.inbox time{font-size:12px;opacity:.8}
+.inbox-list>button,.inbox-list>p,.inbox-list>[role=alert]{display:flex;justify-content:center;align-items:center;margin:12px auto;flex-wrap:wrap;padding:8px}
+@media(max-width:480px){.site-header:has(.inbox-bell) .header-actions{gap:4px}.site-header:has(.inbox-bell) .brand-mark{display:none}}
+@media(max-width:365px){.site-header:has(.inbox-bell) .brand-mark{display:flex}.site-header:has(.inbox-bell) .brand-link>span:last-child{display:none}}
+@media(min-width:1100px) and (max-width:1500px){
+ .site-header:has(.inbox-bell) .primary-nav{gap:3px}
+ .site-header:has(.inbox-bell) .nav-link{padding-inline:10px}
+ .site-header:has(.inbox-bell) .site-header__inner{gap:12px}
+ .site-header:has(.inbox-bell) .header-actions{gap:6px}
+}

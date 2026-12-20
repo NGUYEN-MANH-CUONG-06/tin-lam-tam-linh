@@ -36,7 +36,7 @@ function readSnapshot(email?: string): string {
 }
 
 export function useReminderOverview(email?: string) {
-  const today = useLocalDay();
+  const today = useLocalDay(true);
   const snapshot = useSyncExternalStore(
     subscribe,
     () => readSnapshot(email),

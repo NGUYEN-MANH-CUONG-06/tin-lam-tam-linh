@@ -2,8 +2,8 @@ import { apiRequest, getSessionGeneration, isSessionCurrent } from "../lib/api";
 
 export async function loadPushKey() {
   const generation = getSessionGeneration();
-  const { publicKey } = await apiRequest<{ publicKey: string | null }>("/push/key");
-  return { publicKey, generation };
+  const { publicKey, delivery } = await apiRequest<{ publicKey: string | null; delivery?: {lunar:boolean; memorial:boolean; push:boolean} }>("/push/key");
+  return { publicKey, generation, delivery };
 }
 
 function checkSession(generation: number) {

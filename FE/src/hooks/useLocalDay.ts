@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 
-export function useLocalDay(): string {
-  const [day, setDay] = useState(() => new Date().toDateString());
+export function useLocalDay(vietnam = false): string {
+  const readDay = () => vietnam
+    ? new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)
+    : new Date().toDateString();
+  const [day, setDay] = useState(readDay);
 
   useEffect(() => {
     let timer: number | ReturnType<typeof setTimeout> | undefined;
 
     const syncDay = () => {
-      setDay(new Date().toDateString());
+      setDay(readDay());
     };
 
     const scheduleNextMidnight = () => {
@@ -18,7 +21,10 @@ export function useLocalDay(): string {
       const now = new Date();
       const nextMidnight = new Date(now);
 
-      nextMidnight.setHours(24, 0, 0, 0);
+      if (vietnam) {
+        nextMidnight.setTime(now.getTime() + 7 * 3600000);
+        nextMidnight.setUTCHours(17, 0, 0, 0);
+      } else nextMidnight.setHours(24, 0, 0, 0);
 
       timer = window.setTimeout(() => {
         syncDay();
@@ -56,7 +62,7 @@ export function useLocalDay(): string {
         handleVisibilityChange
       );
     };
-  }, []);
+  }, [vietnam]);
 
   return day;
 }
