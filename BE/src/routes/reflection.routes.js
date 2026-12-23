@@ -7,6 +7,12 @@ const { xinXamDrawSchema, xinXamRequestSchema, savedItemUpdateSchema, wishSchema
 
 const router = express.Router();
 router.use(authenticate);
+router.get("/reading-balance", async (req,res)=>{
+  res.set("Cache-Control","private, no-store");
+  if(require("../config/env").NODE_ENV==="production")return res.status(503).json({success:false,message:"Chưa mở luận giải AI."});
+  const data=await require("../services/reading-balance").balance(require("../config/prisma"),req.user.id);
+  return require("../utils/response").sendSuccess(res,{data});
+});
 router.get("/xin-xam", controller.listXam);
 router.post("/xin-xam/draw", validate(xinXamRequestSchema), controller.drawXam);
 router.post("/xin-xam/:id/interpretation", validate(z.object({ id: z.string().uuid() }), "params"), validate(xinXamInterpretationSchema), controller.interpretXam);

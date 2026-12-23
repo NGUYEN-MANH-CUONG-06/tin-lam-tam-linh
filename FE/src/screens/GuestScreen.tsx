@@ -363,12 +363,15 @@ export const GuestScreen: React.FC<GuestScreenProps> = ({
             <figure className="guest-tea-figure relative w-full max-w-sm sm:max-w-md lg:max-w-none">
               {/* Khung vòm Indochine mộc mạc bo cong trên */}
               <div className="relative overflow-hidden rounded-t-[10rem] rounded-b-2xl border border-line/80 bg-surface shadow-lg">
-                <img
-                  src="/images/tea_bowl.jpg"
-                  alt="Chén trà ấm trong không gian yên tĩnh truyền thống"
-                  decoding="async"
-                  className="w-full h-72 sm:h-80 lg:h-[26rem] object-cover transition-transform duration-700 hover:scale-103"
-                />
+                <picture className="contents">
+                  <source type="image/webp" srcSet="/images/tea_bowl-home-sm.webp 640w, /images/tea_bowl-home-lg.webp 1200w" sizes="(min-width: 1024px) 50vw, (min-width: 640px) 448px, 100vw" />
+                  <img
+                    src="/images/tea_bowl.jpg"
+                    alt="Chén trà ấm trong không gian yên tĩnh truyền thống"
+                    decoding="async"
+                    className="w-full h-72 sm:h-80 lg:h-[26rem] object-cover transition-transform duration-700 hover:scale-103"
+                  />
+                </picture>
 
                 {/* Canvas làn hơi khói trà bốc lên nhẹ nhàng */}
                 <canvas ref={canvasRef} className="guest-tea-steam-canvas" />

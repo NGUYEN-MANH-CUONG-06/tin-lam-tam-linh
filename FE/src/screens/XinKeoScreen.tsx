@@ -41,6 +41,8 @@ const KEO_BADGE_COLORS: Record<XinKeoCast["type"], string> = {
   "nhi-am": "bg-surface-soft text-muted border border-line",
 };
 
+import { orderedKeo } from "../lib/keoHistory";
+
 const toKeoOutcome = (cast: XinKeoCast): KeoOutcome => ({
   ...cast,
   subTitle: cast.subTitle || "",
@@ -110,7 +112,7 @@ const CrescentKeoPiece: React.FC<{
   return (
     <div className="flex flex-col items-center">
       <div
-        className={`relative w-28 sm:w-36 h-24 sm:h-30 select-none ${
+        className={`relative w-24 min-[390px]:w-28 sm:w-36 h-20 min-[390px]:h-24 sm:h-30 select-none ${
           isCasting
             ? animClass
             : hasCast
@@ -379,7 +381,7 @@ const playKeoClackSounds = () => {
     if (!AudioContextClass) return;
     const ctx = new AudioContextClass();
     if (ctx.state === "suspended") {
-      void ctx.resume();
+      void ctx.resume().catch(() => {});
     }
 
     const playWoodTick = (
@@ -415,6 +417,7 @@ const playKeoClackSounds = () => {
 
     // Nhịp 3: Trượt yên vị êm ái (t ~ 2.40s)
     playWoodTick(now + 2.4, 920, 0.05, 0.12);
+    return () => { void ctx.close().catch(() => {}); };
   } catch {
     // Không làm gián đoạn trải nghiệm nếu trình duyệt chặn tự phát âm thanh
   }
@@ -440,13 +443,11 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
   const [catalogError, setCatalogError] = useState("");
   const [isCasting, setIsCasting] = useState(false);
   const [castResult, setCastResult] = useState<KeoOutcome | null>(null);
-  const [castResultId, setCastResultId] = useState<string | null>(null);
+  const [castHistory, setCastHistory] = useState<KeoOutcome[]>([]);
   // Chốt quẻ trước khi tung. Nhờ vậy mặt nhìn thấy trong lúc xoay chính là
   // mặt sẽ chạm đĩa, không bị thay hình ở khoảnh khắc animation kết thúc.
   const [landingResult, setLandingResult] = useState<KeoOutcome | null>(null);
-  const landingOutcomeRef = useRef<KeoOutcome | null>(null);
-  const landingCastIdRef = useRef<string | null>(null);
-  const settledPiecesRef = useRef(new Set<string>());
+  const motionRef = useRef<{ cancel: () => void; settle: (side: string) => void } | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [throwCount, setThrowCount] = useState(0);
   const [requestError, setRequestError] = useState("");
@@ -488,10 +489,9 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     requestLockRef.current = false;
 
     setSessionId(null);
+    setCastHistory([]);
     setThrowCount(0);
     setCastResult(null);
-    setCastResultId(null);
-    landingCastIdRef.current = null;
     setLandingResult(null);
     setIsCasting(false);
     setIsRequestingKeo(false);
@@ -537,15 +537,17 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
               ?.trim() || "",
           );
 
-          const last = session.throws.at(-1);
+          const previous = orderedKeo(session.throws).map(toKeoOutcome);
+          setCastHistory(previous);
+          const last = previous.at(-1);
 
           if (last) {
             const restored = toKeoOutcome(last);
 
             setLandingResult(restored);
             setCastResult(restored);
-            setCastResultId(last.id);
-            landingCastIdRef.current = last.id;
+
+
           }
 
           setSessionReady(true);
@@ -567,6 +569,8 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
 
     return () => {
       sessionVersionRef.current += 1;
+      motionRef.current?.cancel();
+      motionRef.current = null;
     };
   }, [drawId, isLoggedIn, sessionReload]);
 
@@ -623,7 +627,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
 
     let nextSessionId = sessionId;
     let outcome: KeoOutcome;
-    let outcomeId: string;
+    let nextHistory: KeoOutcome[];
 
     try {
       if (isLoggedIn) {
@@ -709,7 +713,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
         if (version !== sessionVersionRef.current) return;
 
         setThrowCount(cast.throwNumber);
-        outcomeId = cast.id;
+        nextHistory = orderedKeo([...current.throws, cast]).map(toKeoOutcome);
 
         outcome = toKeoOutcome(cast);
       } else {
@@ -718,34 +722,50 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
 
       if (version !== sessionVersionRef.current) return;
 
-      // Không gán landingResult ngay tại t=0s để người dùng CHƯA BIẾT trước kết quả khi đang bay!
-      landingOutcomeRef.current = outcome;
-      landingCastIdRef.current = outcomeId;
-      setCastResult(null);
-      setCastResultId(null);
-      animationStarted = true;
-      setIsCasting(true);
-
-      // Luôn phát âm thanh gỗ lách cách đồng bộ chu kỳ
-      playKeoClackSounds();
-      settledPiecesRef.current.clear();
-
-      // ĐÚNG KHOẢNH KHẮC CHẠM ĐĨA LẦN 1 (t = 1.82s): LẬT SANG MẶT KẾT QUẢ THỰC TẾ!
-      setTimeout(() => {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const finish = () => {
         if (version !== sessionVersionRef.current) return;
         setLandingResult(outcome);
-      }, 1820);
+        setCastResult(outcome);
+        setCastHistory(nextHistory);
+        setIsCasting(false);
+        requestLockRef.current = false;
+      };
+      if (reduced.matches) {
+        finish();
+        return;
+      }
 
-      // Bộ đếm an toàn bảo đảm kết quả luôn hiển thị đầy đủ sau 2.8s
-      setTimeout(() => {
-        if (version !== sessionVersionRef.current) return;
-        if (settledPiecesRef.current.size < 2 && landingOutcomeRef.current) {
-          setCastResult(landingOutcomeRef.current);
-          setCastResultId(landingCastIdRef.current);
-          setIsCasting(false);
-          requestLockRef.current = false;
-        }
-      }, 2800);
+      setCastResult(null);
+      setLandingResult(null);
+      setIsCasting(true);
+      const settled = new Set<string>();
+      const stopSound = playKeoClackSounds();
+      const landing = window.setTimeout(() => {
+        if (motionRef.current === motion) setLandingResult(outcome);
+      }, 1820);
+      const fallback = window.setTimeout(complete, 2800);
+      function complete() {
+        if (motionRef.current !== motion) return;
+        motion.cancel();
+        motionRef.current = null;
+        finish();
+      }
+      const motion = {
+        cancel() {
+          window.clearTimeout(landing);
+          window.clearTimeout(fallback);
+          reduced.removeEventListener("change", complete);
+          stopSound?.();
+        },
+        settle(side: string) {
+          settled.add(side);
+          if (settled.size === 2) complete();
+        },
+      };
+      motionRef.current = motion;
+      animationStarted = true;
+      reduced.addEventListener("change", complete);
     } catch {
       if (version !== sessionVersionRef.current) return;
 
@@ -842,7 +862,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
         )}
 
         {/* Top Badge */}
-        <div className="mb-3">
+        <div className="hidden sm:block mb-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-line text-xs font-semibold text-accent shadow-2xs">
             <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block" />
             <span>Chiêm nghiệm âm dương • Lắng nghe tâm tư</span>
@@ -861,18 +881,15 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
             <span>Xin keo âm dương</span>
           </h1>
           <p className="text-sm sm:text-base text-muted leading-relaxed max-w-3xl">
-            Lắng lòng định trí, nương vào triết lý âm dương hòa hợp của tiền
-            nhân để tự soi chiếu khúc mắc nội tâm. Lời quẻ là chiếc gương phản
-            chiếu tâm thức, gợi mở góc nhìn để bạn sáng suốt đưa ra quyết định
-            của chính mình.
+            Chọn điều bạn muốn suy ngẫm. Mỗi phiên có tối đa 3 lượt gieo. Kết quả chỉ để tham khảo.
           </p>
         </div>
 
         {/* Two Column Layout: Left (Step 1 Form) | Right (Step 2 Sacred Altar) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start mb-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-10 items-start mb-8">
           {/* Left Column (5 cols): Step 1 Form */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="p-6 sm:p-7 rounded-2xl bg-surface border border-line shadow-xs">
+            <div className="p-4 sm:p-7 rounded-2xl bg-surface border border-line shadow-xs">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent mb-3">
                 <span className="w-5 h-5 rounded-full bg-action text-white flex items-center justify-center text-xs font-bold">
                   1
@@ -952,13 +969,14 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                           ? "Ví dụ: Mong công việc ổn định và có cơ hội phát triển."
                           : "Ví dụ: Mong lòng bớt lo và tìm được sự bình an."
                   }
-                  className="w-full p-3.5 rounded-panel border border-line focus:border-accent focus:ring-1 focus:ring-accent text-xs outline-none resize-none bg-surface/70 placeholder:text-subtle text-ink leading-relaxed"
+                  className="w-full p-3.5 rounded-panel border border-line focus:border-accent focus:ring-1 focus:ring-accent text-base outline-none resize-y bg-surface/70 placeholder:text-subtle text-ink leading-relaxed"
                 />
               </div>
             </div>
 
             {/* Cultural Context Box */}
-            <div className="p-5 rounded-2xl bg-surface/60 border border-line flex items-start gap-3.5">
+            <details className="p-4 rounded-2xl bg-surface/60 border border-line lg:hidden"><summary className="cursor-pointer text-sm font-semibold text-accent">Vì sao dùng hai mảnh keo?</summary><p className="mt-2 text-sm text-muted">Hai mảnh keo có mặt cong và mặt phẳng, tượng trưng cho âm và dương.</p>{onGoToCulture && <button type="button" onClick={onGoToCulture} className="min-h-11 text-sm text-accent">Tìm hiểu tục gieo keo →</button>}</details>
+            <div className="hidden p-5 rounded-2xl bg-surface/60 border border-line lg:flex items-start gap-3.5">
               <div className="w-9 h-9 rounded-xl bg-surface border border-line flex items-center justify-center text-accent shrink-0 mt-0.5">
                 <BookOpen className="w-4 h-4 text-accent" />
               </div>
@@ -984,8 +1002,8 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
           </div>
 
           {/* Right Column (7 cols): Step 2 Sacred Open Altar */}
-          <div className="lg:col-span-7 lg:sticky lg:top-24 self-start">
-            <div className="p-6 sm:p-8 rounded-2xl bg-surface border border-line shadow-xs">
+          <div className="min-w-0 lg:col-span-7 lg:sticky lg:top-24 self-start">
+            <div className="p-3 sm:p-8 rounded-2xl bg-surface border border-line shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent">
                   <span className="w-5 h-5 rounded-full bg-action text-white flex items-center justify-center text-xs font-bold">
@@ -1002,10 +1020,12 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   }`}
                 >
                   Trạng thái:{" "}
-                  {isCasting
-                    ? "Đang gieo quẻ..."
+                  {isRequestingKeo
+                    ? "Đang xác nhận…"
+                    : isCasting
+                    ? "Đang gieo keo…"
                     : castResult
-                      ? `${castResult.statusLabel} • Lượt ${throwCount}/3`
+                      ? `${castResult.statusLabel} • Lượt ${castResult.throwNumber}/3`
                       : "Tĩnh lặng"}
                 </Badge>
               </div>
@@ -1013,7 +1033,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
               {/* Sacred Altar Tray with Ambient Aura */}
               <div
                 id="keo-altar-tray"
-                className={`relative rounded-3xl overflow-visible py-6 sm:py-8 px-4 sm:px-6 bg-gradient-to-b from-surface-soft/90 via-surface/70 to-surface-soft border border-amber-600/25 ring-1 ring-amber-500/10 text-center mb-6 transition-all duration-700 shadow-sm ${
+                className={`relative rounded-3xl overflow-visible py-3 sm:py-8 px-2 sm:px-6 bg-gradient-to-b from-surface-soft/90 via-surface/70 to-surface-soft border border-amber-600/25 ring-1 ring-amber-500/10 text-center mb-6 transition-all duration-700 shadow-sm ${
                   isCasting ? "border-amber-500/60 shadow-xl shadow-amber-500/15" : ""
                 }`}
               >
@@ -1047,17 +1067,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                       shadowClass="anim-keo-shadow-left"
                       settledClass="keo-settled-left"
                       settledShadowClass="keo-shadow-settled-left"
-                      onSettle={() => {
-                        settledPiecesRef.current.add("left");
-                        if (settledPiecesRef.current.size === 2) {
-                          if (landingOutcomeRef.current) {
-                            setCastResult(landingOutcomeRef.current);
-                            setCastResultId(landingCastIdRef.current);
-                          }
-                          setIsCasting(false);
-                          requestLockRef.current = false;
-                        }
-                      }}
+                      onSettle={() => motionRef.current?.settle("left")}
                     />
 
                     {/* Keo Piece 2 */}
@@ -1076,17 +1086,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                       shadowClass="anim-keo-shadow-right"
                       settledClass="keo-settled-right"
                       settledShadowClass="keo-shadow-settled-right"
-                      onSettle={() => {
-                        settledPiecesRef.current.add("right");
-                        if (settledPiecesRef.current.size === 2) {
-                          if (landingOutcomeRef.current) {
-                            setCastResult(landingOutcomeRef.current);
-                            setCastResultId(landingCastIdRef.current);
-                          }
-                          setIsCasting(false);
-                          requestLockRef.current = false;
-                        }
-                      }}
+                      onSettle={() => motionRef.current?.settle("right")}
                     />
                   </div>
 
@@ -1119,6 +1119,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
               <div className="text-center">
                 <button
                   type="button"
+                  id="keo-cast-action"
                   onClick={requiresLogin ? onGoToLogin : handleCastKeo}
                   disabled={
                     isCasting ||
@@ -1134,20 +1135,21 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                     className={`w-5 h-5 text-amber-200 ${isCasting ? "animate-spin" : ""}`}
                   />
                   <span>
-                    {isCasting
-                      ? "Đang gieo keo trong chánh niệm..."
+                    {isRequestingKeo
+                      ? "Đang xác nhận lượt gieo…"
+                      : isCasting
+                      ? "Đang gieo keo…"
                       : requiresLogin
                         ? "Đăng nhập để gieo"
                         : castResult
                           ? throwCount < 3
                             ? `Gieo tiếp lượt ${throwCount + 1}/3`
-                            : "Bắt đầu phiên mới (Hết lượt)"
+                            : "Đã gieo đủ 3 lượt"
                           : "Gieo keo âm dương"}
                   </span>
                 </button>
                 <p className="text-xs text-muted mt-2.5">
-                  Chạm để gieo — Hãy hít một hơi thật sâu và buông lỏng tâm trí
-                  trước khi bắt đầu
+                  {requiresLogin ? "Bạn cần đăng nhập để bắt đầu một phiên gieo." : throwCount >= 3 ? "Xem kết quả bên dưới hoặc chọn Bắt đầu phiên mới." : "Hít một hơi sâu và thả lỏng trước khi gieo."}
                 </p>
               </div>
             </div>
@@ -1162,13 +1164,13 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
         >
           {castResult ? (
             /* ================= ACTIVE RESULT: SEAMLESS LITERARY ESSAY ================= */
-            <div className="p-6 sm:p-10 rounded-3xl bg-surface border-2 border-amber-600/30 shadow-card relative overflow-hidden">
+            <div className="p-4 sm:p-8 rounded-3xl bg-surface border-2 border-amber-600/30 shadow-card relative overflow-hidden">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-line mb-6">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-accent">
                   <span className="w-5 h-5 rounded-full bg-action text-white flex items-center justify-center text-xs font-bold">
                     3
                   </span>
-                  <span>ĐỐI THOẠI NỘI TÂM • KẾT QUẢ CHIÊM NGHIỆM</span>
+                  <span>Kết quả phiên gieo</span>
                 </div>
                 <Badge
                   className={`text-xs px-3.5 py-1 font-semibold ${castResult.badgeColor}`}
@@ -1177,6 +1179,31 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                 </Badge>
               </div>
 
+              <div className="mb-6">
+                <p className="mb-3 text-sm text-muted">
+                  {castHistory.length > 1 ? "Chọn một lượt để xem lại kết quả và hai mặt keo." : "Các lượt gieo trong phiên sẽ được lưu tại đây."}
+                </p>
+                <div role="group" aria-label="Lịch sử gieo keo" className="grid gap-2 sm:grid-cols-3">
+                  {castHistory.map(item => {
+                    const selected = item.id === castResult.id;
+                    const label = item.type === "nhi-am" ? "Nhị Âm" : item.type === "nhi-duong" ? "Nhị Dương" : "Âm Dương";
+                    return (
+                      <button key={item.id} type="button" aria-pressed={selected}
+                        disabled={isCasting || isRequestingKeo || sessionLoading}
+                        onClick={() => {
+                          if (requestLockRef.current) return;
+                          setCastResult(item);
+                          setLandingResult(item);
+                        }}
+                        className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${selected ? "border-accent bg-accent/10 text-accent" : "border-line text-ink hover:border-accent/60"}`}>
+                        <span className="text-xs">Lượt {item.throwNumber}</span>
+                        <strong>{label}</strong>
+                        {selected && <Check aria-hidden="true" className="ml-auto size-4 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="max-w-3xl">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div className="flex flex-wrap items-baseline gap-2.5">
@@ -1184,7 +1211,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                       {castResult.title}
                     </h3>
                     <span className="text-xs text-muted font-medium">
-                      ({castResult.subTitle})
+                      {castResult.subTitle ? `(${castResult.subTitle})` : null}
                     </span>
                   </div>
 
@@ -1238,7 +1265,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                       </span>
                     </span>
                     <span className="text-xs text-muted font-serif">
-                      Lượt gieo: {throwCount}/3
+                      Đang xem lượt {castResult.throwNumber}/3
                     </span>
                   </div>
 
@@ -1247,7 +1274,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                       <span className="text-accent font-bold block mb-1">
                         Nỗi niềm bạn gửi gắm:
                       </span>
-                      <p className="italic text-ink/80 whitespace-pre-wrap break-words">
+                      <p className="italic text-ink/80 whitespace-pre-wrap [overflow-wrap:anywhere]">
                         “{reflectionText.trim()}”
                       </p>
                     </div>
@@ -1288,17 +1315,18 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                       className="h-11 px-5 rounded-full text-xs sm:text-sm font-semibold gap-2 bg-action text-white cursor-pointer shadow-xs"
                     >
                       <RotateCcw className="w-4 h-4" />
-                      <span>Bắt đầu phiên mới (Đã hết 3 lượt)</span>
+                      <span>Bắt đầu phiên mới</span>
                     </Button>
                   ) : (
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        const trayEl = document.getElementById("keo-altar-tray");
+                        const trayEl = document.getElementById("keo-cast-action");
                         if (trayEl) {
+                          trayEl.focus({ preventScroll: true });
                           trayEl.scrollIntoView({
-                            behavior: "smooth",
+                            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
                             block: "center",
                           });
                         }
@@ -1306,7 +1334,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                       className="h-11 px-5 rounded-full text-xs sm:text-sm font-semibold gap-2 border-accent/40 bg-accent/5 hover:bg-accent/10 text-accent cursor-pointer shadow-2xs"
                     >
                       <Sparkles className="w-4 h-4 text-accent" />
-                      <span>Cuộn lên khay đĩa để gieo lượt {throwCount + 1}/3 ↑</span>
+                      <span>Về khay gieo · Lượt {throwCount + 1}/3 ↑</span>
                     </Button>
                   )}
 

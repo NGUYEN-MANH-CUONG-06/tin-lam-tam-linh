@@ -1,3 +1,5 @@
+import { guestRequest, confirmGuestDraw, guestFailure } from "./lib/guestXam";
+import { mergeSavedDraw, saveDrawOnce } from "./lib/xamSave";
 import { createMoodSaveGuard, saveIdentity } from "./lib/moodSave";
 import { createMoodTurn } from "./lib/moodTurn";
 import {
@@ -563,7 +565,7 @@ export const loadUserSessionState = (
 
 export type PendingSave =
   | { type: "signal"; item: SavedSignalItem & { idempotencyKey: string } }
-  | { type: "xam"; item: SavedXinXamItem }
+  | { type: "xam"; item: SavedXinXamItem; topic: string }
   | { type: "wish"; item: SavedWishItem };
 
 const isSameSavedReflection = (
@@ -880,6 +882,8 @@ export default function App() {
     cornerDataVersionRef.current += 1;
     setUserCornerDataState(next);
   };
+  const xamSaveLocks = useRef(new Set<string>());
+  const xamClearVersion = useRef(0);
   const favoriteLocksRef = useRef(new Set<string>());
   const favoriteCacheQueueRef = useRef(Promise.resolve());
 
@@ -1800,6 +1804,35 @@ export default function App() {
     }
   };
 
+  const [guestIssue,setGuestIssue] = useState<{
+    generation:number; email:string; item:SavedXinXamItem; topic:string;
+    message:string; retry:boolean; busy:boolean;
+  } | null>(null);
+  const guestBusy = useRef(new Set<number>());
+  const retryGuest = async () => {
+    const issue=guestIssue;
+    if (!issue || !issue.retry || issue.busy || guestBusy.current.has(issue.generation)) return;
+    const {generation,email,item,topic}=issue;
+    const scope=cornerAccountScopeRef.current;
+    const version=xamClearVersion.current;
+    const current=()=>isSessionCurrent(generation) && scope===cornerAccountScopeRef.current &&
+      scope.email===email && version===xamClearVersion.current;
+    if (!current()) return;
+    guestBusy.current.add(generation);
+    setGuestIssue({...issue,busy:true});
+    try {
+      const saved=confirmGuestDraw(item,await saveXam(guestRequest(item,topic)));
+      if (!current()) return;
+      setUserCornerData(prev=>({...prev,xam:mergeSavedDraw(prev.xam,saved)}));
+      setGuestIssue(null);
+      toast.success("Đã lưu quẻ số " + saved.stickNumber + " vào Góc của tôi.");
+    } catch(error) {
+      if(current()) setGuestIssue({...issue,busy:false,...guestFailure(error instanceof ApiError ? error.status : undefined)});
+    } finally {
+      guestBusy.current.delete(generation);
+    }
+  };
+
   const handleAuthenticated = async (
     name?: string,
     email?: string,
@@ -1847,6 +1880,8 @@ export default function App() {
     // Giữ nội dung đang chờ trước khi cập nhật state.
     const authGeneration = getSessionGeneration();
     const pending = pendingSave;
+    setGuestIssue(null);
+    let xamSaved = false;
 
     const existingData = await loadUserCornerData(user);
     if (!isSessionCurrent(authGeneration)) return;
@@ -1875,21 +1910,17 @@ export default function App() {
         ];
         savedGuestCheckInId = item.id;
       } else if (pending?.type === "xam") {
-        const item = await saveXam({
-          drawId: pending.item.drawId,
-          resultToken: pending.item.resultToken,
-          stickNumber: pending.item.stickNumber,
-          topic: pending.item.category,
-          region: pending.item.region,
-          category: pending.item.category,
-          fortuneType: pending.item.fortuneType,
-          quote: pending.item.quote,
-        });
-
-        nextData.xam = [
-          item,
-          ...nextData.xam.filter((entry) => entry.id !== item.id),
-        ];
+        try {
+          const saved = confirmGuestDraw(pending.item,
+            await saveXam(guestRequest(pending.item,pending.topic)));
+          if (!isSessionCurrent(authGeneration)) return;
+          nextData.xam = mergeSavedDraw(nextData.xam, saved);
+          xamSaved = true;
+        } catch (error) {
+          if (!isSessionCurrent(authGeneration)) return;
+          setGuestIssue({ generation:authGeneration, email:user.email, item:pending.item,
+            topic:pending.topic, busy:false, ...guestFailure(error instanceof ApiError ? error.status : undefined) });
+        }
       } else if (pending?.type === "wish") {
         const item = await saveWish(
           pending.item.content,
@@ -1937,7 +1968,7 @@ export default function App() {
       return;
     }
     if (!isSessionCurrent(authGeneration)) return;
-    await saveUserCornerData(user.email, nextData);
+    if (pending?.type !== "xam") await saveUserCornerData(user.email, nextData);
     if (!isSessionCurrent(authGeneration)) return;
     saveStoredProfile(user);
 
@@ -2062,6 +2093,13 @@ export default function App() {
     setJournalText("");
     setPendingSave(null);
 
+    if (pending?.type === "xam") {
+      returnScreenRef.current = null;
+      if (xamSaved) toast.success("Đã lưu quẻ số " + pending.item.stickNumber + " vào Góc của tôi.");
+      navigateTo("account", undefined, user);
+      return;
+    }
+
     if (pending?.type === "wish") {
       returnScreenRef.current = null;
 
@@ -2134,6 +2172,7 @@ export default function App() {
 
     moodTurn.reset();
     saveGuard.reset();
+    setGuestIssue(null);
     const guestSession = loadUserSessionState(null, todayDateString);
 
     setCurrentUser(null);
@@ -3147,48 +3186,41 @@ export default function App() {
                         setPendingSave({
                           type: "xam",
                           item: newXam,
+                          topic: result.topic,
                         });
 
                         navigateTo("login");
                         return false;
                       }
 
-                      let remoteItem: SavedXinXamItem;
-                      try {
-                        remoteItem = await saveXam(result);
-                      } catch {
-                        return false;
-                      }
-
-                      
-
-                      if (!currentUser) return false;
-
-                      const exists = userCornerData.xam.some(
-                        (item) =>
-                          Boolean(newXam.drawId) &&
-                          item.drawId === newXam.drawId,
+                      const drawId = result.drawId;
+                      if (!drawId) return false;
+                      const scope = cornerAccountScopeRef.current;
+                      const generation = getSessionGeneration();
+                      const version = xamClearVersion.current;
+                      const current = () => isSessionCurrent(generation) &&
+                        cornerAccountScopeRef.current === scope && version === xamClearVersion.current;
+                      const email = currentUser.email;
+                      return saveDrawOnce(
+                        xamSaveLocks.current, JSON.stringify([generation, scope.version, version, drawId]),
+                        drawId, current, () => saveXam(result),
+                        async remote => {
+                          const write = favoriteCacheQueueRef.current.then(async () => {
+                            if (!current()) return;
+                            const latest = userCornerDataRef.current;
+                            const updated = { ...latest, xam: mergeSavedDraw(latest.xam, remote) };
+                            setUserCornerData(updated);
+                            let cached = false;
+                            try { cached = await saveUserCornerData(email, updated); } catch {}
+                            if (!cached && current()) {
+                              try { localStorage.removeItem(getUserCornerStorageKey(email)); } catch {}
+                              toast.warning("Đã lưu quẻ trên máy chủ. Chưa thể cập nhật bản lưu trên thiết bị.");
+                            }
+                          });
+                          favoriteCacheQueueRef.current = write.catch(() => {});
+                          await write;
+                        },
                       );
-
-                      if (exists) return true;
-
-                      const updated: UserCornerData = {
-                        ...userCornerData,
-                        xam: [
-                          remoteItem,
-                          ...userCornerData.xam.filter(
-                            (item) => item.id !== remoteItem.id,
-                          ),
-                        ],
-                      };
-
-                      const saved = await saveUserCornerData(
-                        currentUser.email,
-                        updated,
-                      );
-
-                      setUserCornerData(updated);
-                      return true;
                     }}
                     onGoToLogin={() => navigateTo("login")}
                     onGoToExplore={() => navigateTo("culture")}
@@ -3393,6 +3425,26 @@ export default function App() {
                   </div>
                 )}
 
+                {screen === "account" && sessionResolved && currentUser && guestIssue &&
+                  guestIssue.email === currentUser.email && isSessionCurrent(guestIssue.generation) && (
+                  <section className="page-container max-w-2xl py-5">
+                    <div className="rounded-2xl border border-line bg-surface p-5 text-ink">
+                      <h2 className="font-semibold">Quẻ số {guestIssue.item.stickNumber} · {guestIssue.topic}</h2>
+                      <p role="status" className="my-3 text-sm">{guestIssue.message}</p>
+                      <details><summary className="cursor-pointer py-3">Xem lại bài thơ</summary>
+                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{guestIssue.item.quote}</p>
+                      </details>
+                      <div className="flex flex-wrap gap-3">
+                        {guestIssue.retry && <button type="button" onClick={retryGuest} disabled={guestIssue.busy}
+                          className="min-h-11 rounded-xl bg-accent px-4 text-white disabled:opacity-60">
+                          {guestIssue.busy ? "Đang lưu…" : "Thử lưu lại"}
+                        </button>}
+                        <button type="button" disabled={guestIssue.busy} className="min-h-11 px-3"
+                          onClick={()=>setGuestIssue(null)}>Bỏ qua</button>
+                      </div>
+                    </div>
+                  </section>
+                )}
                 {screen === "account" &&
                   (!sessionResolved || (currentUser && !cornerReady)) && (
                     <div className="page-container max-w-2xl py-12 text-center">
@@ -3477,6 +3529,7 @@ export default function App() {
                   <XinKeoScreen
                     key={`${currentUser?.email || "guest"}:${xinKeoDrawId || "standalone"}`}
                     drawId={xinKeoDrawId}
+                    onGoToLogin={() => navigateTo("login")}
                     isLoggedIn={Boolean(currentUser)}
                     onBackToExperience={() => navigateTo("experience")}
                     onGoToCulture={() => navigateTo("culture")}
@@ -3548,6 +3601,8 @@ export default function App() {
                         }
                       }
                       if (!isSessionCurrent(generation)) return "failed";
+                      setGuestIssue(null);
+                      xamClearVersion.current++;
                       moodTurn.reset();
                       saveGuard.reset();
                       resultSaveKeyRef.current = null;

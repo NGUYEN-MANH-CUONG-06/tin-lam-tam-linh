@@ -140,7 +140,12 @@ if (creditsDialog) {
 }
 
 // Tiến trình khởi tạo & trạng thái WebGL
+let loaderHideTimer;
+let bootFailed = false;
 function showBootFailure(message) {
+  bootFailed = true;
+  clearTimeout(loaderHideTimer);
+  if (loader) loader.hidden = false;
   if (incenseBtn) incenseBtn.disabled = true;
   if (loaderStatus) loaderStatus.textContent = message;
   if (loaderFallback) loaderFallback.hidden = false;
@@ -155,6 +160,7 @@ if (retryBootBtn) {
 }
 
 window.addEventListener('temple:boot-progress', (event) => {
+  if (bootFailed) return;
   const percent = Math.max(8, Math.min(100, Number(event.detail?.percent) || 10));
   const stage = event.detail?.stage || 'Đang dựng không gian chánh điện…';
   if (loaderBar) loaderBar.style.width = `${percent}%`;
@@ -162,12 +168,14 @@ window.addEventListener('temple:boot-progress', (event) => {
 });
 
 window.addEventListener('temple:3d-ready', () => {
+  if (bootFailed) return;
+  clearTimeout(loaderHideTimer);
   if (incenseBtn) incenseBtn.disabled = false;
   if (loaderBar) loaderBar.style.width = '100%';
   audio.unlock();
   if (loader) {
     loader.classList.add('is-ready');
-    setTimeout(() => {
+    loaderHideTimer = setTimeout(() => {
       loader.hidden = true;
     }, 460);
   }

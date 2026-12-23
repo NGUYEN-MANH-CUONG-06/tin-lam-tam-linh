@@ -5939,12 +5939,24 @@ async function boot() {
 
   // ===== VẬT LIỆU NỀN RỪNG PBR =====
 
-  const gardenTextureLoader = new THREE.TextureLoader();
+  const gardenImages = new THREE.ImageLoader();
+  const compactGarden = window.innerWidth < 900 ||
+    renderer.capabilities.maxTextureSize < 4096 ||
+    (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
 
   function loadGardenTexture(file, isColor = false) {
-    const texture = gardenTextureLoader.load(
-      '/textures/garden/' + file
-    );
+    const texture = new THREE.Texture();
+    const original = '/textures/garden/' + file;
+    const ready = (image) => {
+      texture.image = image;
+      texture.needsUpdate = true;
+    };
+    if (compactGarden) {
+      gardenImages.load(original.replace('.jpg', '-512.jpg'), ready, undefined,
+        () => gardenImages.load(original, ready));
+    } else {
+      gardenImages.load(original, ready);
+    }
 
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
@@ -7000,7 +7012,7 @@ async function boot() {
     const positions = [];
     const indices = [];
 
-    const segments = 10;
+    const segments = compactGarden ? 6 : 10;
 
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
@@ -7058,7 +7070,7 @@ async function boot() {
 
   const bambooJointGeometry =
     new THREE.CylinderGeometry(
-      1, 1, 1, 12
+      1, 1, 1, compactGarden ? 8 : 12
     );
 
   const bambooTwigGeometry =
@@ -7523,8 +7535,17 @@ async function boot() {
 
   // ===== KIẾN TRÚC CHÍNH ĐIỆN =====
 
-  const hallTimberTexture = new THREE.TextureLoader().load(
-    '/textures/altar-walnut-v1.png'
+  const hallTimberTexture = new THREE.Texture();
+  const timberImages = new THREE.ImageLoader();
+  const setTimberImage = (image) => {
+    hallTimberTexture.image = image;
+    hallTimberTexture.needsUpdate = true;
+  };
+  timberImages.load(
+    '/textures/altar-walnut-v1-q94.webp',
+    setTimberImage,
+    undefined,
+    () => timberImages.load('/textures/altar-walnut-v1.png', setTimberImage)
   );
 
   hallTimberTexture.colorSpace = THREE.SRGBColorSpace;
@@ -11556,7 +11577,7 @@ async function boot() {
 
   const pondLeafGeometry =
     new THREE.RingGeometry(
-      0, 0.26, 48, 7
+      0, 0.26, 48, compactGarden ? 4 : 7
     );
 
   const pondLeafPos =
@@ -13149,20 +13170,30 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     roughness: 0.9
   });
 
-  for (const z of [1.8, 4.1, 6.4, 8.7, 11.0, 13.3]) {
-    for (const x of [-2.20, 2.20]) {
-      const cushion = new THREE.Mesh(cushionGeometry, cushionCloth);
-      cushion.position.set(x, 0.11, z);
-      cushion.receiveShadow = true;
-      cushion.castShadow = true;
+  // Keep seat order for movement and prayer. Cull each side independently.
+  const seatRows = [1.8, 4.1, 6.4, 8.7, 11.0, 13.3];
+  const seatSides = [-2.20, 2.20];
+  const seatBatches = Array.from({length: 4}, () => {
+    const pads = new THREE.InstancedMesh(cushionGeometry, cushionCloth, 3);
+    pads.castShadow = pads.receiveShadow = true;
+    const seams = new THREE.InstancedMesh(seamGeometry, seamCloth, 3);
+    world.add(pads, seams);
+    return { pads, seams };
+  });
 
-      const seam = new THREE.Mesh(seamGeometry, seamCloth);
-      seam.rotation.x = Math.PI / 2;
-      seam.position.y = 0.05;
-      cushion.add(seam);
-      world.add(cushion);
-      prayerSeats.push(cushion);
-    }
+  seatRows.forEach((z, row) => {
+    seatSides.forEach((x, side) => {
+      const position = new THREE.Vector3(x, 0.11, z);
+      prayerSeats.push({ position });
+      const { pads, seams } = seatBatches[side * 2 + Math.floor(row / 3)];
+      pads.setMatrixAt(row % 3, new THREE.Matrix4().makeTranslation(x, position.y, z));
+      const rim = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+      seams.setMatrixAt(row % 3, rim.setPosition(x, position.y + 0.05, z));
+    });
+  });
+  for (const { pads, seams } of seatBatches) {
+    pads.computeBoundingSphere();
+    seams.computeBoundingSphere();
   }
 
   let carriedIncense = null;
@@ -15653,6 +15684,46 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
   window.addEventListener('temple:gift-action', onTempleGiftAction);
   window.addEventListener('temple:gift-reaction', onTempleGiftReaction);
 
+  function createShadowClock(balanced) {
+    let nextActive = -Infinity;
+    let last = -Infinity;
+    let activeUntil = -Infinity;
+    let x, y, z, turn, visible;
+    return (now, actor, active) => {
+      const p = actor.position;
+      const jump = visible !== actor.visible ||
+        Math.hypot(p.x - x, p.y - y, p.z - z) > 0.5;
+      if (active || x !== p.x || y !== p.y || z !== p.z ||
+          turn !== actor.rotation.y || visible !== actor.visible) {
+        activeUntil = now + 350;
+      }
+      x = p.x;
+      y = p.y;
+      z = p.z;
+      turn = actor.rotation.y;
+      visible = actor.visible;
+      if (now > activeUntil) {
+        if (now - last < 100) return false;
+        nextActive = -Infinity;
+      } else if (balanced) {
+        // Keep a steady 24 Hz shadow schedule even on uneven frame times.
+        const interval = 1000 / 24;
+        if (!jump && now + 0.01 < nextActive) return false;
+        nextActive = jump || now - nextActive >= interval
+          ? now + interval : nextActive + interval;
+      }
+      last = now;
+      return true;
+    };
+  }
+
+  // Keep ambient shadows moving while the player is idle.
+  const balancedShadows = modelParams.get('shadows') === 'balanced';
+  let shadowDue = createShadowClock(balancedShadows);
+  const fullShadows = modelParams.get('shadows') === 'full';
+  let shadowRefreshes = 0;
+  renderer.shadowMap.autoUpdate = fullShadows;
+
   function frame(now) {
     if (disposed || document.hidden) { raf = 0; return; }
     raf = requestAnimationFrame(frame);
@@ -15926,6 +15997,12 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     }
 
     gardenView?.update(camera);
+    const refreshShadow = fullShadows || shadowDue(now, guest, Boolean(
+      guestOffering || activeSeat || bowStartedAt !== null ||
+      devoteeState.active || now < ritualUntil || effects.length
+    ));
+    if (refreshShadow) renderer.shadowMap.needsUpdate = true;
+    if (statsEnabled && (refreshShadow || renderer.shadowMap.needsUpdate)) shadowRefreshes++;
     renderer.render(scene, camera);
     if (statsEnabled) measuredFrames++;
     if (statsEnabled && now - lastStatsAt >= 5000) {
@@ -15935,6 +16012,9 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
         batching: { ...detailStats },
         garden: gardenView?.stats() ?? 'off',
         fps: lastStatsAt ? +(1000 * measuredFrames / (now-lastStatsAt)).toFixed(1) : null,
+        shadowMode: fullShadows ? 'full' : balancedShadows ? 'balanced' : 'adaptive',
+        shadowRefreshes,
+        renderedFrames: measuredFrames,
         drawCalls: info.render.calls,
         triangles: info.render.triangles,
         geometries: info.memory.geometries,
@@ -15942,13 +16022,25 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
         activeEffects: effects.length,
         pixelRatio: renderer.getPixelRatio()
       });
+      shadowRefreshes = 0;
       measuredFrames = 0;
       lastStatsAt = now;
     }
     if (!effects.length && now > ritualUntil && elapsed > 60000) elapsed = 0;
   }
-  function start() { if (!disposed && !document.hidden && !raf) raf = requestAnimationFrame(frame); }
-  function stop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  let pagePaused = false;
+  function start() {
+    if (!disposed && !pagePaused && !document.hidden && !raf && window.__TEMPLE_3D_READY__) {
+      raf = requestAnimationFrame(frame);
+    }
+  }
+  function stop() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    lastFrame = lastStatsAt = measuredFrames = shadowRefreshes = 0;
+    shadowDue = createShadowClock(balancedShadows);
+    onWindowBlur();
+  }
   let resourcesDisposed = false;
   function releaseWorldResources() {
     if (resourcesDisposed) return;
@@ -16010,8 +16102,8 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     window.dispatchEvent(new Event('temple:3d-unavailable'));
   });
   window.addEventListener('pagehide', event => {
+    pagePaused = true;
     stop();
-    held.clear();
 
     // Trình duyệt đang giữ nguyên trang để người dùng bấm Back.
     if (event.persisted) return;
@@ -16022,6 +16114,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
 
   window.addEventListener('pageshow', event => {
     if (event.persisted && !disposed) {
+      pagePaused = false;
       start();
     }
   });
@@ -16040,6 +16133,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     new Promise((resolve) => setTimeout(resolve, 6500))
   ]);
 
+  if (disposed) return;
   reportBootProgress(90, 'Đang hoàn thiện ánh sáng & đổ bóng…');
   await yieldToBrowser();
   if (typeof renderer.compileAsync === 'function') {

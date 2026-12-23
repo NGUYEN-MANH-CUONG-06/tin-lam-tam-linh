@@ -68,6 +68,8 @@ const envSchema = z
     JWT_ACCESS_EXPIRES_IN: tokenDuration.default("15m"),
     JWT_REFRESH_EXPIRES_IN: tokenDuration.default("30d"),
     GOOGLE_CLIENT_ID: optionalString,
+    READING_AI_DAILY_ATTEMPTS: z.string().regex(/^(0|[1-9][0-9]{0,9})$/)
+      .default("0").transform(Number).refine(n => n <= 2147483647),
     GEMINI_API_KEY: optionalString,
     GEMINI_FALLBACK_MODEL: optionalString,
     GROQ_API_KEY: optionalString,

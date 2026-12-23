@@ -156,9 +156,12 @@ async function interpretThrow(userId, sessionId, throwId, input = {}) {
       leftSide: item.left_side,
       rightSide: item.right_side,
       cacheValue: () => repository.findInterpretation(sessionId, userId, throwId),
-      saveValue: (value) => repository.saveInterpretation(sessionId, userId, throwId, value),
+      db: require("../config/prisma"),
+      saveValue: async (value, tx) => (await repository.saveInterpretation(sessionId, userId, throwId, value, tx)) === value,
     });
   } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error.code === "READING_UNAUTHORIZED") throw new ApiError(403, "Tài khoản không còn quyền luận giải.");
     if (error.code === "INVALID_INTERPRETATION_INPUT" || error.code === "INVALID_INTERPRETATION_RESULT") throw new ApiError(400, error.message);
     if (error.code === "INTERPRETATION_RATE_LIMITED") throw new ApiError(429, error.message);
     if (error.code === "AI_ENTITLEMENT_UNAVAILABLE") throw new ApiError(503, error.message);
@@ -167,7 +170,7 @@ async function interpretThrow(userId, sessionId, throwId, input = {}) {
       const status = error.status === 429 ? 429 : error.code.endsWith("TIMEOUT") ? 504 : 502;
       throw new ApiError(status, "Dịch vụ luận giải đang tạm thời bận. Hãy thử lại sau.", [{ code: error.code, ...(Number.isFinite(error.status) ? { providerStatus: error.status } : {}), ...(typeof error.model === "string" ? { model: error.model } : {}) }]);
     }
-    throw new ApiError(502, error.message, [{ code: error.code }]);
+    throw new ApiError(502, "Chưa thể xử lý lời luận. Vui lòng thử lại sau.");
   }
 }
 

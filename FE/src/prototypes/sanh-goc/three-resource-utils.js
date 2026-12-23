@@ -38,18 +38,34 @@ export function disposeThreeSceneResources(root) {
   }
 
   const textures = new Set();
+  const owned = new Set();
+  const collect = (value) => {
+    if (value?.isTexture && !value.isRenderTargetTexture && typeof value.dispose === 'function') {
+      textures.add(value);
+    }
+  };
+  collect(root.background);
+  collect(root.environment);
   root.traverse((node) => {
+    if (node.isInstancedMesh && typeof node.dispose === 'function') owned.add(node);
+    if (node.isLight && typeof node.shadow?.dispose === 'function') owned.add(node.shadow);
     const nodeMaterials = Array.isArray(node?.material)
       ? node.material
       : node?.material ? [node.material] : [];
     for (const material of nodeMaterials) {
       if (!material) continue;
       for (const value of Object.values(material)) {
-        if (value?.isTexture && typeof value.dispose === 'function') textures.add(value);
+        collect(value);
+      }
+      for (const uniform of Object.values(material.uniforms ?? {})) {
+        const value = uniform?.value;
+        if (Array.isArray(value)) value.forEach(collect);
+        else collect(value);
       }
     }
   });
 
+  for (const resource of owned) resource.dispose();
   const disposed = disposeThreeObjectTree(root);
   for (const texture of textures) texture.dispose();
   return { ...disposed, textures: textures.size };

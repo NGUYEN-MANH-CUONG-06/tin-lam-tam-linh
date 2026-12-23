@@ -218,6 +218,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
         "Khám phá các bài viết sâu sắc về phong tục, tín ngưỡng và di sản ba miền.",
       icon: BookOpen,
       image: "/images/temple_bac_bo.jpg",
+      imageSet: "/images/temple_bac_bo-home-sm.webp 640w, /images/temple_bac_bo-home-lg.webp 1376w",
       onClick: onGoToCulture,
       buttonLabel: "Tìm bài viết",
     },
@@ -227,6 +228,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
         "Xem các bước chuẩn bị và lưu ý thực hành nghi lễ chu đáo theo nếp nhà.",
       icon: Compass,
       image: "/images/ritual_ram.jpg",
+      imageSet: "/images/ritual_ram-home-sm.webp 640w, /images/ritual_ram-home-lg.webp 1376w",
       onClick: onGoToRituals,
       buttonLabel: "Mở cẩm nang nghi lễ",
     },
@@ -236,6 +238,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
         "Lắng đọng tâm tư, thả lỏng thân tâm và tìm lại sự bình an nội tại.",
       icon: Flower2,
       image: "/images/zen_meditation.jpg",
+      imageSet: "/images/zen_meditation-home-sm.webp 640w, /images/zen_meditation-home-lg.webp 1264w",
       onClick: onGoToZen,
       buttonLabel: "Vào không gian thiền",
     },
@@ -615,13 +618,16 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
 
             <div className="md:col-span-5 p-4 sm:p-6 flex items-center justify-center">
               <div className="w-full aspect-[4/3] rounded-2xl overflow-hidden shadow-sm border border-amber-900/15 dark:border-amber-400/20 bg-surface-soft relative group">
-                <img
-                  src="/images/tea_bowl.jpg"
-                  alt="Chén trà trong không gian yên tĩnh thanh tịnh"
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-104 filter contrast-[0.96] brightness-[1.02]"
-                />
+                <picture className="contents">
+                  <source type="image/webp" srcSet="/images/tea_bowl-home-sm.webp 640w, /images/tea_bowl-home-lg.webp 1200w" sizes="auto, (min-width: 768px) 42vw, 100vw" />
+                  <img
+                    src="/images/tea_bowl.jpg"
+                    alt="Chén trà trong không gian yên tĩnh thanh tịnh"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-104 filter contrast-[0.96] brightness-[1.02]"
+                  />
+                </picture>
                 <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none" aria-hidden="true" />
                 {/* Làn khói trà bốc lên nhẹ nhàng */}
                 <div className="tea-steam-layer" aria-hidden="true">
@@ -732,13 +738,16 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
 
                   {activity.image && (
                     <div className="today-card-image-box">
-                      <img
-                        src={activity.image}
-                        alt={activity.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover transition-transform duration-500 hover:scale-103"
-                      />
+                      <picture className="contents">
+                        <source type="image/webp" srcSet={activity.imageSet} sizes="auto, (min-width: 1024px) 33vw, 100vw" />
+                        <img
+                          src={activity.image}
+                          alt={activity.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover transition-transform duration-500 hover:scale-103"
+                        />
+                      </picture>
                     </div>
                   )}
 

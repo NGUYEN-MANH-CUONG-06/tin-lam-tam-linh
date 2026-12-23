@@ -51,14 +51,26 @@ export function hasCompleteXamContent({ poem, interpretations, source, editorial
   );
 }
 
+function matchesOriginalApproval(card) {
+  const metadata = card.editorial_metadata;
+  const type = String(card.xam_type ?? "").trim();
+  const original = type.split(":")[0] === ORIGINAL_SYSTEM_ID ||
+    metadata?.systemId === ORIGINAL_SYSTEM_ID;
+  if (!original) return true;
+  return isOriginalXamMetadata(metadata)
+    && type === ORIGINAL_SYSTEM_ID + ":" + metadata.contentVersion
+    && (metadata.datasetVersion === undefined || metadata.datasetVersion === metadata.contentVersion)
+    && metadata.reviewStatus === "APPROVED"
+    && metadata.humanApproved === true;
+}
+
 export function isPublishableXamCard(card) {
   return (
     card?.active === true &&
     card?.verified === true &&
     card?.editorial_status === "PUBLISHED" &&
     !String(card?.xam_type || "").startsWith("PREVIEW:") &&
-    (card?.editorial_metadata?.systemId !== ORIGINAL_SYSTEM_ID
-      || (card.editorial_metadata.reviewStatus === "APPROVED" && card.editorial_metadata.humanApproved === true)) &&
+    matchesOriginalApproval(card) &&
     hasCompleteXamContent(card)
   );
 }

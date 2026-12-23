@@ -213,3 +213,112 @@ test("Guanyin CTC interpretation reuses structured Gemini safeguards and require
     cacheValue: async () => null, saveValue: async () => {}, generate: async () => { throw new Error("must not call"); },
   }), { code: "FORTUNE_NOT_VERIFIED" });
 });
+
+const budgetOptions = {
+  prompt:"demo", allowedSourceRefs:new Set(interpretation.sourceRefs),
+  model:"primary",fallbackModel:"backup",apiKey:"mock",groqKey:"mock",
+};
+const rejected = status => Object.assign(new Error("mock"), { status });
+const groqOk = () => Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify(interpretation)}}]});
+
+test("aborts a hung Gemini request and skips Groq after the shared deadline", async () => {
+  let signal, calls=0;
+  await assert.rejects(generateInterpretation({...budgetOptions, budgetMs:30,
+    generateContentImpl:({config})=>{ signal=config.abortSignal; return new Promise(()=>{}); },
+    groqFetchImpl:async()=>{calls++;return groqOk();}
+  }),{code:"GEMINI_TIMEOUT"});
+  assert.equal(signal.aborted,true);
+  assert.equal(calls,0);
+});
+
+test("deadline covers a hung Groq response body", async () => {
+  let signal;
+  await assert.rejects(generateInterpretation({...budgetOptions, apiKey:"",budgetMs:30,
+    groqFetchImpl:async(_,init)=>{signal=init.signal;return {ok:true,json:()=>new Promise(()=>{})};}
+  }),{code:"GROQ_TIMEOUT"});
+  assert.equal(signal.aborted,true);
+});
+
+test("latest permanent failure stops routing after primary 503", async () => {
+  const calls=[];
+  await assert.rejects(generateInterpretation({...budgetOptions,
+    generateContentImpl:async({model})=>{calls.push(model);throw rejected(model==="primary"?503:403);},
+    groqFetchImpl:async()=>{calls.push("groq");return groqOk();}
+  }),{code:"GEMINI_PERMISSION_DENIED"});
+  assert.deepEqual(calls,["primary","backup"]);
+});
+
+test("two transient failures allow just one Groq attempt", async () => {
+  const calls=[];
+  const result=await generateInterpretation({...budgetOptions,
+    generateContentImpl:async({model})=>{calls.push(model); throw rejected(503);},
+    groqFetchImpl:async()=>{calls.push("groq");return groqOk();}
+  });
+  assert.deepEqual(calls,["primary","backup","groq"]);
+  assert.equal(result.provider,"groq");
+});
+
+test("reserve time for Groq when a second Gemini call cannot fit", async () => {
+  const calls=[];
+  await generateInterpretation({...budgetOptions,budgetMs:3000,
+    generateContentImpl:async({model})=>{calls.push(model);throw rejected(503);},
+    groqFetchImpl:async()=>{calls.push("groq");return groqOk();}
+  });
+  assert.deepEqual(calls,["primary","groq"]);
+});
+
+test("invalid response does not trigger another provider", async () => {
+  let calls=0;
+  await assert.rejects(generateInterpretation({...budgetOptions,
+    generateContentImpl:async()=>({text:"broken"}),
+    groqFetchImpl:async()=>{calls++;return groqOk();}
+  }),{code:"GEMINI_INVALID_RESPONSE"});
+  assert.equal(calls,0);
+});
+
+test("no provider called with exhausted budget", async () => {
+  let calls=0;
+  await assert.rejects(generateInterpretation({...budgetOptions,budgetMs:0,
+    generateContentImpl:async()=>{calls++;return okResponse();},
+    groqFetchImpl:async()=>{calls++;return groqOk();}
+  }),{code:"GEMINI_TIMEOUT"});
+  assert.equal(calls,0);
+});
+
+test("each primary, fallback and Groq attempt reserves separately",async()=>{
+  const events=[];
+  await generateInterpretation({...budgetOptions,
+    mockReserve:async()=>{events.push("reserve");return true},
+    generateContentImpl:async p=>{events.push(p.model);throw rejected(503)},
+    groqFetchImpl:async()=>{events.push("groq");return groqOk()}
+  });
+  assert.deepEqual(events,["reserve","primary","reserve","backup","reserve","groq"]);
+});
+for(const slots of [0,1,2]) test("attempt cap stops routing at "+slots,async()=>{
+  let calls=0;
+  await assert.rejects(generateInterpretation({...budgetOptions,
+    mockReserve:async()=>calls<slots,
+    generateContentImpl:async()=>{calls++;throw rejected(503)},
+    groqFetchImpl:async()=>{calls++;return groqOk()}
+  }),{code:"READING_BUDGET_LIMIT"});
+  assert.equal(calls,slots);
+});
+test("counter outage blocks direct Groq",async()=>{
+  let calls=0;
+  await assert.rejects(generateInterpretation({...budgetOptions,apiKey:"",
+    mockReserve:async()=>{throw rejected(503)},
+    groqFetchImpl:async()=>{calls++;return groqOk()}
+  }),{code:"READING_BUDGET_UNAVAILABLE"});
+  assert.equal(calls,0);
+});
+test("late reservation cannot start a request after timeout",async()=>{
+  let resolve,calls=0;
+  const pending=new Promise(r=>{resolve=r});
+  await assert.rejects(generateInterpretation({...budgetOptions,budgetMs:25,
+    mockReserve:()=>pending,generateContentImpl:async()=>{calls++},
+    groqFetchImpl:async()=>{calls++;return groqOk()}
+  }),{code:"READING_BUDGET_UNAVAILABLE"});
+  resolve(true);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(calls,0);
+});

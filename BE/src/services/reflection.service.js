@@ -31,14 +31,17 @@ function hasFullOriginalXamPool(cards) {
 
 async function listXamCatalogForRequest(input, region, configuredCatalogType) {
   const catalogType = arguments.length >= 3 ? configuredCatalogType : env.XIN_XAM_CATALOG_TYPE;
-  if (input.region === "Toàn quốc" && catalogType) {
-    // A configured system pool intentionally ignores the question topic for drawing.
+  const nationwide = input.region === "Toàn quốc";
+  if (nationwide && catalogType?.startsWith("TLTL_ORIGINAL_100_V1:")) {
+    // Topic affects interpretation only for the complete national original edition.
     const cards = await xinXamRepository.listCatalog(catalogType, region);
-    if (catalogType.startsWith("TLTL_ORIGINAL_100_V1:") && !hasFullOriginalXamPool(cards)) return [];
-    return cards;
+    return hasFullOriginalXamPool(cards) ? cards : [];
   }
-  if (input.region === "Toàn quốc") return xinXamRepository.listUnifiedCatalog(input.topic);
-  return xinXamRepository.listCatalog(`${region}:${input.topic}`, region);
+  const cards = nationwide && !catalogType
+    ? await xinXamRepository.listUnifiedCatalog(input.topic)
+    : await xinXamRepository.listCatalog(nationwide ? catalogType : `${region}:${input.topic}`, region);
+  // Availability and drawing must use the same final selection.
+  return filterCardsByTopic(cards, input.topic);
 }
 
 function fortuneGroup(level) {
@@ -200,8 +203,7 @@ async function drawXam(userId, input) {
     );
   }
 
-  const candidateCards = filterCardsByTopic(cards, input.topic);
-  const card = selectUniformXamCard(candidateCards.length > 0 ? candidateCards : cards);
+  const card = selectUniformXamCard(cards);
 
   if (!userId) {
     const drawId = randomUUID();
@@ -486,13 +488,18 @@ async function interpretXam(userId, drawId, input) {
         if (!draw.ai_explanation) return null;
         try { return JSON.parse(draw.ai_explanation); } catch { return null; }
       },
-      saveValue: async (value) => {
-        const updated = await xinXamRepository.saveInterpretation(drawId, userId, value);
-        if (updated.count !== 1) throw new ApiError(404, "Không tìm thấy lượt xin xăm.");
+      db: require("../config/prisma"),
+      saveValue: async (value, tx) => {
+        const updated = await tx.xin_xam_draws.updateMany({
+          where: { id: drawId, user_id: userId, xin_xam_id: draw.xin_xam_id, ai_explanation: draw.ai_explanation },
+          data: { ai_explanation: value },
+        });
+        return updated.count === 1;
       },
     });
   } catch (error) {
     if (error instanceof ApiError) throw error;
+    if (error.code === "READING_UNAUTHORIZED") throw new ApiError(403, "Tài khoản không còn quyền luận giải.");
     if (error.code === "INVALID_INTERPRETATION_INPUT") throw new ApiError(400, error.message);
     if (error.code === "FORTUNE_NOT_VERIFIED") throw new ApiError(409, error.message);
     if (error.code === "INTERPRETATION_RATE_LIMITED") throw new ApiError(429, error.message);
@@ -502,7 +509,7 @@ async function interpretXam(userId, drawId, input) {
       const status = error.status === 429 ? 429 : error.code.endsWith("TIMEOUT") ? 504 : 502;
       throw new ApiError(status, "Dịch vụ luận giải đang tạm thời bận. Hãy thử lại sau.", [{ code: error.code, ...(Number.isFinite(error.status) ? { providerStatus: error.status } : {}), ...(typeof error.model === "string" ? { model: error.model } : {}) }]);
     }
-    throw new ApiError(502, error.message, [{ code: error.code }]);
+    throw new ApiError(502, "Chưa thể xử lý lời luận. Vui lòng thử lại sau.");
   }
 }
 

@@ -89,7 +89,7 @@ async function findInterpretation(sessionId, userId, throwId, client = prisma) {
 }
 
 async function saveInterpretation(sessionId, userId, throwId, value, client = prisma) {
-  return client.$transaction(async (transaction) => {
+  const write = async (transaction) => {
     await transaction.$queryRawUnsafe(
       'SELECT "id" FROM "xin_keo_sessions" WHERE "id" = $1::uuid AND "user_id" = $2::uuid FOR UPDATE',
       sessionId,
@@ -99,15 +99,17 @@ async function saveInterpretation(sessionId, userId, throwId, value, client = pr
       where: { id: sessionId, user_id: userId },
       select: { ai_explanation: true },
     });
-    if (!session) return null;
+    if (!session || !await transaction.xin_keo_throws.findFirst({ where: { id: throwId, session_id: sessionId }, select: { id: true } })) return null;
     const interpretations = parseInterpretations(session.ai_explanation);
+    if (interpretations[throwId]) return null;
     interpretations[throwId] = value;
     await transaction.xin_keo_sessions.update({
       where: { id: sessionId },
       data: { ai_explanation: JSON.stringify({ version: 1, interpretations }) },
     });
     return value;
-  });
+  };
+  return client === prisma ? client.$transaction(write) : write(client);
 }
 
 module.exports = { createSession, findSession, listSessions, createThrowAndUpdateSession, findInterpretation, saveInterpretation };

@@ -1,3 +1,5 @@
+import "../styles/XamMotion.css";
+import { XamTube } from "../components/XamTube";
 import React, { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
@@ -38,7 +40,9 @@ import {
   loadXinXamOptions,
   type XinXamAvailability,
 } from "../data/reflectionService";
-import { ApiError } from "../lib/api";
+import { XamReading } from "../components/XamReading";
+import { canReadDraw } from "../lib/xamReading";
+import { ApiError, getSessionGeneration, isSessionCurrent } from "../lib/api";
 import { isPublishableXamCard, normalizeXamPoemLines } from "../../../shared/xin-xam-publication.mjs";
 
 export type XinXamDrawResult = XinXamResult & {
@@ -84,6 +88,20 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
   savedXamList,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const readingTitle = useRef<HTMLHeadingElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current !== step && step !== 3) {
+      stepHeading.current?.focus({ preventScroll: true });
+    }
+    previousStep.current = step;
+    if (step === 3 && readingTitle.current) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      readingTitle.current.focus({ preventScroll: true });
+    }
+  }, [step]);
+
   const [isZenMode, setIsZenMode] = useState(false);
   const [selectedRegion, setSelectedRegion] = useState<string>("");
   const [topicOptions, setTopicOptions] = useState<string[]>([]);
@@ -102,16 +120,20 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
   const [availabilityAttempt, setAvailabilityAttempt] =
     useState(0);
 
+  const [catalogAttempt, retryCatalog] = useState(0);
   useEffect(() => {
     let active = true;
+    setAvailabilityError("");
+    setAvailabilityLoading(true);
     void loadXinXamOptions()
       .then(({ topics, regions, defaultRegion }) => {
         if (!active) return;
+        if (!topics.length || !regions.length) throw new Error("Empty catalog");
         setTopicOptions(topics);
         setSelectedTopic((current) => topics.includes(current) ? current : topics[0] || "");
         setSelectedRegion((current) => regions.includes(current)
           ? current
-          : defaultRegion || regions[0] || "");
+          : regions.includes(defaultRegion) ? defaultRegion : regions[0]);
       })
       .catch(() => {
         if (!active) return;
@@ -122,7 +144,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [catalogAttempt]);
 
   useEffect(() => {
     if (!selectedTopic) return;
@@ -181,13 +203,20 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
   // Step 2 Interactive States
   const [drawPhase, setDrawPhase] = useState<"idle" | "shaking" | "dropped">("idle");
   const [isShaking, setIsShaking] = useState(false);
-  const [isGentleMotion, setIsGentleMotion] = useState(true);
   const [showGuideModal, setShowGuideModal] = useState(false);
 
   // Step 3 State
   const [isActionDone, setIsActionDone] = useState(false);
+  const [readingSession, setReadingSession] = useState(-1);
   const [currentDrawId, setCurrentDrawId] =
     useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const saveOwner = useRef<symbol | null>(null);
+  useEffect(() => {
+    setSaving(false);
+    setSaveError("");
+    return () => { saveOwner.current = null; };
+  }, [currentDrawId, isLoggedIn]);
   const [saveError, setSaveError] = useState("");
   const [drawNotice, setDrawNotice] = useState("");
 
@@ -212,7 +241,60 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
   const [currentResult, setCurrentResult] = useState<XinXamResult | null>(null);
   const lastSelectedTopicRef = useRef(selectedTopic);
 
+  const [soundOn, setSoundOn] = useState(true);
+  const audio = useRef<AudioContext | null>(null);
+  const silence = () => {
+    const ctx = audio.current;
+    audio.current = null;
+    if (ctx && ctx.state !== "closed") void ctx.close().catch(() => {});
+  };
+
+  // Hai tần số cộng hưởng ngắn cho mỗi lần thẻ tre va nhau.
+  const strike = (ctx: AudioContext, at: number, pitch: number, level: number) => {
+    for (const ratio of [1, 2.36]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.setValueAtTime(pitch * ratio, at);
+      osc.frequency.exponentialRampToValueAtTime(pitch * ratio * .93, at + .04);
+      gain.gain.setValueAtTime(.0001, at);
+      gain.gain.linearRampToValueAtTime(level / ratio, at + .002);
+      gain.gain.exponentialRampToValueAtTime(.0001, at + .085 / ratio);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + .09);
+    }
+  };
+
+  const playBambooRattle = (reduced: boolean) => {
+    silence();
+    if (!soundOn || !window.AudioContext) return;
+    try {
+      const ctx = new AudioContext();
+      audio.current = ctx;
+      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      const start = ctx.currentTime;
+      for (let i = 0; i < (reduced ? 1 : 6); i++) {
+        const at = start + (reduced ? .01 : .164 + i * .25);
+        strike(ctx, at, 680 + (i * 71) % 220, .064);
+        strike(ctx, at + .019, 1030 - i * 31, .041);
+        strike(ctx, at + .042, 492 + i * 23, .036);
+      }
+    } catch { silence(); }
+  };
+
+  const playStickRisenSound = () => {
+    const ctx = audio.current;
+    if (!ctx) return;
+    try {
+      if (ctx.state !== "running") return silence();
+      strike(ctx, ctx.currentTime, 725, .06);
+      strike(ctx, ctx.currentTime + .075, 1180, .05);
+      window.setTimeout(() => { if (audio.current === ctx) silence(); }, 230);
+    } catch { silence(); }
+  };
+
   const cancelDrawRequest = () => {
+    silence();
     drawRequestVersionRef.current += 1;
 
     drawRequestControllerRef.current?.abort();
@@ -269,6 +351,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
       cancelDrawRequest();
 
       setIsRequestingDraw(false);
+      silence();
       setIsShaking(false);
       setDrawPhase("idle");
     }
@@ -280,54 +363,6 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
       cancelDrawRequest();
     };
   }, []);
-
-  const playBambooRattle = () => {
-    try {
-      const AudioContextType = window.AudioContext;
-      if (!AudioContextType) return;
-      const context = new AudioContextType();
-      const startAt = context.currentTime;
-      for (let index = 0; index < 14; index += 1) {
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        const at = startAt + index * 0.1;
-        oscillator.type = "triangle";
-        oscillator.frequency.setValueAtTime(580 + Math.random() * 260, at);
-        gain.gain.setValueAtTime(0.065, at);
-        gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-        oscillator.start(at);
-        oscillator.stop(at + 0.055);
-      }
-      window.setTimeout(() => { void context.close(); }, 1800);
-    } catch {
-      // Âm thanh là bổ trợ; thao tác vẫn dùng được khi trình duyệt chặn Web Audio.
-    }
-  };
-
-  const playStickRisenSound = () => {
-    try {
-      const AudioContextType = window.AudioContext;
-      if (!AudioContextType) return;
-      const context = new AudioContextType();
-      const startAt = context.currentTime;
-      const osc = context.createOscillator();
-      const gain = context.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(520, startAt);
-      osc.frequency.exponentialRampToValueAtTime(880, startAt + 0.12);
-      gain.gain.setValueAtTime(0.055, startAt);
-      gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.3);
-      osc.connect(gain);
-      gain.connect(context.destination);
-      osc.start(startAt);
-      osc.stop(startAt + 0.32);
-      window.setTimeout(() => { void context.close(); }, 500);
-    } catch {
-      // Âm thanh là bổ trợ.
-    }
-  };
 
   const handleStartDraw = async () => {
     if (step !== 2) return;
@@ -366,12 +401,13 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     setDrawNotice("");
     setSaveError("");
 
-    playBambooRattle();
+
 
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
 
+    playBambooRattle(reducedMotion);
     if (!reducedMotion) {
       try {
         navigator.vibrate?.([50, 35, 50, 35, 70]);
@@ -380,6 +416,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
       }
     }
 
+    const drawSession = getSessionGeneration();
     const minShakeMs = reducedMotion ? 200 : 1500;
 
     drawRequestTimeoutRef.current = setTimeout(() => {
@@ -399,16 +436,23 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
         ),
         new Promise<void>((resolve) => {
           drawTimerRef.current = setTimeout(() => {
-            drawTimerRef.current = null;
+            if (version === drawRequestVersionRef.current) {
+              drawTimerRef.current = null;
+              setIsShaking(false);
+            }
             resolve();
           }, minShakeMs);
         }),
       ]);
       remote = result;
     } catch (error) {
-      // Lượt đã bị hủy hoặc thay thế: không cập nhật UI.
       if (version !== drawRequestVersionRef.current) return;
+      if (drawTimerRef.current !== null) {
+        clearTimeout(drawTimerRef.current);
+        drawTimerRef.current = null;
+      }
 
+      silence();
       setIsShaking(false);
       setDrawPhase("idle");
       setDrawNotice(
@@ -437,6 +481,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     if (version !== drawRequestVersionRef.current) return;
 
     if (controller.signal.aborted) {
+      silence();
       setIsShaking(false);
       setDrawPhase("idle");
       setDrawNotice(
@@ -448,9 +493,9 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
       return;
     }
 
-    const poemLines = normalizeXamPoemLines(remote.poem || "");
+    const poemLines = normalizeXamPoemLines(remote?.poem || "");
 
-    const publishable = isPublishableXamCard({
+    const publishable = remote && isPublishableXamCard({
       active: remote.active,
       verified: remote.verified,
       editorial_status: remote.editorialStatus,
@@ -464,7 +509,10 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
       ],
     });
 
-    if (!publishable) {
+    if (!publishable || !remote.originalContent || !remote.interpretation) {
+      silence();
+      setIsShaking(false);
+      setDrawPhase("idle");
       setDrawNotice(
         "Lượt xin xăm chưa thể hoàn tất. Bạn hãy thử lại sau.",
       );
@@ -528,7 +576,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
           desc: remote.originalContent.advice,
         },
 
-        ...(remote.aiExplanation
+        ...(remote.aiExplanation?.content?.trim()
           ? [
               {
                 title: "Gợi ý do AI tạo",
@@ -559,6 +607,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     setIsShaking(false);
     setDrawPhase("dropped");
     setCurrentResult(chosen);
+    setReadingSession(drawSession);
     setCurrentDrawId(nextDrawId);
     requestLockRef.current = false;
 
@@ -580,20 +629,15 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     }
   };
 
-  const beginHeldDraw = (event: React.PointerEvent<HTMLElement>) => {
-    event.preventDefault();
-    if (requestLockRef.current || isShaking || drawTimerRef.current !== null) return;
-    void handleStartDraw();
-  };
-
-  const cancelHeldDraw = () => {
-    // Không ngắt quãng để đảm bảo trải nghiệm quẻ xăm liền mạch, trọn vẹn
-  };
-
-  const handleKeyboardDraw = (event: React.MouseEvent<HTMLElement>) => {
-    if (!requestLockRef.current && !isShaking && drawPhase !== "dropped") {
+  const activateDraw = () => {
+    if (!requestLockRef.current && !isShaking && drawTimerRef.current === null)
       void handleStartDraw();
-    }
+  };
+
+  const openTube = () => {
+    if (requestLockRef.current || isRequestingDraw) return;
+    if (drawPhase === "dropped" && currentResult) setStep(3);
+    else activateDraw();
   };
 
   const isCardSaved =
@@ -604,7 +648,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
     );
 
   const handleSaveResult = async () => {
-    if (isCardSaved) return;
+    if (isCardSaved || saveOwner.current) return;
 
     setSaveError("");
 
@@ -620,25 +664,20 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
       return;
     }
 
-    let saved = false;
-
+    const owner = Symbol();
+    saveOwner.current = owner;
+    setSaving(true);
     try {
-      saved = await onSaveToAccount({
-        ...currentResult,
-        drawId: currentDrawId,
-      }) === true;
+      const ok = await onSaveToAccount({ ...currentResult, drawId: currentDrawId });
+      if (saveOwner.current === owner && isLoggedIn && !ok)
+        setSaveError("Chưa lưu được quẻ. Bạn hãy thử lại.");
     } catch {
-      setSaveError("Chưa lưu được thẻ. Bạn hãy thử lại.");
-      return;
-    }
-
-    if (saved) return;
-
-    // Với khách, callback của App chuyển sang đăng nhập.
-    if (isLoggedIn) {
-      setSaveError(
-        "Chưa lưu được thẻ trên trình duyệt này. Bạn hãy thử lại."
-      );
+      if (saveOwner.current === owner) setSaveError("Chưa lưu được quẻ. Bạn hãy thử lại.");
+    } finally {
+      if (saveOwner.current === owner) {
+        saveOwner.current = null;
+        setSaving(false);
+      }
     }
   };
 
@@ -673,7 +712,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
             <button
               type="button"
               className="ml-2 font-semibold underline underline-offset-2"
-              onClick={() => setAvailabilityAttempt((value) => value + 1)}
+              onClick={() => selectedRegion && selectedTopic ? setAvailabilityAttempt(n=>n+1) : retryCatalog(n=>n+1)}
             >
               Thử lại
             </button>
@@ -701,7 +740,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
           <div className="min-h-[58vh] flex flex-col justify-between">
             <div>
               {/* Top Breadcrumb & Step Badge */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 text-xs text-muted">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5 text-xs text-muted">
                 <div className="flex items-center gap-2">
                   <span
                     onClick={onBackToExperienceHome}
@@ -713,7 +752,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                   <span className="text-accent font-semibold">Xin xăm văn hóa</span>
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                   {onGoToWish && (
                     <button
                       onClick={onGoToWish}
@@ -732,11 +771,11 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
 
               {/* Heading & Subtitle */}
               <div className="mb-6 text-left">
-                <h1 className="page-title mb-3">
-                  Chọn một điều bạn muốn chiêm nghiệm
+                <h1 ref={stepHeading} tabIndex={-1} className="font-display font-bold text-ink text-[clamp(1.75rem,4vw,2.75rem)] leading-tight mb-2">
+                  Bạn đang băn khoăn điều gì?
                 </h1>
                 <p className="text-sm sm:text-base text-muted leading-relaxed max-w-2xl m-0">
-                  Lắng lòng suy ngẫm về phương diện bạn đang trăn trở nhất lúc này để đón nhận lời gửi gắm chân thành từ quẻ xăm.
+                  Lắng lòng và chọn một chủ đề. Bạn có thể viết thêm câu hỏi để lời luận giải sát với điều mình quan tâm.
                 </p>
               </div>
 
@@ -744,39 +783,40 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
               <fieldset className="min-w-0 mb-6">
                 <legend className="mb-3.5 text-xs font-semibold uppercase tracking-wider text-accent flex items-center gap-1.5">
                   <Compass className="w-3.5 h-3.5" />
-                  <span>Phương diện tâm nguyện</span>
+                  <span>Chọn chủ đề</span>
                 </legend>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {availabilityLoading && !topicOptions.length && <p role="status" className="py-3 text-sm text-muted">Đang tải chủ đề…</p>}
+                <div className="grid grid-cols-2 min-[880px]:grid-cols-4 gap-2 sm:gap-3">
                   {topicOptions.map((topic) => {
                     const isSelected = selectedTopic === topic;
                     return (
                       <label
                         key={topic}
-                        className={`flex min-h-16 cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 transition-all shadow-2xs ${
+                        className={`relative flex min-w-0 cursor-pointer justify-center rounded-2xl border px-2 py-4 transition-colors focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 ${
                           isSelected
-                            ? "border-accent bg-accent/8 ring-2 ring-accent/20 text-accent font-semibold shadow-xs"
-                            : "border-line bg-surface hover:border-accent/30 text-ink"
+                            ? "border-accent bg-accent/10 text-accent shadow-sm"
+                            : "border-line bg-surface hover:border-accent/60 text-ink"
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                        <span className="flex flex-col items-center gap-2 text-center">
+                          <span className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${
                             isSelected
                               ? "bg-accent/15 text-accent"
                               : "bg-surface-soft text-muted"
                           }`}>
                             {topic === "Học tập" ? (
-                              <BookOpen className="w-4 h-4" />
+                              <BookOpen className="w-5 h-5" />
                             ) : topic === "Công việc" ? (
-                              <Briefcase className="w-4 h-4" />
+                              <Briefcase className="w-5 h-5" />
                             ) : topic === "Gia đình" ? (
-                              <Home className="w-4 h-4" />
+                              <Home className="w-5 h-5" />
                             ) : (
-                              <Flower2 className="w-4 h-4" />
+                              <Flower2 className="w-5 h-5" />
                             )}
                           </span>
-                          <span className="text-sm font-semibold truncate">{topic}</span>
-                        </div>
+                          <span className="font-display text-base font-bold leading-5 [overflow-wrap:anywhere]">{topic}</span>
+                        </span>
 
                         <input
                           type="radio"
@@ -784,7 +824,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                           value={topic}
                           checked={isSelected}
                           onChange={() => setSelectedTopic(topic)}
-                          className="h-4 w-4 shrink-0 accent-accent"
+                          className="absolute right-2 top-2 h-4 w-4 accent-accent"
                         />
                       </label>
                     );
@@ -794,39 +834,32 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
 
               <div className="mb-6 space-y-2">
                 <label htmlFor="xin-xam-reflection-question" className="block text-xs font-bold uppercase tracking-wider text-accent">
-                  Câu hỏi muốn chiêm nghiệm <span className="font-normal normal-case tracking-normal text-muted">(không bắt buộc)</span>
+                  Câu hỏi của bạn <span className="font-normal normal-case tracking-normal text-muted">(không bắt buộc)</span>
                 </label>
                 <textarea
-                  id="xin-xam-reflection-question"
+                  id="xin-xam-reflection-question" aria-describedby="xam-privacy"
                   rows={3}
                   maxLength={2000}
                   value={reflectionQuestion}
                   onChange={(event) => setReflectionQuestion(event.target.value)}
-                  placeholder="Bạn đang băn khoăn điều gì trong phương diện đã chọn?"
-                  className="w-full rounded-xl border border-line bg-surface p-3 text-sm text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  placeholder="Ví dụ, mình nên cân nhắc điều gì trước khi quyết định?"
+                  className="w-full rounded-xl border border-line bg-surface p-4 text-base text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                 />
-                <p className="text-xs text-muted">Câu hỏi được gửi đến máy chủ để tạo luận giải; vui lòng không nhập thông tin nhạy cảm.</p>
+                <div className="flex flex-wrap justify-between gap-2 text-xs text-muted">
+                  <p id="xam-privacy">Câu hỏi được gửi đến máy chủ để tạo luận giải. Vui lòng bỏ qua thông tin nhạy cảm.</p>
+                  <span className="tabular-nums">{reflectionQuestion.length}/2000</span>
+                </div>
               </div>
 
-              {/* Selection Summary Callout Box */}
-              <Card className="p-5 rounded-2xl bg-surface border border-line flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 shadow-2xs">
-                <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-accent mb-1 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>TÂM NGUYỆN CỦA BẠN</span>
-                  </div>
-                  <div className="text-lg font-bold text-ink mb-1 font-display">
-                    Bạn đã chọn:{" "}
-                    <span className="text-accent underline decoration-accent/40 underline-offset-4">
-                      {selectedTopic}
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted italic">
-                    ✦ Gợi ý: Hãy giữ hơi thở nhẹ nhàng và tâm thế thả lỏng trước khi rút thẻ xăm.
+              <Card className="rounded-2xl border border-line bg-surface p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <Flower2 className="w-6 h-6 text-accent shrink-0" aria-hidden="true" />
+                  <div>
+                    <div className="font-display text-lg font-bold text-accent">{selectedTopic || "Chọn chủ đề"}</div>
+                    <p className="text-sm text-muted">Hít thở chậm trước khi rút thẻ.</p>
                   </div>
                 </div>
-
-                <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto shrink-0">
+                <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full lg:w-auto">
                   {onBackToExperienceHome && (
                     <button
                       type="button"
@@ -834,7 +867,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                       className="w-full sm:w-auto h-12 px-5 rounded-full border border-line/80 bg-surface hover:bg-surface-soft text-ink/80 text-sm font-medium inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-2xs"
                     >
                       <ArrowLeft className="w-4 h-4" />
-                      <span>Quay lại Trải nghiệm</span>
+                      <span>Quay lại</span>
                     </button>
                   )}
 
@@ -848,7 +881,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                     }}
                     className={`w-full sm:w-auto h-12 px-6 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-sm ${
                       canContinueDraw
-                        ? "bg-accent text-white hover:bg-accent/90 hover:shadow-md"
+                        ? "bg-action text-white hover:bg-action-hover hover:shadow-md"
                         : "bg-surface-soft text-muted border border-line cursor-not-allowed opacity-60"
                     }`}
                   >
@@ -858,6 +891,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                 </div>
               </Card>
 
+              {availabilityLoading && selectedTopic && <p role="status" className="mt-3 text-sm text-muted">Đang kiểm tra thẻ xăm…</p>}
               {!availabilityLoading &&
                 !availabilityError &&
                 availabilityMatchesSelection &&
@@ -928,21 +962,29 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                 </button>
               </div>
 
-              <h1 className="page-title mb-2 text-2xl sm:text-3xl text-ink font-display">
+              <h1 ref={stepHeading} tabIndex={-1} className="page-title mb-2 text-2xl sm:text-3xl text-ink font-display">
                 Lắng lòng và rút một thẻ xăm
               </h1>
               <p className="text-xs sm:text-sm text-muted leading-relaxed max-w-md mx-auto">
                 Giữ hơi thở chậm rãi, tĩnh tâm trong một khoảnh khắc ngắn để đón nhận thông điệp phù hợp hôm nay.
               </p>
+              <button type="button" aria-pressed={soundOn} aria-label="Âm thanh thẻ tre"
+                className="mt-2 min-h-11 rounded-full border border-line bg-surface px-4 text-sm text-ink hover:border-accent"
+                onClick={() => {
+                  if (soundOn) silence();
+                  setSoundOn(!soundOn);
+                }}>
+                Âm thanh thẻ tre · {soundOn ? "Bật" : "Tắt"}
+              </button>
             </div>
 
             {/* Center Altar: Sacred Space with Focused Vertical Footprint */}
             <div className="max-w-xl mx-auto py-1 sm:py-2 text-center relative mb-8">
               {/* Concentric Circle Aura Motif */}
-              <div className="relative w-64 h-64 sm:w-72 sm:h-72 mx-auto mb-3 flex items-center justify-center">
+              <div className="relative w-full max-w-64 h-64 sm:max-w-72 sm:h-72 mx-auto mb-3 flex items-center justify-center">
                 {/* Golden/Warm Ambient Aura */}
                 <div
-                  className={`absolute inset-0 rounded-full transition-all duration-700 pointer-events-none blur-2xl ${
+                  className={`tltl-halo absolute inset-0 rounded-full transition-all duration-700 pointer-events-none blur-2xl ${
                     drawPhase === "dropped"
                       ? "bg-gradient-to-b from-amber-400/25 via-amber-500/15 to-transparent scale-110"
                       : isShaking
@@ -959,221 +1001,95 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                   <div
                     role="button"
                     tabIndex={0}
-                    onPointerDown={beginHeldDraw}
-                    onPointerUp={cancelHeldDraw}
-                    onPointerCancel={cancelHeldDraw}
-                    onPointerLeave={cancelHeldDraw}
-                    onClick={handleKeyboardDraw}
+                    aria-label={drawPhase === "dropped" ? `Mở thẻ số ${currentResult?.stickNumber}` : "Lắc ống xăm"}
+                    aria-disabled={isShaking || isRequestingDraw}
+                    onClick={openTube}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        void handleStartDraw();
+                        if (!event.repeat) openTube();
                       }
                     }}
-                    className={`relative flex flex-col items-center select-none touch-none ${
+                    className={`tltl-tube relative flex flex-col items-center select-none touch-manipulation rounded-3xl focus-visible:outline-2 focus-visible:outline-accent ${
                       isShaking
-                        ? "anim-xam-up-down cursor-wait"
+                        ? "tltl-rock cursor-wait"
+                        : isRequestingDraw ? "cursor-wait"
                         : "hover:scale-105 active:scale-95 transition-transform duration-300 cursor-pointer"
                     }`}
                     title={
                       isShaking
-                        ? "Đang lắc xăm lên xuống..."
+                        ? "Đang lắc ống xăm…"
+                        : isRequestingDraw ? "Đang chờ xác nhận thẻ…"
                         : drawPhase === "dropped"
-                        ? `Thẻ số ${currentResult?.stickNumber ?? "—"} đã nhô lên`
-                        : "Chạm hoặc giữ để lắc ống xăm"
+                        ? `Mở thẻ số ${currentResult?.stickNumber ?? "—"}`
+                        : "Chạm để lắc ống xăm"
                     }
                   >
-                    {/* 1. BÓ QUE XĂM: 13 que cắm san sát dày dặn trong miệng ống */}
-                    <div className="flex items-end justify-center -space-x-1 sm:-space-x-1.5 pointer-events-none relative z-10 px-2 overflow-visible">
-                      {[
-                        { num: "05", h: 84, rot: -7 },
-                        { num: "18", h: 90, rot: -5 },
-                        { num: "33", h: 86, rot: -4 },
-                        { num: "12", h: 93, rot: -3 },
-                        { num: "21", h: 88, rot: -2 },
-                        { num: "07", h: 95, rot: -1 },
-                        // QUE CHÍNH Ở GIỮA
-                        { isMain: true, num: currentResult?.stickNumber ?? "—", h: 98, rot: 0 },
-                        { num: "16", h: 95, rot: 1 },
-                        { num: "28", h: 88, rot: 2 },
-                        { num: "45", h: 93, rot: 3 },
-                        { num: "68", h: 86, rot: 4 },
-                        { num: "79", h: 90, rot: 5 },
-                        { num: "88", h: 84, rot: 7 },
-                      ].map((s, idx) => {
-                        const isChosen = s.isMain;
-                        return (
-                          <div
-                            key={idx}
-                            style={{
-                              height: `${s.h}px`,
-                              transform:
-                                isChosen && drawPhase === "dropped"
-                                  ? "translateY(-48px) rotate(0deg)"
-                                  : isChosen && isShaking
-                                  ? "translateY(-28px) rotate(0deg)"
-                                  : `rotate(${s.rot}deg)`,
-                              transformOrigin: "bottom center",
-                            }}
-                            className={`w-3.5 sm:w-4 rounded-t-sm flex flex-col overflow-hidden border border-[#8a5525] shadow-xs transition-all duration-500 ${
-                              isChosen && drawPhase === "dropped"
-                                ? "z-40 ring-2 ring-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.95)]"
-                                : isChosen
-                                ? "z-30"
-                                : "z-10"
-                            } ${
-                              isShaking && !isChosen
-                                ? idx % 2 === 0
-                                ? "anim-stick-bounce"
-                                : "anim-stick-bounce-alt"
-                                : ""
-                            }`}
-                          >
-                            {/* Nửa trên đỏ son chu sa */}
-                            <div
-                              className={`w-full h-1/2 flex items-center justify-center ${
-                                isChosen
-                                  ? "bg-gradient-to-b from-[#bd2626] to-[#871616]"
-                                  : "bg-[#9e2424]"
-                              }`}
-                            >
-                              {isChosen && drawPhase === "dropped" && (
-                                <div className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse shadow-xs" />
-                              )}
-                            </div>
-
-                            {/* Nửa dưới ngà tre khắc số mực đen rõ nét */}
-                            <div
-                              className={`w-full h-1/2 flex items-start justify-center pt-0.5 ${
-                                isChosen
-                                  ? "bg-gradient-to-b from-[#fffaf0] to-[#f5ead2]"
-                                  : "bg-[#f5ead2]"
-                              }`}
-                            >
-                              <span
-                                className={`[writing-mode:vertical-rl] leading-none ${
-                                  isChosen
-                                    ? "text-[10px] font-black text-[#7a141b] tracking-wider"
-                                    : "text-[8px] font-bold text-[#2b180d] opacity-90"
-                                }`}
-                              >
-                                {s.num}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* 2. THÂN ỐNG TRE HÌNH TRỤ CÓ ĐAI ĐỎ CHỮ VIỆT & CHỮ THƯ PHÁP "TÂM" */}
-                    <div
-                      className="w-34 sm:w-40 h-44 sm:h-48 rounded-2xl relative flex flex-col items-center justify-between p-0 z-20 overflow-hidden shadow-2xl border border-[#7a481d] -mt-3.5"
-                      style={{
-                        background:
-                          "linear-gradient(90deg, #965b25 0%, #c4833f 15%, #df9f58 35%, #f2be7e 50%, #d89852 68%, #ba7733 85%, #884d1c 100%)",
-                        boxShadow:
-                          "inset 2px 0 5px rgba(255,255,255,0.25), inset -2px 0 6px rgba(0,0,0,0.4), 0 16px 32px rgba(35,20,10,0.35)",
-                      }}
-                    >
-                      {/* Miệng Ống Tre & Đai Đỏ Chữ Việt */}
-                      <div className="w-full">
-                        <div className="w-full h-1.5 bg-[#663812] border-b border-[#d89750]/40" />
-
-                        <div className="w-full h-9 bg-gradient-to-r from-[#7a1518] via-[#a31f24] to-[#6e1114] border-y border-[#d4af37]/60 flex items-center justify-center shadow-inner">
-                          <span
-                            className="text-[11px] sm:text-xs font-serif font-bold tracking-[0.2em] uppercase"
-                            style={{ color: "#f8e192" }}
-                          >
-                            ✦ AN NHIÊN ✦
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Thân Ống Tre: Chữ Thư Pháp Quốc Ngữ "Tâm" Mực Đen Thuần Việt */}
-                      <div className="my-auto flex flex-col items-center justify-center select-none py-1">
-                        <span
-                          className="font-serif italic font-black text-4xl sm:text-5xl tracking-tight leading-none"
-                          style={{
-                            color: "#18100a",
-                            textShadow: "0 1px 2px rgba(255,230,190,0.35)",
-                            fontFamily: "var(--font-fraunces), serif",
-                          }}
-                        >
-                          Tâm
-                        </span>
-                        <span className="text-[9px] uppercase font-bold tracking-widest text-[#5c3716] mt-1">
-                          An Lạc
-                        </span>
-                      </div>
-
-                      {/* Đáy Ống Tre bo cong tự nhiên */}
-                      <div className="w-full h-3 bg-gradient-to-t from-[#5a300d] to-transparent rounded-b-2xl border-t border-[#462408]/30" />
-                    </div>
+                    <XamTube shaking={isShaking} result={drawPhase === "dropped" ? currentResult?.stickNumber : undefined} />
                   </div>
                 </div>
               </div>
 
               {/* Status Indicator & Action Section */}
+              <p role="status" className="sr-only">
+                {drawPhase === "dropped" && currentResult ? `Đã rút thẻ xăm số ${currentResult.stickNumber}.` : ""}
+              </p>
               <div className="space-y-3 mb-2">
                 {drawPhase === "dropped" ? (
-                  <div className="space-y-3">
+                  <div key="receipt" className="tltl-receipt space-y-3">
                     <div className="space-y-1">
                       <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent text-xs font-semibold uppercase tracking-wider">
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>Thẻ xăm đã ứng hiện</span>
+                        <span>Đã rút thẻ</span>
                       </div>
                       <h3 className="font-display font-bold text-xl sm:text-2xl text-ink">
                         Thẻ xăm số {currentResult?.stickNumber ?? "—"}
                       </h3>
                       <p className="text-xs sm:text-sm text-muted max-w-md mx-auto leading-relaxed">
-                        Thẻ tre đã nhô cao đón chào bạn. Mời bạn mở xem lời quẻ chiêm nghiệm và thông điệp dành riêng cho bạn.
+                        Chạm vào thẻ hoặc nhấn nút bên dưới để đọc lời quẻ.
                       </p>
                     </div>
 
                     <div className="flex flex-col items-center gap-2.5 w-full max-w-sm mx-auto pt-1">
                       <button
                         type="button"
-                        onClick={() => {
-                          setStep(3);
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
-                        className="w-full h-12 sm:h-13 px-6 rounded-full bg-accent hover:bg-accent/90 text-white font-semibold shadow-md hover:shadow-lg transition-all duration-300 inline-flex items-center justify-center gap-2.5 text-sm sm:text-base cursor-pointer hover:-translate-y-0.5 active:scale-95"
+                        onClick={() => setStep(3)}
+                        className="w-full h-12 sm:h-13 px-6 rounded-full bg-action hover:bg-action-hover text-white font-semibold shadow-md hover:shadow-lg transition-all duration-300 inline-flex items-center justify-center gap-2.5 text-sm sm:text-base cursor-pointer hover:-translate-y-0.5 active:scale-95"
                       >
                         <Sparkles className="w-4 h-4 text-amber-200 shrink-0" />
-                        <span>Xem chiêm nghiệm thẻ số {currentResult?.stickNumber ?? "—"}</span>
+                        <span>Đọc lời thẻ số {currentResult?.stickNumber ?? "—"}</span>
                         <ArrowRight className="w-4 h-4 shrink-0" />
                       </button>
 
                       <button
                         type="button"
-                        onPointerDown={beginHeldDraw}
-                        onClick={handleKeyboardDraw}
+                        onClick={activateDraw}
                         disabled={isRequestingDraw || isShaking}
-                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-line bg-surface hover:bg-surface-soft text-xs text-muted hover:text-ink font-medium transition-all cursor-pointer shadow-2xs"
+                        className="inline-flex items-center gap-1.5 px-4 min-h-11 rounded-full border border-line bg-surface hover:bg-surface-soft text-sm text-muted hover:text-ink font-medium transition-all cursor-pointer shadow-2xs"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Lắc lại thẻ khác</span>
+                        <span>Rút lại</span>
                       </button>
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <p className="text-xs sm:text-sm text-muted font-medium">
+                    <p role="status" className="text-xs sm:text-sm text-muted font-medium">
                       {isShaking
-                        ? "Đang lắng lòng lắc ống xăm, tâm thành ý tịnh…"
+                        ? "Hít thở chậm trong lúc lắc ống xăm…"
+                        : isRequestingDraw ? "Đang chờ máy chủ xác nhận thẻ. Bạn không cần lắc lại."
                         : "Chạm vào ống xăm hoặc nhấn nút để lắc quẻ"}
                     </p>
 
                     <div className="flex flex-col items-center justify-center gap-2.5">
                       <button
                         type="button"
-                        onPointerDown={beginHeldDraw}
-                        onClick={handleKeyboardDraw}
+                        onClick={activateDraw}
                         disabled={isRequestingDraw || isShaking}
                         className={`w-full sm:w-auto h-12 sm:h-13 px-8 rounded-full text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2.5 transition-all duration-300 shadow-md cursor-pointer select-none active:scale-95 ${
                           isShaking
-                            ? "bg-accent/80 text-white cursor-wait animate-pulse"
-                            : "bg-accent hover:bg-accent/90 text-white hover:shadow-lg hover:-translate-y-0.5"
+                            ? "tltl-wait bg-action text-white cursor-wait motion-safe:animate-pulse"
+                            : "bg-action hover:bg-action-hover text-white hover:shadow-lg hover:-translate-y-0.5"
                         }`}
                       >
                         <Sparkles className="w-4 h-4 text-amber-200 shrink-0" />
@@ -1181,7 +1097,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                           {isShaking
                             ? "Đang lắc ống xăm…"
                             : isRequestingDraw
-                              ? "Đang đón thẻ…"
+                              ? "Đang chờ xác nhận…"
                               : "Lắc ống xăm"}
                         </span>
                       </button>
@@ -1272,7 +1188,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span className="font-medium text-ink/80">Bảo mật & riêng tư tuyệt đối</span>
+                  <span className="font-medium text-ink/80">Chỉ nhập điều bạn muốn chia sẻ</span>
                 </div>
               </div>
             </Card>
@@ -1283,7 +1199,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
             BƯỚC 3: KẾT QUẢ CHIÊM NGHIỆM (IMAGE 3)
            ========================================================================= */}
         {step === 3 && currentResult && (
-          <div className={`transition-all duration-300 ${isZenMode ? "xinxam-zen-container" : ""}`}>
+          <div className={`tltl-reading transition-all duration-300 ${isZenMode ? "xinxam-zen-container" : ""}`}>
             {/* Top Consolidated Breadcrumb & Step Badge */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-muted mb-6 pb-3.5 border-b border-line/80">
               <nav aria-label="Breadcrumb" className="flex items-center gap-2 flex-wrap">
@@ -1309,10 +1225,11 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  aria-pressed={isZenMode}
                   onClick={() => setIsZenMode((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all cursor-pointer shadow-2xs ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all cursor-pointer shadow-2xs ${
                     isZenMode
-                      ? "bg-accent text-white border-accent shadow-xs"
+                      ? "bg-action text-white border-accent shadow-xs"
                       : "bg-surface hover:bg-surface-soft border-line text-ink hover:border-accent/40"
                   }`}
                   title={isZenMode ? "Trở về chế độ thông thường" : "Chế độ tĩnh tâm (Tối ưu không gian đọc quẻ, giảm phân tán)"}
@@ -1332,7 +1249,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
 
                 <div className="flex items-center gap-2 uppercase font-medium text-xs text-muted">
                   <span className="w-2 h-2 rounded-full bg-action inline-block" />
-                  <span>BƯỚC 3 / 3 • {currentResult.sealText}</span>
+                  <span>Bước 3 / 3 · Chiêm nghiệm</span>
                 </div>
               </div>
             </div>
@@ -1345,23 +1262,25 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                 <span className="text-line">•</span>
                 <span className="text-muted font-normal lowercase">vạn sự tùy duyên</span>
               </div>
-              <h1 className="page-title mb-3 text-2xl sm:text-3xl lg:text-4xl text-ink font-display tracking-tight font-bold">
-                Lời gửi gắm từ Thẻ xăm số {currentResult.stickNumber}
+              <h1 ref={readingTitle} tabIndex={-1} className="page-title mb-3 text-2xl sm:text-3xl lg:text-4xl text-ink font-display tracking-tight font-bold">
+                Thẻ xăm số {currentResult.stickNumber}
               </h1>
-              <p className="text-base sm:text-lg text-muted leading-relaxed max-w-2xl font-serif">
-                Quẻ xăm hướng tâm bạn về phương diện{" "}
-                <strong className="text-accent font-semibold underline decoration-accent/40 underline-offset-4">
-                  {currentResult.topic.toLowerCase()}
-                </strong>
-                {currentResult.insight ? ` — ${currentResult.insight}. Giữ tâm an định để đón nhận điều lành và thấu suốt bài học phía trước.` : " — Hướng về sự tĩnh tâm và sáng tỏ trong tâm hồn."}
+              <p className="text-base text-muted">
+                Chủ đề bạn chọn · <strong className="text-accent">{currentResult.topic}</strong>
               </p>
+              {currentResult.reflectionQuestion?.trim() && (
+                <details className="mt-3 max-w-2xl rounded-xl border border-line bg-surface px-4 text-left">
+                  <summary className="cursor-pointer py-3 text-sm font-semibold text-ink">Xem lại câu hỏi của bạn</summary>
+                  <p className="pb-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-muted">{currentResult.reflectionQuestion}</p>
+                </details>
+              )}
             </div>
 
             {/* Two Column Layout: Sacred Bamboo Slip & Literary Essay (Balanced 6-6 Grid) */}
             <div className={`grid grid-cols-1 lg:grid-cols-12 ${isZenMode ? "gap-10" : "gap-8"} mb-12 items-start`}>
               {/* Left Column (6 columns): The Sacred Parchment Bamboo Slip + Quick Actions (Sticky on desktop) */}
               <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-24 self-start">
-                <div className="xinxam-sacred-card p-6 sm:p-7 relative overflow-hidden text-center flex flex-col justify-between min-h-[500px]">
+                <div className="xinxam-sacred-card p-5 sm:p-7 relative overflow-hidden text-center rounded-3xl bg-surface border border-amber-700/30 shadow-sm bg-gradient-to-b from-amber-400/10 via-transparent to-amber-600/5">
                   {/* Subtle decorative corner marks (inset 14px) */}
                   <div className="absolute top-3.5 left-3.5 w-4 h-4 border-t-2 border-l-2 border-amber-800/30 dark:border-amber-400/40 rounded-tl-sm pointer-events-none" />
                   <div className="absolute top-3.5 right-3.5 w-4 h-4 border-t-2 border-r-2 border-amber-800/30 dark:border-amber-400/40 rounded-tr-sm pointer-events-none" />
@@ -1370,76 +1289,78 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
 
                   {/* Card Header */}
                   <div className="relative z-10">
-                    <div className="flex items-center justify-between text-xs uppercase tracking-wider text-muted font-medium mb-4 border-b border-line/60 pb-3">
+                    <div className="flex flex-wrap gap-2 items-center justify-between text-xs uppercase tracking-wider text-muted font-medium mb-4 border-b border-line/60 pb-3">
                       <span className="flex items-center gap-1.5 font-semibold text-accent font-serif tracking-wider">
                         <span className="w-1.5 h-1.5 rounded-full bg-accent" />
-                        <span>DI SẢN TRUYỀN THỐNG</span>
+                        <span>Thẻ chiêm nghiệm</span>
                       </span>
                       <span className="text-[11px] font-semibold text-muted tracking-widest uppercase">
                         {currentResult.region}
                       </span>
                     </div>
 
-                    <div className="text-xs font-bold uppercase tracking-[0.25em] text-accent/90 mb-1.5 font-serif">
-                      THẺ SỐ {currentResult.stickNumber}
-                    </div>
-
                     <h2 className="section-title text-xl sm:text-2xl leading-snug mb-5 text-ink font-display font-bold">
-                      {currentResult.title}
+                      Lời thơ
                     </h2>
 
                     {/* 4-Line Poem in Center with traditional parchment aesthetic & breathing room */}
-                    <div className="relative -mx-4 sm:mx-0 lg:-mx-7 mt-6 mb-6 min-h-[240px] py-7 px-4 sm:px-6 rounded-2xl bg-gradient-to-b from-amber-500/[0.08] via-amber-500/[0.02] to-amber-500/[0.06] border border-amber-900/15 dark:border-amber-400/20 shadow-inner flex flex-col justify-center">
+                    <div className="relative -mx-4 sm:mx-0 mt-4 mb-5 py-5 px-1 sm:px-4 rounded-2xl bg-gradient-to-b from-amber-500/[0.08] via-amber-500/[0.02] to-amber-500/[0.06] border border-amber-900/15 dark:border-amber-400/20 shadow-inner flex flex-col justify-center">
                       {/* Decorative lotus watermark with rounded clipping */}
                       <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none flex items-center justify-center">
                         <Flower2 className="w-48 h-48 text-accent opacity-[0.04] dark:opacity-[0.06]" />
                       </div>
 
-                      {/* Fully visible floating badge (unclipped) */}
-                      <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3.5 py-0.5 rounded-full bg-surface border border-amber-900/25 dark:border-amber-400/35 text-[10.5px] font-serif font-bold text-accent tracking-widest uppercase shadow-2xs z-20 whitespace-nowrap select-none">
-                        ✦ Lời Thơ Xăm ✦
-                      </div>
 
-                      <div className="font-serif italic font-medium text-[14px] sm:text-[15.5px] text-ink leading-loose text-center space-y-2 relative z-10 pt-1 select-text px-2">
-                        <p className="m-0 tracking-normal whitespace-nowrap overflow-hidden text-ellipsis">“{currentResult.poem.line1}</p>
-                        <p className="m-0 tracking-normal whitespace-nowrap overflow-hidden text-ellipsis">{currentResult.poem.line2}</p>
-                        <p className="m-0 tracking-normal whitespace-nowrap overflow-hidden text-ellipsis">{currentResult.poem.line3}</p>
-                        <p className="m-0 tracking-normal whitespace-nowrap overflow-hidden text-ellipsis">{currentResult.poem.line4}”</p>
+                      <div className="font-serif font-medium text-[14px] min-[375px]:text-base sm:text-lg text-ink leading-relaxed text-center space-y-2 text-balance relative z-10 select-text">
+                        <p className="m-0 tracking-normal whitespace-normal [overflow-wrap:anywhere]">“{currentResult.poem.line1}</p>
+                        <p className="m-0 tracking-normal whitespace-normal [overflow-wrap:anywhere]">{currentResult.poem.line2}</p>
+                        <p className="m-0 tracking-normal whitespace-normal [overflow-wrap:anywhere]">{currentResult.poem.line3}</p>
+                        <p className="m-0 tracking-normal whitespace-normal [overflow-wrap:anywhere]">{currentResult.poem.line4}”</p>
                       </div>
                     </div>
                   </div>
 
                   {/* Card Bottom: Traditional Seal & Insight */}
                   <div className="relative z-10 pt-4 border-t border-line/60 flex items-center justify-between text-xs text-muted">
-                    <div className="text-left">
-                      <div className="text-[11px] uppercase tracking-wider text-muted font-serif">Ý niệm</div>
-                      <div className="font-semibold text-ink text-xs sm:text-sm">Tự soi chiếu</div>
-                    </div>
+                    <span className="text-left text-sm font-medium text-ink">{currentResult.topic}</span>
 
                     {/* Red Traditional Lacquer Stamp */}
-                    <div className="w-16 h-16 rounded-2xl border-2 border-[#b82e2e]/40 p-1 flex items-center justify-center rotate-[-3deg] shadow-xs bg-accent/5">
+                    <div className="w-16 h-16 shrink-0 rounded-2xl border-2 border-[#b82e2e]/40 p-1 flex items-center justify-center rotate-[-3deg] shadow-xs bg-accent/5">
                       <div className="w-full h-full rounded-xl bg-gradient-to-br from-[#9c1d25] via-[#85161d] to-[#6d0f14] border border-[#f3cca0]/60 flex flex-col items-center justify-center text-[#faebd7] font-serif font-bold text-[11px] leading-tight shadow-inner select-none">
-                        <span className="tracking-widest">{currentResult.sealText.split(" ")[0]}</span>
-                        <span className="tracking-widest">{currentResult.sealText.split(" ")[1] || "NIỆM"}</span>
+                        <span data-xam-seal="" className="text-center text-[10px] leading-4">{currentResult.sealText}</span>
                       </div>
                     </div>
 
-                    <div className="text-right">
-                      <div className="text-[11px] uppercase tracking-wider text-muted font-serif">Ngụ ý thẻ</div>
-                      <div className="font-semibold text-accent text-xs sm:text-sm font-serif">
-                        {currentResult.insight}
-                      </div>
-                    </div>
+                    <span className="text-sm font-serif text-muted">Số {currentResult.stickNumber}</span>
                   </div>
                 </div>
 
                 <p className="px-2 text-xs text-muted/80 italic text-center font-serif">
-                  Di sản xăm tre văn hóa dân gian
+                  Lời quẻ gợi mở suy ngẫm, không dự đoán tương lai.
                 </p>
+                  {isCardSaved ? (
+                    <div className="w-full min-h-[44px] rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 select-none shadow-2xs px-3 py-2.5">
+                      <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>Đã lưu vào Góc của tôi</span>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="default"
+                      size="lg"
+                      onClick={handleSaveResult}
+                      disabled={saving} aria-busy={saving}
+                      className="w-full min-w-0 whitespace-nowrap px-4 font-semibold shadow-md transition-all active:scale-98"
+                    >
+                      <Bookmark className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        {saving ? "Đang lưu…" : isLoggedIn ? "Lưu vào Góc của tôi" : "Đăng nhập để lưu"}
+                      </span>
+                    </Button>
+                  )}
               </div>
 
               {/* Right Column (6 columns): Natural Cognitive Reading Flow */}
-              <div className="lg:col-span-6 space-y-7 text-ink">
+              <div className="lg:col-span-6 min-w-0 [overflow-wrap:anywhere] space-y-7 text-ink">
                 {/* 1. Một điều để ngẫm - ĐƯỢC ƯU TIÊN HÀNG ĐẦU */}
                 <section aria-labelledby="xam-reflection-title" className="space-y-4">
                   <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -1476,12 +1397,14 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                 
 
                 {/* 3. Bài học cuộc sống (Tips) - MỞ HOÀN TOÀN */}
+
+
                 {currentResult.tips.length > 0 && (
                   <section className="space-y-3.5">
                     <div className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-accent inline-block" />
                       <h3 className="font-display text-lg sm:text-xl font-semibold text-ink">
-                        Bài học chiêm nghiệm
+                        Gợi ý và lưu ý
                       </h3>
                     </div>
 
@@ -1489,18 +1412,27 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                       {currentResult.tips.map((tip, index) => (
                         <div
                           key={index}
-                          className="p-4 rounded-xl bg-surface border border-line/80 shadow-2xs space-y-1.5"
+                          className={tip.title === "Gợi ý do AI tạo"
+                            ? "sm:col-span-2 rounded-2xl border border-accent/30 bg-accent/5 p-5 space-y-3"
+                            : "rounded-xl border border-line bg-surface p-4 space-y-2"}
                         >
                           <h4 className="font-semibold text-sm text-ink">
                             {tip.title}
                           </h4>
-                          <p className="text-xs sm:text-sm text-muted leading-relaxed">
+                          <p className="whitespace-pre-line text-[15px] text-ink leading-relaxed">
                             {tip.desc}
                           </p>
                         </div>
                       ))}
                     </div>
                   </section>
+                )}
+
+                {currentDrawId && !currentResult.aiExplanation?.content?.trim() &&
+                  canReadDraw(import.meta.env.PROD, isLoggedIn, currentDrawId) &&
+                  isSessionCurrent(readingSession) && (
+                    <XamReading key={currentDrawId} generation={readingSession} drawId={currentDrawId}
+                      topic={currentResult.topic} question={currentResult.reflectionQuestion} />
                 )}
 
                 {/* 4. Thực hành an yên hôm nay */}
@@ -1574,31 +1506,14 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                 )}
 
                 <div className="space-y-3 pt-1">
-                  {isCardSaved ? (
-                    <div className="w-full min-h-[44px] rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 select-none shadow-2xs px-3 py-2.5">
-                      <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <span>Đã lưu vào Góc của tôi</span>
-                    </div>
-                  ) : (
-                    <Button
-                      variant="default"
-                      size="lg"
-                      onClick={handleSaveResult}
-                      className="w-full min-w-0 whitespace-nowrap px-4 font-semibold shadow-md transition-all active:scale-98"
-                    >
-                      <Bookmark className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        {isLoggedIn ? "Lưu vào Góc của tôi" : "Đăng nhập để lưu"}
-                      </span>
-                    </Button>
-                  )}
+
 
                   <Button
                     variant="outline"
                     size="lg"
                     onClick={() => {
                       returnToTopicSelection();
-                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
                     }}
                     className="w-full min-w-0 whitespace-nowrap px-4 text-ink bg-surface/70 hover:bg-surface-soft border-line/80 hover:border-accent/40 shadow-2xs"
                   >
@@ -1618,7 +1533,7 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                         </div>
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-accent font-serif">Nối quẻ với Xin keo</div>
-                          <div className="text-[11px] text-muted truncate">Gieo quẻ âm dương cầu chứng cho quẻ xăm này</div>
+                          <div className="text-xs text-muted whitespace-normal">Tiếp tục với thẻ xăm này</div>
                         </div>
                       </div>
                       <ArrowRight className="h-4 w-4 text-accent transition-transform group-hover:translate-x-1 shrink-0" />
