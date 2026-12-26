@@ -728,16 +728,17 @@ export default function App() {
           return;
         }
         const user = result.user;
-        const session = loadUserSessionState(user, todayDateString);
+        const restoredDay = new Date().toDateString();
+        const session = loadUserSessionState(user, restoredDay);
         const cornerData = await loadUserCornerData(user);
         if (!active) return;
 
         setCurrentUser(user);
         setUserCornerData(cornerData);
         setSelectedTopics(session.topics);
-        setIsCheckedIn(session.checkedIn);
+        setRecordedDay(session.checkedIn ? restoredDay : null);
         setSelectedMood(session.mood);
-        setIsActionDone(readActionDone(session.signalId, todayDateString, user?.email));
+        setIsActionDone(session.actionDone);
         setCurrentSignalId(session.signalId);
         setPendingMoodCheckInId(session.checkInId || null);
         setAnalyzedSignal(null);
@@ -785,7 +786,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [todayDateString, restoreAttempt]);
+  }, [restoreAttempt]);
 
 
   useEffect(() => {
@@ -800,9 +801,13 @@ export default function App() {
   );
 
   // Check-in theo tài khoản
-  const [isCheckedIn, setIsCheckedIn] = useState<boolean>(
-    initialSession.checkedIn,
+  // A new local day expires the check-in without restarting authentication.
+  const [recordedDay, setRecordedDay] = useState<string | null>(
+    initialSession.checkedIn ? todayDateString : null,
   );
+  const isCheckedIn = recordedDay === todayDateString;
+  const setIsCheckedIn = (checked: boolean) =>
+    setRecordedDay(checked ? todayDateString : null);
 
   // Mood theo tài khoản
   const [selectedMood, setSelectedMood] = useState<MoodKey>(initialSession.mood);
@@ -2793,6 +2798,20 @@ export default function App() {
     cornerHasCurrentResult &&
     cornerLoadState.status === "ready";
 
+  const savedToday = screen === "today" && currentUser && cornerReady &&
+    isCheckedIn && !publishedSignal && pendingMoodCheckInId && currentSignalId
+    ? userCornerData.signals.find(entry =>
+        entry.id === pendingMoodCheckInId &&
+        entry.signalId === currentSignalId &&
+        entry.contentStatus === "available" &&
+        typeof entry.createdAt === "number" &&
+        new Date(entry.createdAt).toDateString() === recordedDay &&
+        entry.mood === selectedMood &&
+        entry.signalSnapshot?.id === currentSignalId &&
+        entry.signalSnapshot.mood === selectedMood &&
+        entry.signalSnapshot.poem && entry.signalSnapshot.action)
+    : undefined;
+
   const cornerFailed =
     sessionResolved &&
     cornerHasCurrentResult &&
@@ -2936,13 +2955,15 @@ export default function App() {
                     memberName={currentUser?.name}
                     currentUserEmail={currentUser?.email}
                     onOpenFullCalendar={() => navigateTo("calendar")}
-                    signal={publishedSignal}
+                    signal={publishedSignal ?? savedToday?.signalSnapshot}
+                    savedMessage={Boolean(savedToday)}
                     isCheckedIn={isCheckedIn}
+                    checkInDay={recordedDay ?? undefined}
                     mood={selectedMood}
-                    isActionDone={isActionDone}
+                    isActionDone={savedToday?.actionDone ?? isActionDone}
                     onSelectMoodClick={() => navigateTo("mood")}
                     onViewSignalDetails={() =>
-                      publishedSignal
+                      savedToday ? handleOpenSavedSignal(savedToday.id) : publishedSignal
                         ? navigateTo("result", publishedSignal.id)
                         : navigateTo("mood")
                     }

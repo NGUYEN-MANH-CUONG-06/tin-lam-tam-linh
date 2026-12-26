@@ -35,7 +35,9 @@ interface TodayScreenProps {
   memberName?: string;
   onOpenFullCalendar: () => void;
   signal?: SignalData | null;
+  savedMessage?: boolean;
   isCheckedIn?: boolean;
+  checkInDay?: string;
   isActionDone?: boolean;
   mood?: MoodKey;
   onSelectMoodClick: () => void;
@@ -60,7 +62,9 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
   memberName,
   onOpenFullCalendar,
   signal,
-  isCheckedIn = false,
+  savedMessage = false,
+  isCheckedIn: recorded = false,
+  checkInDay,
   isActionDone = false,
   mood = "Chênh vênh",
   onSelectMoodClick,
@@ -124,12 +128,9 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
       ? "Chào buổi chiều"
       : "Chào buổi tối";
 
-  const timeSubtext =
-    currentHour < 12
-      ? "Khởi đầu ngày mới an tĩnh. Bạn muốn ghi nhận tâm trạng hay tìm kiếm một cẩm nang nghi lễ?"
-      : currentHour < 18
-      ? "Một khoảng lặng giữa ngày bận rộn để lắng đọng tâm tư và tái tạo năng lượng."
-      : "Dành cho mình vài phút thở chậm lại và an trú sau một ngày bộn bề.";
+  // The local clock can advance before the parent refreshes its session.
+  const isCheckedIn = recorded && (!checkInDay || checkInDay === today.toDateString());
+  const hasMessage = isCheckedIn && Boolean(signal);
 
   const timeHeroTag =
     currentHour < 12
@@ -383,15 +384,26 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             tabIndex={-1}
             className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-ink tracking-tight mb-2 flex items-center flex-wrap outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
           >
-            <span className="today-seal-badge" title="Dấu ấn An">
+            <span className="today-seal-badge" aria-hidden="true">
               安
             </span>
-            <span>{timeGreeting}{memberName?.trim() && (<>, <bdi>{memberName.trim()}</bdi></>)}</span>
+            <span className="text-2xl sm:text-4xl lg:text-5xl">
+              <span className={memberName?.trim() ? "block text-sm font-medium font-sans tracking-normal text-muted" : undefined}>{timeGreeting}</span>
+              {memberName?.trim() && <bdi>{memberName.trim()}</bdi>}
+            </span>
           </h1>
 
-          <p className="text-base text-muted leading-relaxed max-w-2xl">
-            {timeSubtext}
-          </p>
+          <button
+            type="button"
+            onClick={hasMessage ? onViewSignalDetails : onSelectMoodClick}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent focus-visible:outline-offset-4"
+          >
+            <Flower2 size={17} aria-hidden="true" />
+            {hasMessage
+              ? savedMessage ? "Xem lời nhắn đã lưu" : isActionDone ? "Xem lại lời nhắn" : "Đọc lời nhắn và thực hành"
+              : isCheckedIn ? "Cập nhật tâm trạng" : "Chọn cảm xúc hôm nay"}
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
           </div>}
           <div className="tltl-date">
               <div className="tltl-date-info">
@@ -583,7 +595,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
               >
                 <span className="today-btn-sheen" />
                 <span>
-                  {isActionDone
+                  {savedMessage ? "Xem lời nhắn đã lưu" : isActionDone
                     ? "Xem lại lời chiêm nghiệm"
                     : "Đọc tiếp và thực hành"}
                 </span>
@@ -613,18 +625,18 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent mb-3">
                 <Flower2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{guestHome ? "Một phút cho mình" : isCheckedIn ? "Lần check-in trước" : timeHeroTag}</span>
+                <span>{guestHome ? "Một phút cho mình" : isCheckedIn ? "Cảm xúc hôm nay" : timeHeroTag}</span>
               </div>
 
               <h2
                 id="today-checkin-title"
                 className="font-display text-2xl sm:text-3xl lg:text-4xl font-semibold text-ink leading-snug mb-3"
               >
-                {guestHome ? "Hôm nay bạn thấy thế nào?" : isCheckedIn ? "Bạn đang cảm thấy thế nào hôm nay?" : "Hôm nay bạn đang cảm thấy thế nào?"}
+                {guestHome ? "Hôm nay bạn thấy thế nào?" : isCheckedIn ? "Bạn đã ghi nhận cảm xúc hôm nay" : "Hôm nay bạn đang cảm thấy thế nào?"}
               </h2>
 
               <p className="text-base text-muted leading-relaxed max-w-lg mb-6">
-                {guestHome ? "Chọn cảm xúc gần nhất với bạn để nhận một lời nhắn và gợi ý nhỏ cho hôm nay." : "Chạm vào cảm xúc để nhận một thông điệp lắng đọng và một hành động nhỏ dịu dàng nuôi dưỡng tâm hồn bạn."}
+                {guestHome ? "Chọn cảm xúc gần nhất với bạn để nhận một lời nhắn và gợi ý nhỏ cho hôm nay." : isCheckedIn ? "Nếu cảm xúc đã thay đổi, bạn có thể cập nhật ngay tại đây." : "Chọn cảm xúc gần nhất với bạn để nhận một lời nhắn và một việc nhỏ có thể làm hôm nay."}
               </p>
 
               <div>
