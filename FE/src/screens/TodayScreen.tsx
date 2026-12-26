@@ -51,6 +51,8 @@ interface TodayScreenProps {
   onGoToGratitude: () => void;
   onGoToCultureMap: () => void;
   onGoToAbout?: () => void;
+  onRegister?: () => void;
+  onLogin?: () => void;
 }
 
 export const TodayScreen: React.FC<TodayScreenProps> = ({
@@ -74,11 +76,42 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
   onGoToGratitude,
   onGoToCultureMap,
   onGoToAbout,
+  onRegister,
+  onLogin,
 }) => {
   const [bellRinging, setBellRinging] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+
+  // Refresh the local date and greeting at the next boundary or on return.
+  const [, refreshClock] = React.useReducer((tick: number) => tick + 1, 0);
+  useEffect(() => {
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const now = new Date();
+      const next = new Date(now);
+      const hour = now.getHours();
+      next.setHours(hour < 12 ? 12 : hour < 18 ? 18 : 24, 0, 0, 0);
+      timer = window.setTimeout(sync, Math.max(1, next.getTime() - now.getTime()));
+    };
+    function sync() {
+      if (!document.hidden) refreshClock();
+      schedule();
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
 
   const today = new Date();
   const currentHour = today.getHours();
@@ -329,18 +362,17 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
         {guestHome && (
           <section className="tltl-welcome" aria-labelledby="guest-title">
             <div>
-              <p className="tltl-kicker">Tin Lắm Tâm Linh</p>
+              <p className="tltl-kicker">Sảnh chùa 3D</p>
               <h1 id="guest-title" tabIndex={-1} className="font-display">Một khoảng lặng<br />giữa đời thường</h1>
-              <p className="tltl-lead">Bước vào sân chùa 3D, thỉnh một tiếng chuông và tìm hiểu những nghi lễ quen thuộc trong đời sống người Việt.</p>
+              <p className="tltl-lead">Dạo một vòng sân chùa, thỉnh chuông hoặc ghé chính điện dâng hương.</p>
               <div className="tltl-links">
-                <a href="/sanh">Qua cổng Tam Quan <ArrowRight size={17} aria-hidden="true" /></a>
-                <a href="/sanh?spawn=hall">Vào thẳng Chính Điện</a>
+                <a href="/sanh">Qua cổng tam quan <ArrowRight size={17} aria-hidden="true" /></a>
+                <a href="/sanh?spawn=hall">Vào thẳng chính điện</a>
               </div>
-              <button type="button" onClick={onGoToExperience}>Khám phá các trải nghiệm khác →</button>
+              <button type="button" onClick={onGoToExperience}>Xem trải nghiệm khác <ArrowRight size={16} aria-hidden="true" /></button>
             </div>
             <figure>
-              <img src="/images/sanh-home.webp" alt="Cổng Tam Quan nhìn về Chính Điện trong sảnh 3D" />
-              <figcaption>Sảnh chùa 3D</figcaption>
+              <img src="/images/sanh-home.webp" fetchPriority="high" alt="Từ cổng tam quan nhìn vào chính điện" />
             </figure>
           </section>
         )}
@@ -780,6 +812,30 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             })}
           </div>
         </section>
+        {guestHome && onRegister && onLogin && (
+          <section aria-labelledby="guest-account-title"
+            className="mt-8 flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-lg">
+              <h2 id="guest-account-title" className="font-display text-2xl font-semibold text-ink">
+                Nhật ký cảm xúc
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Tạo tài khoản để lưu nhật ký và xem lại cảm xúc theo ngày. Bạn vẫn có thể khám phá trang này mà không cần đăng nhập.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+              <button type="button" onClick={onRegister}
+                className="min-h-11 rounded-xl bg-[#8c2225] px-5 py-3 text-sm font-semibold text-white hover:underline focus-visible:outline-offset-4">
+                Tạo tài khoản
+              </button>
+              <button type="button" onClick={onLogin}
+                className="min-h-11 px-2 text-sm font-semibold text-accent underline underline-offset-4 focus-visible:outline-offset-4">
+                Đăng nhập
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Trust Banner / Lời cam kết minh bạch */}
         <section
           aria-labelledby="today-trust-badge"

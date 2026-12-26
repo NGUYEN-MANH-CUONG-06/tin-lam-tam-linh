@@ -759,11 +759,17 @@
 .tltl-welcome :is(a,button):hover { text-decoration:underline;text-underline-offset:4px }
 .tltl-welcome figure { position:relative;min-height:260px;margin:0 }
 .tltl-welcome img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover }
-.tltl-welcome figcaption { position:absolute;bottom:16px;left:16px;background:#211208df;color:#fff2d4;padding:7px 14px;border-radius:30px;font-size:.8rem }
+.tltl-welcome :is(a,button):focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: 3px;
+}
 @media(max-width:800px){
  .tltl-welcome { grid-template-columns:1fr }
- .tltl-welcome figure { grid-row:1;min-height:0;aspect-ratio:2/1 }
- .tltl-welcome>div { padding:20px }
+ .tltl-welcome figure { grid-row:1;min-height:0;aspect-ratio:5/3 }
+ .tltl-welcome>div { padding:clamp(16px,5vw,24px) }
+ .tltl-welcome h1 { font-size:clamp(1.625rem,8.2vw,2.25rem);margin:8px 0 12px;text-wrap:balance }
+ .tltl-links { margin-top:16px;gap:8px }
+ .tltl-welcome button { width:100%;margin-top:2px }
  .tltl-links a { flex:1 1 190px }
  .tltl-welcome .tltl-lead { font-size:.9375rem }
 }
@@ -802,7 +808,7 @@
   .tltl-shortcuts button { flex-direction:column;gap:5px;min-height:62px;font-size:.8125rem }
 }
 @media (max-width: 800px) {
-  .tltl-welcome figure { aspect-ratio:5/3 }
+  .tltl-welcome .tltl-lead { text-wrap:pretty }
   .tltl-welcome img { object-position:50% 52% }
 }
 @media (max-width: 680px) {

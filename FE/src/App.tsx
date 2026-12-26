@@ -2955,6 +2955,8 @@ export default function App() {
                     onGoToGratitude={() => navigateTo("gratitude")}
                     onGoToCultureMap={() => navigateTo("culture-map")}
                     onGoToAbout={() => navigateTo("about")}
+                    onRegister={() => navigateTo("register")}
+                    onLogin={() => navigateTo("login")}
                   />
                 )}
 
