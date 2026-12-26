@@ -1,4 +1,5 @@
-import { resetError, validPassword } from "../lib/resetFeedback";
+import { useVerificationWait } from "../hooks/useVerificationWait";
+import { parseResetPaste, resetError, validPassword } from "../lib/resetFeedback";
 import React, { useState, useRef, useEffect } from "react";
 import { requestPasswordReset, verifyResetCode, resetPassword } from "../data/authService";
 import {
@@ -47,12 +48,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [resending, setResending] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    if (!seconds) return;
-    const timer = window.setTimeout(() => setSeconds(seconds - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [seconds]);
+  const { remaining: seconds, startWait, resetWait } = useVerificationWait();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -169,7 +165,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
     setNoticeMessage("");
 
     const cleanEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (cleanEmail.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setErrorMessage("Vui lòng nhập địa chỉ email hợp lệ.");
       return;
     }
@@ -181,7 +177,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
         setErrorMessage("Hiện chưa thể gửi email khôi phục. Vui lòng thử lại sau hoặc liên hệ bộ phận hỗ trợ.");
         return;
       }
-      setSeconds(60);
+      startWait();
       setEmail(cleanEmail);
       setSubmitted(true); toast.success("Yêu cầu đã được tiếp nhận. Nếu email gắn với tài khoản và dịch vụ gửi thư xác nhận, mã sẽ được chuyển tới hộp thư.", "Kiểm tra hòm thư");
       setIsCodeVerified(false);
@@ -276,7 +272,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
       if (!result.deliveryConfigured) {
         setErrorMessage("Hiện chưa thể gửi email khôi phục. Vui lòng thử lại sau hoặc liên hệ bộ phận hỗ trợ.");
       } else {
-        setSeconds(60);
+        startWait();
         setCode("");
         setIsCodeVerified(false);
         setNoticeMessage("Yêu cầu gửi lại đã được tiếp nhận. Hãy dùng mã trong thư mới nhất. Mỗi phút chỉ gửi một mã.");
@@ -291,7 +287,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   };
 
   const handleResetToEmailStep = () => {
-    setSeconds(0);
+    resetWait();
     setSubmitted(false);
     setIsCodeVerified(false);
     setCode("");
@@ -550,7 +546,21 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                       autoFocus
                       disabled={isSubmitting}
                       value={code}
-                      onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      onPaste={(event) => {
+                        const parsed = parseResetPaste(event.clipboardData.getData("text"));
+                        if (parsed === undefined) return;
+                        event.preventDefault();
+                        if (parsed === null) {
+                          setErrorMessage("Hãy dán một mã gồm 6 chữ số.");
+                          return;
+                        }
+                        setCode(parsed);
+                        setErrorMessage("");
+                      }}
+                      onChange={(e) => {
+                        setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                        setErrorMessage("");
+                      }}
                       placeholder="Nhập 6 chữ số"
                       className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-ink placeholder:text-stone-400 focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-xs font-mono text-center text-lg tracking-[0.35em] font-bold disabled:opacity-60"
                     />

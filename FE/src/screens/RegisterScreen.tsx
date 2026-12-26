@@ -186,57 +186,36 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     if (errorMessage) registerPanelRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [errorMessage]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [attempted, setAttempted] = useState(false);
+  const cleanName = name.trim();
+  const cleanEmail = email.trim().toLowerCase();
+  const errors = {
+    name: !cleanName ? "Vui lòng nhập tên hiển thị." :
+      cleanName.length > 120 ? "Tên hiển thị tối đa 120 ký tự." : "",
+    email: !cleanEmail ? "Vui lòng nhập email." :
+      cleanEmail.length > 255 ? "Email tối đa 255 ký tự." :
+      !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(cleanEmail) || cleanEmail.includes("..") ||
+      cleanEmail.startsWith(".") || cleanEmail.includes(".@")
+        ? "Nhập email đúng định dạng, ví dụ tenban@example.com." : "",
+    password: passwordRequirementCount < passwordRequirements.length
+      ? "Mật khẩu chưa đủ các tiêu chí bên dưới." : "",
+    confirm: !confirmPassword ? "Vui lòng nhập lại mật khẩu." :
+      !confirmPasswordMatches ? "Mật khẩu chưa khớp." : "",
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-
-    // Chặn gửi lại trong lúc đăng ký hoặc chờ chuyển trang.
-    if (
-      isSubmitting || registerTimerRef.current !== null ||
-      redirectTimerRef.current !== null
-    ) {
-      return;
-    }
-
+    if (isSubmitting || registerTimerRef.current !== null || redirectTimerRef.current !== null) return;
     setErrorMessage("");
     setSuccessMessage("");
-
-    const cleanName = name.trim();
-    const cleanEmail = email.trim().toLowerCase();
+    setAttempted(true);
+    const first = errors.name ? "name" : errors.email ? "email" :
+      errors.password ? "password" : errors.confirm ? "confirm-password" : null;
+    if (first) {
+      e.currentTarget.querySelector<HTMLInputElement>("#register-" + first)?.focus();
+      return;
+    }
     const submittedPassword = password;
-
-    if (!cleanName) {
-      setErrorMessage("Vui lòng nhập tên hiển thị của bạn.");
-      return;
-    }
-
-    if (cleanName.length > 120) {
-      setErrorMessage("Tên hiển thị không được vượt quá 120 ký tự.");
-      return;
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      const msgEmail = "Vui lòng nhập địa chỉ email hợp lệ.";
-    setErrorMessage(msgEmail);
-      return;
-    }
-
-    if (
-      submittedPassword.length < 8 ||
-      !/[A-Z]/.test(submittedPassword) ||
-      !/[a-z]/.test(submittedPassword) ||
-      !/[0-9]/.test(submittedPassword)
-    ) {
-      const msgPass = "Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường và chữ số.";
-    setErrorMessage(msgPass);
-      return;
-    }
-
-    if (submittedPassword !== confirmPassword) {
-      const msgConfirm = "Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.";
-    setErrorMessage(msgConfirm);
-      return;
-    }
-
     setIsSubmitting(true);
 
     registerTimerRef.current = setTimeout(async () => {
@@ -445,19 +424,34 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 required
                 disabled={isSubmitting}
                 value={verificationCode}
-                onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                onPaste={(event) => {
+                  const text = event.clipboardData.getData("text").trim();
+                  const digits = text.replace(/[\s-]/g, "");
+                  if (/^\d{6}$/.test(digits)) {
+                    event.preventDefault();
+                    setVerificationCode(digits);
+                    setErrorMessage("");
+                  } else if (!/^\d{1,5}$/.test(text)) {
+                    event.preventDefault();
+                    setErrorMessage("Hãy dán một mã gồm 6 chữ số.");
+                  }
+                }}
+                onChange={(event) => {
+                  setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6));
+                  setErrorMessage("");
+                }}
                 placeholder="Nhập mã 6 chữ số"
-                className="w-full h-11 px-3.5 rounded-xl border border-stone-300/80 bg-stone-50/60 text-center text-lg tracking-[0.35em] text-ink placeholder:text-sm placeholder:tracking-normal focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 disabled:opacity-60"
+                className="w-full h-11 px-3.5 rounded-xl border border-stone-300/80 bg-stone-50/60 dark:bg-stone-900 dark:border-stone-600 text-center text-lg tracking-[0.35em] text-ink placeholder:text-sm placeholder:tracking-normal focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 disabled:opacity-60"
               />
               <button type="submit" disabled={isSubmitting || verificationCode.length !== 6} className="w-full h-11 rounded-xl bg-[#8f202b] text-white font-semibold disabled:opacity-60">
                 {isSubmitting && !resending ? "Đang xác minh..." : "Xác minh email"}
               </button>
-              <button type="button" onClick={() => void handleResendVerification()} disabled={isSubmitting || remaining > 0} className="w-full text-sm font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
+              <button type="button" onClick={() => void handleResendVerification()} disabled={isSubmitting || remaining > 0} className="w-full min-h-11 dark:text-amber-300 text-sm font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
                 {resending ? "Đang gửi lại…" : remaining ? `Gửi lại sau ${remaining}s` : "Gửi lại mã xác minh"}
               </button>
             </form>
           ) : (
-          <form onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
+          <form noValidate onChange={() => setErrorMessage("")} onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
             {/* Tên hiển thị */}
             <div>
               <label
@@ -470,6 +464,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 <User className="w-4 h-4 text-stone-400 group-focus-within:text-amber-600 dark:group-focus-within:text-amber-400 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="register-name"
+                  aria-invalid={attempted && Boolean(errors.name)}
+                  aria-describedby={attempted && errors.name ? "register-name-error" : undefined}
                   type="text"
                   required
                   maxLength={120}
@@ -481,6 +477,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                   className="w-full h-10.5 pl-10 pr-3.5 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-xs disabled:opacity-60"
                 />
               </div>
+              {attempted && errors.name && (
+                <p role="alert" id="register-name-error" className="mt-1 text-sm text-danger">{errors.name}</p>
+              )}
             </div>
 
             {/* Email */}
@@ -495,8 +494,10 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 <Mail className="w-4 h-4 text-stone-400 group-focus-within:text-amber-600 dark:group-focus-within:text-amber-400 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="register-email"
+                  aria-invalid={attempted && Boolean(errors.email)}
+                  aria-describedby={attempted && errors.email ? "register-email-error" : undefined}
                   type="email"
-                  autoComplete="email"
+                  autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
                   required
                   disabled={isSubmitting}
                   value={email}
@@ -505,6 +506,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                   className="w-full h-10.5 pl-10 pr-3.5 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-xs disabled:opacity-60"
                 />
               </div>
+              {attempted && errors.email && (
+                <p role="alert" id="register-email-error" className="mt-1 text-sm text-danger">{errors.email}</p>
+              )}
             </div>
 
             {/* Mật khẩu */}
@@ -519,10 +523,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 <Lock className="w-4 h-4 text-stone-400 group-focus-within:text-amber-600 dark:group-focus-within:text-amber-400 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="register-password"
+                  aria-invalid={attempted && Boolean(errors.password)}
+                  aria-describedby={attempted && errors.password ? "register-password-error register-password-help" : "register-password-help"}
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
                   required
-                  aria-describedby="register-password-help"
+                  autoCapitalize="none" spellCheck={false}
                   disabled={isSubmitting}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -539,6 +545,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {attempted && errors.password && (
+                <p role="alert" id="register-password-error" className="mt-1 text-sm text-danger">{errors.password}</p>
+              )}
               <div id="register-password-help" className="mt-2.5 rounded-xl border border-amber-900/10 dark:border-amber-400/15 bg-amber-50/50 dark:bg-stone-900/35 px-3 py-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[11px] font-medium text-stone-600 dark:text-stone-300">Yêu cầu mật khẩu</span>
@@ -589,7 +598,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                   autoComplete="new-password"
                   required
                   aria-describedby="register-confirm-password-help"
-                  aria-invalid={confirmPasswordHasInput && !confirmPasswordMatches}
+                  aria-invalid={(attempted || confirmPasswordHasInput) && Boolean(errors.confirm)}
                   disabled={isSubmitting}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -599,7 +608,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  aria-label={showConfirmPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  aria-label={showConfirmPassword ? "Ẩn mật khẩu xác nhận" : "Hiện mật khẩu xác nhận"}
                   disabled={isSubmitting}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 cursor-pointer disabled:opacity-50 transition-colors p-1"
                 >
@@ -615,7 +624,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                   ? confirmPasswordMatches
                     ? "Mật khẩu khớp."
                     : "Mật khẩu chưa khớp."
-                  : "Nhập lại mật khẩu để xác nhận."}
+                  : attempted ? errors.confirm : "Nhập lại mật khẩu để xác nhận."}
               </p>
             </div>
 

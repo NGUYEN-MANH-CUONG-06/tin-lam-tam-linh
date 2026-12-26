@@ -2157,6 +2157,7 @@ export default function App() {
   const handleSecurityComplete = (changed: boolean) => {
     beginSessionTransition();
     clearStoredUser();
+    window.dispatchEvent(new CustomEvent("tltl:local-session", { detail: "logout" }));
     finishLogout({ serverRevoked: true, pushDetached: true }, changed
       ? "Đã đổi mật khẩu và đăng xuất tất cả thiết bị. Vui lòng đăng nhập lại."
       : "Đã đăng xuất tất cả thiết bị.");

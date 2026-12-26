@@ -2,6 +2,64 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSessionApiClient } from "../src/lib/sessionApiClient.ts";
 
+test("blocked remember preference defaults to session-only and recovers", async () => {
+  const headers = [];
+  let blocked = true;
+  const client = createSessionApiClient({
+    baseUrl: "https://api.test",
+    rememberMe() {
+      if (blocked) throw new Error("Storage unavailable");
+      return true;
+    },
+    fetcher: async (_, init) => {
+      headers.push(new Headers(init.headers).get("x-remember-me"));
+      return ok({ accessToken: "fixture" });
+    },
+  });
+  assert.equal((await client.refreshAccessTokenState()).status, "authenticated");
+  blocked = false;
+  assert.equal((await client.refreshAccessTokenState()).status, "authenticated");
+  assert.deepEqual(headers, ["0", "1"]);
+});
+
+test("synchronous refresh failure releases pending request for a retry", async () => {
+  let attempts = 0;
+  const client = createSessionApiClient({
+    baseUrl: "https://api.test",
+    fetcher() {
+      if (++attempts === 1) throw new TypeError("offline");
+      return Promise.resolve(ok({ accessToken: "fixture" }));
+    },
+  });
+  assert.equal((await client.refreshAccessTokenState()).status, "unavailable");
+  assert.equal((await client.refreshAccessTokenState()).status, "authenticated");
+  assert.equal(attempts, 2);
+});
+
+test("concurrent refreshes share one request", async () => {
+  const pending = deferred();
+  let calls = 0;
+  const client = createSessionApiClient({
+    baseUrl: "https://api.test",
+    fetcher() { calls++; return pending.promise; },
+  });
+  const results = Promise.all(Array.from({ length: 10 }, () => client.refreshAccessTokenState()));
+  pending.resolve(ok({ accessToken: "fixture" }));
+  assert.ok((await results).every(r => r.status === "authenticated"));
+  assert.equal(calls, 1);
+});
+
+test("malformed refresh tokens leave the session retryable", async () => {
+  const values = ["  ", {}, "fixture"];
+  const client = createSessionApiClient({
+    baseUrl: "https://api.test",
+    fetcher: async () => ok({ accessToken: values.shift() }),
+  });
+  for (const status of ["unavailable", "unavailable", "authenticated"]) {
+    assert.equal((await client.refreshAccessTokenState()).status, status);
+  }
+});
+
 const deferred = () => {
   let resolve;
   const promise = new Promise((done) => { resolve = done; });

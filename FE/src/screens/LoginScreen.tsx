@@ -1043,15 +1043,31 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   }, [isSuccess, isIncenseLit]);
 
   // Xử lý submit email
-  const handleSubmit = (e: React.FormEvent) => {
+  const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isSubmitting || isSuccess) return;
 
     setErrorMessage("");
+    const emailInput = e.currentTarget.elements.namedItem("email") as HTMLInputElement;
+    const email = identifier.trim();
+    const errors = {
+      email: !email ? "Vui lòng nhập email."
+        : email.length > 255 || emailInput.validity.typeMismatch || !email.split("@")[1]?.includes(".")
+        ? "Nhập email đúng định dạng, ví dụ tenban@example.com." : "",
+      password: password ? "" : "Vui lòng nhập mật khẩu.",
+    };
+    setFieldErrors(errors);
+    if (errors.email || errors.password) {
+      const field = e.currentTarget.elements.namedItem(errors.email ? "email" : "password");
+      if (field instanceof HTMLInputElement) field.focus();
+      return;
+    }
     setAuthState("submitting");
 
     const timer = setTimeout(async () => {
-      const result = await loginAccount(identifier, password, rememberEmail);
+      const result = await loginAccount(email, password, rememberEmail);
       if (!result.success) {
         setAuthState("error");
         if (result.errorCode === "EMAIL_NOT_VERIFIED") {
@@ -1354,16 +1370,31 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={6}
-                disabled={isSubmitting}
+                disabled={isSubmitting || resending}
                 value={emailVerificationCode}
-                onChange={(event) => setEmailVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                onPaste={(event) => {
+                  const text = event.clipboardData.getData("text").trim();
+                  const digits = text.replace(/[\s-]/g, "");
+                  if (/^\d{6}$/.test(digits)) {
+                    event.preventDefault();
+                    setEmailVerificationCode(digits);
+                    setErrorMessage("");
+                  } else if (!/^\d{1,5}$/.test(text)) {
+                    event.preventDefault();
+                    setErrorMessage("Hãy dán một mã gồm 6 chữ số.");
+                  }
+                }}
+                onChange={(event) => {
+                  setEmailVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6));
+                  setErrorMessage("");
+                }}
                 placeholder="Nhập mã 6 chữ số"
-                className="w-full h-10 px-3 rounded-lg border border-stone-300 bg-white text-center tracking-[0.35em] text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                className="w-full h-11 px-3 rounded-lg border border-stone-300 bg-white dark:bg-stone-900 dark:border-stone-600 text-center tracking-[0.35em] text-ink focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
               <button type="submit" disabled={isSubmitting || resending || emailVerificationCode.length !== 6} className="w-full rounded-lg bg-[#8f202b] py-2 text-sm font-semibold text-white disabled:opacity-60">
                 {isSubmitting ? "Đang xác minh..." : "Xác minh email và đăng nhập"}
               </button>
-              <button type="button" onClick={() => void handleRequestEmailVerification()} disabled={isSubmitting || resending || remaining > 0} className="w-full text-xs font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
+              <button type="button" onClick={() => void handleRequestEmailVerification()} disabled={isSubmitting || resending || remaining > 0} className="w-full min-h-11 dark:text-amber-300 text-xs font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
                 {resending ? "Đang gửi lại…" : remaining ? `Gửi lại sau ${remaining}s` : "Gửi lại mã xác minh"}
               </button>
               {verificationNote && <p role="status" className="text-muted">{verificationNote}</p>}
@@ -1383,7 +1414,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
 
           {/* FORM NHẬP LIỆU GỌN GÀNG, ĐẸP MẮT */}
-          <form hidden={emailVerificationPending} onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
+          <form noValidate hidden={emailVerificationPending} onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
             <div>
               <label
                 htmlFor="login-email"
@@ -1396,16 +1427,30 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <input
                   id="login-email"
                   name="email"
-                  type="text"
+                  type="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   autoComplete="username"
                   required
                   disabled={isSubmitting}
                   value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+                  onChange={(e) => {
+                    setIdentifier(e.target.value);
+                    if (fieldErrors.email) setFieldErrors(prev => ({ ...prev, email: "" }));
+                    setErrorMessage("");
+                  }}
                   placeholder="tenban@domain.com"
-                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-2xs disabled:opacity-60"
+                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-2xs disabled:opacity-60"
                 />
               </div>
+              {fieldErrors.email && (
+                <p id="login-email-error" role="alert" className="mt-1 text-sm text-danger">
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1437,20 +1482,31 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   required
                   disabled={isSubmitting}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors(prev => ({ ...prev, password: "" }));
+                    setErrorMessage("");
+                  }}
                   placeholder="••••••••••••"
-                  className="w-full h-10 pl-9 pr-10 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-2xs disabled:opacity-60"
+                  className="w-full h-11 pl-9 pr-12 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-2xs disabled:opacity-60"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                   disabled={isSubmitting}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 cursor-pointer disabled:opacity-50 transition-colors p-1"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-xl text-stone-600 dark:text-stone-300 hover:text-amber-700 dark:hover:text-amber-400 cursor-pointer disabled:opacity-50 transition-colors p-1"
                 >
                   {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p id="login-password-error" role="alert" className="mt-1 text-sm text-danger">
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
 
             {/* Checkbox nhớ tài khoản / duy trì đăng nhập an tâm */}

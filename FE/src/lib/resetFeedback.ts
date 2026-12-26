@@ -1,5 +1,12 @@
 import { ApiError } from "./sessionApiClient.ts";
 
+// A partial digit string uses native insertion. Reject malformed paste without truncating it.
+export function parseResetPaste(text: string): string | null | undefined {
+  if (/^\d{1,5}$/.test(text)) return undefined;
+  const digits = text.replace(/[\s-]/g, "");
+  return /^\d{6}$/.test(digits) ? digits : null;
+}
+
 export function validPassword(password: string) {
   return password.length >= 8 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password);
 }

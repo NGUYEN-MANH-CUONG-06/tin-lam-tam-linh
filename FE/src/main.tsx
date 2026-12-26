@@ -3,6 +3,57 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
+import { beginSessionTransition } from "./lib/api";
+import { loadStoredUser } from "./data/authService";
+
+// A marker invalidates older views. No account data crosses tabs.
+const markerKey = "tltl:session-revision";
+function readMarker() {
+  try { return localStorage.getItem(markerKey); } catch { return null; }
+}
+let seenMarker = readMarker();
+let hasProfile = Boolean(loadStoredUser());
+let channel: BroadcastChannel | undefined;
+try { channel = new BroadcastChannel(markerKey); } catch { /* storage events still work */ }
+
+function invalidatePeer() {
+  if (!hasProfile) return;
+  hasProfile = false;
+  beginSessionTransition();
+  // Shared storage may already belong to the new account.
+  try {
+    sessionStorage.removeItem("tltl-current-user");
+    sessionStorage.removeItem("tltl-session-active");
+  } catch { /* still unmount the previous user interface */ }
+  window.dispatchEvent(new CustomEvent("tltl:session-ended", { detail: "peer" }));
+}
+function reconcileMarker() {
+  const current = readMarker();
+  if (!current || current === seenMarker) return;
+  seenMarker = current;
+  invalidatePeer();
+}
+window.addEventListener("storage", event => {
+  if (event.key === markerKey) reconcileMarker();
+});
+window.addEventListener("pageshow", reconcileMarker);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) reconcileMarker();
+});
+if (channel) channel.onmessage = event => {
+  if (event.data === "invalidate") invalidatePeer();
+};
+window.addEventListener("tltl:local-session", event => {
+  hasProfile = (event as CustomEvent).detail === "login";
+  try {
+    const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+    localStorage.setItem(markerKey, id);
+    seenMarker = id;
+  } catch {
+    try { channel?.postMessage("invalidate"); } catch { /* local action still completes */ }
+  }
+});
+
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 const EditorApp = lazy(() => import('./admin/EditorApp'));
 const currentPath = window.location.pathname;
@@ -17,7 +68,9 @@ const isEditorPath = currentPath === '/editor' || currentPath.startsWith('/edito
 const root = createRoot(document.getElementById('root')!);
 window.addEventListener("tltl:session-ended", event => {
   const reason = (event as CustomEvent).detail;
-  const message = reason === "inactive" ? "Tài khoản đang bị hạn chế. Vui lòng liên hệ bộ phận hỗ trợ."
+  hasProfile = false;
+  const message = reason === "peer" ? "Phiên đăng nhập đã thay đổi ở tab khác. Hãy về trang chủ để tiếp tục."
+    : reason === "inactive" ? "Tài khoản đang bị hạn chế. Vui lòng liên hệ bộ phận hỗ trợ."
     : reason === "role" ? "Quyền tài khoản đã thay đổi. Hãy tải lại để cập nhật quyền truy cập."
     : reason === "changed" ? "Phiên trên trình duyệt đã thay đổi. Thao tác vừa rồi chưa được gửi lại."
     : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.";

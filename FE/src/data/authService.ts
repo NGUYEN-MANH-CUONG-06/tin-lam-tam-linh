@@ -156,6 +156,7 @@ export async function loginAccount(email?: string, password?: string, rememberMe
     setAccessToken(data.accessToken);
     const user = toProfile(data.user);
     saveStoredProfile(user, rememberMe);
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("tltl:local-session", { detail: "login" }));
     return { success: true, user };
   } catch (error) {
     return { success: false, user: fallback, error: authError(error), errorCode: authErrorCode(error) };
@@ -175,6 +176,7 @@ export async function loginWithGoogle(credential: string, rememberMe = false): P
     setAccessToken(data.accessToken);
     const user = toProfile(data.user);
     saveStoredProfile(user, rememberMe);
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("tltl:local-session", { detail: "login" }));
     return { success: true, user };
   } catch (error) {
     return { success: false, user: fallback, error: authError(error) };
@@ -329,6 +331,7 @@ export async function logoutAccount(): Promise<{
     if (isSessionCurrent(session)) {
       completedGeneration = beginSessionTransition();
       clearStoredUser();
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("tltl:local-session", { detail: "logout" }));
     }
   }
   return {

@@ -1,4 +1,4 @@
-import { resetError, validPassword } from "../lib/resetFeedback";
+import { parseResetPaste, resetError, validPassword } from "../lib/resetFeedback";
 import React, { useState } from "react";
 import { KeyRound, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { resetPassword } from "../data/authService";
@@ -23,7 +23,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
     event.preventDefault();
     if (submitting) return;
     setError("");
-    if (!email.trim() || !/^\d{6}$/.test(code.trim())) {
+    if (!email.trim() || email.trim().length > 255 || !/^\d{6}$/.test(code.trim())) {
       setError("Vui lòng nhập email và mã xác minh gồm 6 chữ số.");
       return;
     }
@@ -149,7 +149,21 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ onBack
                   disabled={submitting}
                   required
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onPaste={(event) => {
+                    const parsed = parseResetPaste(event.clipboardData.getData("text"));
+                    if (parsed === undefined) return;
+                    event.preventDefault();
+                    if (parsed === null) {
+                      setError("Hãy dán một mã gồm 6 chữ số.");
+                      return;
+                    }
+                    setCode(parsed);
+                    setError("");
+                  }}
+                  onChange={(e) => {
+                    setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                    setError("");
+                  }}
                   placeholder="Nhập mã 6 chữ số"
                   className="w-full h-10.5 px-3.5 rounded-xl border border-stone-300/80 dark:border-stone-700/80 bg-stone-50/60 dark:bg-stone-900/60 text-sm text-ink text-center tracking-[0.3em] font-mono font-bold placeholder:text-stone-400 focus:outline-none focus:ring-3 focus:ring-amber-500/20 focus:border-amber-600 dark:focus:border-amber-400 focus:bg-white dark:focus:bg-stone-900 transition-all shadow-xs"
                 />
