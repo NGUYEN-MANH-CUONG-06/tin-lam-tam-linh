@@ -1,4 +1,5 @@
-﻿import { disposeThreeObjectTree, disposeThreeSceneResources } from './three-resource-utils.js';
+﻿import { createRockLod, selectRockRange } from './rock-lod.js';
+import { disposeThreeObjectTree, disposeThreeSceneResources } from './three-resource-utils.js';
 import { getFootPlantingPose, getFootPlantingStep, getHumanFootPose, getHumanUpperPose, getRitualPoseState, getGiftReactionBlend } from './three-gait-utils.js';
 import { getTempleRenderProfile } from './temple-render-quality.js';
 
@@ -36,12 +37,14 @@ if (enabled && stage && canvas) {
 }
 
 function gardenFilter(THREE) {
+  const rocks = createRockLod(THREE);
+  const cameraPos = new THREE.Vector3();
   const batches = [];
   const frustum = new THREE.Frustum();
   const projection = new THREE.Matrix4();
   const sphere = new THREE.Sphere();
   let total = 0, visible = 0, skipped = 0;
-  function add(mesh) {
+  function add(mesh, rock = false) {
     const local = [], matrix = new THREE.Matrix4();
     const geo = mesh.geometry;
     if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -51,23 +54,30 @@ function gardenFilter(THREE) {
       bound.radius += 0.15;
       local.push(bound);
     }
+    const originalTriangles = (geo.index || geo.attributes.position).count / 3;
     total += mesh.count;
-    batches.push({mesh, local, previous:local.map((_,i)=>i),
+    batches.push({mesh, local, lod:rock ? rocks.attach(geo) : null, previous:local.map((_,i)=>i),
       transforms:mesh.instanceMatrix.array.slice(), colors:mesh.instanceColor.array.slice(),
-      triangles:(geo.index || geo.attributes.position).count / 3});
+      triangles:originalTriangles});
   }
   function update(camera) {
     if (!batches.length) return;
     camera.updateWorldMatrix(true,false);
     projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projection);
+    camera.getWorldPosition(cameraPos);
     visible = skipped = 0;
-    for (const {mesh,local,previous,transforms,colors,triangles} of batches) {
+    for (const {mesh,local,previous,transforms,colors,triangles,lod} of batches) {
       mesh.updateWorldMatrix(true,false);
+      let nearest = Infinity;
       let n=0,dirty=false;
       for (let i=0;i<local.length;i++) {
         sphere.copy(local[i]).applyMatrix4(mesh.matrixWorld);
         if (!frustum.intersectsSphere(sphere)) continue;
+        if (lod?.ready) {
+          const distance = sphere.center.distanceTo(cameraPos) - sphere.radius;
+          nearest = Math.min(nearest, distance / Math.max(1, sphere.radius));
+        }
         if (previous[n] !== i) {
           mesh.instanceMatrix.array.set(transforms.subarray(i*16,i*16+16),n*16);
           mesh.instanceColor.array.set(colors.subarray(i*3,i*3+3),n*3);
@@ -80,12 +90,13 @@ function gardenFilter(THREE) {
         mesh.instanceMatrix.needsUpdate=true;
         mesh.instanceColor.needsUpdate=true;
       }
+      if (lod) skipped += selectRockRange(lod, nearest, n);
       mesh.count=n;
       visible+=n;
       skipped+=(local.length-n)*triangles;
     }
   }
-  return {add,update,stats:()=>({total,visible,excludedTriangles:skipped})};
+  return {add,update,loadRocks:rocks.load,dispose:rocks.dispose,stats:()=>({total,visible,excludedTriangles:skipped})};
 }
 
 function batchDetails(THREE, nodes, threadMaterial) {
@@ -128,7 +139,10 @@ function batchDetails(THREE, nodes, threadMaterial) {
 
 async function boot() {
   reportBootProgress(12, 'Đang khởi tạo không gian 3D…');
-  const THREE = await import('three');
+  const [THREE, { mergeGeometries }] = await Promise.all([
+    import('three'),
+    import('three/addons/utils/BufferGeometryUtils.js')
+  ]);
   const renderProfile = getTempleRenderProfile({
     devicePixelRatio: window.devicePixelRatio || 1,
     deviceMemory: navigator.deviceMemory,
@@ -6282,7 +6296,7 @@ async function boot() {
     instances.computeBoundingSphere();
 
     realisticGarden.add(instances);
-    gardenView?.add(instances);
+    gardenView?.add(instances, !isPlant);
   }
 
   // ===== TẢI MODEL =====
@@ -6524,6 +6538,7 @@ async function boot() {
 
       // Chỉ ẩn đá cũ sau khi tải thành công
       pondRocks.visible = false;
+      void gardenView?.loadRocks();
 
       console.log('Đã thay đá ven hồ bằng model PBR');
 
@@ -7422,7 +7437,7 @@ async function boot() {
 
   // ===== TỐI ƯU HIỆU NĂNG =====
 
-  function buildBambooInstances(
+  function buildBambooBatch(
     geometry,
     material,
     data
@@ -7452,10 +7467,25 @@ async function boot() {
     mesh.receiveShadow = geometry === bambooStemGeometry;
 
     mesh.computeBoundingSphere();
+    // Wind displaces tips in local XY by at most hypot(.103, .052).
+    // Max instance scale is below 1.25, hence the 0.16 world-space margin.
+    if (geometry === bambooBladeGeometry) mesh.boundingSphere.radius += 0.16;
 
     bambooGarden.add(mesh);
 
     return mesh;
+  }
+
+  function buildBambooInstances(geometry, material, data) {
+
+    const cells = new Map();
+    for (const item of data) {
+      const e = item.matrix.elements;
+      const key = (e[12] < 0 ? 'L' : 'R') + Math.floor((e[14] + 30) / 16);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(item);
+    }
+    for (const items of cells.values()) buildBambooBatch(geometry, material, items);
   }
 
   buildBambooInstances(
@@ -7476,7 +7506,7 @@ async function boot() {
     bambooBranches
   );
 
-  const bambooFoliage = buildBambooInstances(
+  buildBambooInstances(
     bambooBladeGeometry,
     bambooLeafMaterial,
     bambooLeaves
@@ -10228,7 +10258,7 @@ async function boot() {
     location.search
   );
 
-  function makeHumanAvatar(height = 1.55, hairStyle = 'long', model = 'original') {
+  function makeHumanAvatar(height = 1.55, hairStyle = 'long', model = 'original', npcLocks = null) {
     const isMaleModel = model === 'male';
     const root = new THREE.Group();
     // The altar is at -Z; turn the avatar away from the +Z camera so devotees face it.
@@ -10508,6 +10538,7 @@ async function boot() {
       lock.receiveShadow = true;
 
       head.add(lock);
+      npcLocks?.push(lock);
       return lock;
     }
 
@@ -11309,9 +11340,31 @@ async function boot() {
     avatar.root.position.y = (walking ? 0 : Math.sin(time*0.0015+avatar.phase)*0.012) - avatar.kneelBlend * 0.1;
     applyGiftThankYouGesture(avatar, time);
   }
+  function mergeNpcLocks(locks) {
+    for (const material of new Set(locks.map(lock => lock.material))) {
+      const parts = locks.filter(lock => lock.material === material);
+      if (parts.length < 2) continue;
+      const first = parts[0];
+      const geometry = mergeGeometries(parts.map(part => part.geometry));
+      if (!geometry) continue;
+      const merged = new THREE.Mesh(geometry, material);
+      merged.castShadow = first.castShadow;
+      merged.receiveShadow = first.receiveShadow;
+      first.parent.add(merged);
+      for (const part of parts) {
+        part.removeFromParent();
+        part.geometry.dispose();
+      }
+    }
+  }
+
   function makeDevotee(x, z, scale = 1, hairStyle = 'long') {
     const group=new THREE.Group();group.position.set(x,0.02,z);group.scale.setScalar(scale);world.add(group);
-    const avatar = makeHumanAvatar(1.42, hairStyle);
+    const locks = [];
+    const avatar = makeHumanAvatar(1.42, hairStyle, 'original', locks);
+    mergeNpcLocks(locks);
+    batchDetails(THREE, avatar.leftHand.children.slice());
+    batchDetails(THREE, avatar.rightHand.children.slice());
     group.add(avatar.root);
     devotees.push(group);devoteeAvatars.push(avatar);return group;
   }
@@ -16077,6 +16130,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
       world.remove(effect.object);
       disposeThreeObjectTree(effect.object);
     }
+    gardenView?.dispose();
     disposeThreeSceneResources(scene);
     renderer.dispose();
   }
