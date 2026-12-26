@@ -922,6 +922,30 @@ button {
   image-rendering: crisp-edges;
 }
 
+/* Center the artwork inside the transparent square without changing the asset. */
+.site-header .brand-mark {
+  overflow: hidden;
+}
+.site-header .brand-mark img {
+  flex: none;
+  width: auto;
+  max-width: none;
+  height: 132%;
+  transform: translateY(-9%);
+  image-rendering: auto;
+}
+@media (max-width: 365px) {
+  .site-header:has(.inbox-bell) .brand-link {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .site-header:has(.inbox-bell) .site-header__inner .brand-link .brand-mark {
+    width: 40px;
+    height: 42px;
+  }
+}
+
 .brand-name {
   display: block;
   color: var(--ui-accent);

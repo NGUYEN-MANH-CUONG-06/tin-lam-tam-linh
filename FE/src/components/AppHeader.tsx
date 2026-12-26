@@ -80,7 +80,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   }, [currentScreen]);
 
   useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 1024px)");
+    const desktop = window.matchMedia("(min-width: 80rem)");
 
     const closeOnDesktop = () => {
       if (desktop.matches) {
@@ -95,6 +95,37 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       desktop.removeEventListener("change", closeOnDesktop);
     };
   }, []);
+  const mobilePanelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const panel = mobilePanelRef.current;
+    const trigger = menuButtonRef.current;
+    const bar = trigger?.closest(".site-header__inner");
+    if (!panel || !trigger || !bar) return;
+    const fit = () => {
+      const top = Math.max(0, panel.getBoundingClientRect().top);
+      panel.style.maxHeight = Math.max(0, window.innerHeight - top) + "px";
+    };
+    const dismiss = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && !panel.contains(target) && !trigger.contains(target)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    fit();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(bar);
+    window.addEventListener("resize", fit);
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("focusin", dismiss, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", fit);
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("focusin", dismiss, true);
+      panel.style.removeProperty("max-height");
+    };
+  }, [mobileMenuOpen]);
   const closeMenu = () => setMobileMenuOpen(false);
   const goTo = (screen: NavScreen) => {
     onNavigate(screen);
@@ -217,8 +248,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <>
               <button
                 type="button"
-                className="header-account inline-flex min-h-9 max-w-48 items-center gap-2 rounded-full border border-line/60 bg-surface/70 px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent/40 hover:bg-surface-soft transition-all"
+                className="header-account aria-[current=page]:ring-2 aria-[current=location]:ring-2 ring-accent ring-offset-2 ring-offset-surface inline-flex min-h-9 max-w-48 items-center gap-2 rounded-full border border-line/60 bg-surface/70 px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent/40 hover:bg-surface-soft transition-all"
                 onClick={() => goTo("account")}
+                aria-current={
+                  currentScreen === "account" ? "page" :
+                  currentScreen === "settings" || currentScreen === "mood-journey" ? "location" : undefined
+                }
                 title={`Tài khoản: ${user.name}`}
                 aria-label={`Mở Góc của tôi — ${user.name}`}
               >
@@ -269,7 +304,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
       </div>
 
-      <div id="mobile-primary-navigation" className={mobileMenuOpen ? "xl:hidden" : "hidden xl:hidden"}>
+      <div ref={mobilePanelRef} id="mobile-primary-navigation"
+        className={mobileMenuOpen ? "overflow-y-auto overscroll-contain xl:hidden" : "hidden xl:hidden"}>
         {renderNavigation(true)}
       </div>
     </header>
