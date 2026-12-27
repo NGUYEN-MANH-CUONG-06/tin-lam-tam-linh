@@ -759,6 +759,37 @@ export default function App() {
   const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const wishOwner = cornerAccountScopeRef.current.version;
+  const [ancestorDraft, setAncestorDraft] = useState<{
+    owner: number; text: string; codes: string[]; requestId?: string;
+  } | null>(null);
+  const tributeDraft = ancestorDraft?.owner === wishOwner ? ancestorDraft : null;
+  const tributeFlight = useRef<{
+    owner: number; generation: number; id: string; promise: Promise<boolean>;
+  } | null>(null);
+  const activeTribute = tributeFlight.current;
+  const pendingTributeSave = activeTribute && activeTribute.owner === wishOwner &&
+    isSessionCurrent(activeTribute.generation) && activeTribute.id === tributeDraft?.requestId
+    ? activeTribute.promise : undefined;
+  const pendingTribute = pendingSave?.type === "wish" && pendingSave.item.category === "Tri ân gia tiên"
+    ? pendingSave.item : null;
+  useLayoutEffect(() => {
+    setAncestorDraft(old => old?.owner === wishOwner ? old : null);
+  }, [wishOwner]);
+  const hasTributeDraft = Boolean(tributeDraft?.text.trim() || pendingTribute);
+  useEffect(() => {
+    if (!hasTributeDraft) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasTributeDraft]);
+  const rememberTribute = useCallback((text: string | null, codes: string[], requestId?: string) => {
+    if (cornerAccountScopeRef.current.version !== wishOwner) return;
+    setAncestorDraft(text?.trim() ? { owner: wishOwner, text, codes, requestId } : null);
+    setPendingSave(old => old?.type === "wish" && old.item.category === "Tri ân gia tiên" ? null : old);
+  }, [wishOwner]);
   const wishDraft = useRef<{
     owner: number; text: string; topic: WishTopic; mode: "journal" | "ephemeral"; requestId?: string;
   } | null>(null);
@@ -773,7 +804,7 @@ export default function App() {
     if (cornerAccountScopeRef.current.version !== wishOwner) return;
     wishDraft.current = text ? { owner: wishOwner, text, topic, mode, requestId } : null;
     // A returned form now owns its pending login handoff.
-    setPendingSave(old => old?.type === "wish" ? null : old);
+    setPendingSave(old => old?.type === "wish" && old.item.category !== "Tri ân gia tiên" ? null : old);
   }, [wishOwner]);
   const [isLoginImmersive, setIsLoginImmersive] = useState(false);
 
@@ -2214,7 +2245,7 @@ export default function App() {
     if (pending?.type === "wish" && retryPendingWish) {
       returnScreenRef.current = null;
       setPendingSave(pending);
-      navigateTo("wish", undefined, user);
+      navigateTo(pending.item.category === "Tri ân gia tiên" ? "ancestor-altar" : "wish", undefined, user);
       toast.error("Đã đăng nhập nhưng chưa xác nhận được việc lưu. Lời viết vẫn ở đây để bạn thử lại.");
       return;
     }
@@ -2759,6 +2790,7 @@ export default function App() {
     content: string,
     category: string,
     requestId: string = crypto.randomUUID(),
+    signal?: AbortSignal,
   ): Promise<boolean> => {
     const cleanContent = content.trim();
 
@@ -2797,14 +2829,14 @@ export default function App() {
     let remoteWish: SavedWishItem;
 
     try {
-      const response = await saveWish(cleanContent, category, requestId);
+      const response = await saveWish(cleanContent, category, requestId, signal);
       if (!isCurrentAccount()) return false;
       remoteWish = confirmedWish(response, requestId, cleanContent, category);
     } catch (error) {
       if (isCurrentAccount()) {
         toast.error(
-          error instanceof Error
-            ? error.message
+          signal?.aborted ? "Chờ xác nhận quá lâu. Hãy kiểm tra Góc của tôi trước khi thử lại."
+            : error instanceof Error ? error.message
             : "Chưa xác nhận được việc lưu lời gửi gắm.",
         );
       }
@@ -3248,9 +3280,34 @@ export default function App() {
                     currentUserEmail={currentUser?.email}
                     onBack={() => navigateTo("experience")}
                     isLoggedIn={Boolean(currentUser)}
-                    onSaveTribute={(text) =>
-                      handleSavePrivateWish(text, "Tri ân gia tiên")
-                    }
+                    initialContent={tributeDraft?.text ?? pendingTribute?.content ?? ""}
+                    initialCodes={tributeDraft?.codes}
+                    initialRequestId={tributeDraft?.requestId ?? pendingTribute?.id}
+                    onDraftChange={rememberTribute}
+                    pendingSaveResult={pendingTributeSave}
+                    onSaveTribute={(text, requestId) => {
+                      const generation = getSessionGeneration();
+                      const running = tributeFlight.current;
+                      if (running && running.owner === wishOwner && running.generation === generation &&
+                          running.id === requestId) return running.promise;
+                      const controller = new AbortController();
+                      const timeout = window.setTimeout(() => controller.abort(), 20_000);
+                      const promise = handleSavePrivateWish(text, "Tri ân gia tiên", requestId, controller.signal)
+                        .then(saved => {
+                          if (!isSessionCurrent(generation) || cornerAccountScopeRef.current.version !== wishOwner) {
+                            return false;
+                          }
+                          if (saved) setAncestorDraft(old =>
+                            old?.owner === wishOwner && old.requestId === requestId ? null : old);
+                          return saved;
+                        })
+                        .finally(() => {
+                          window.clearTimeout(timeout);
+                          if (tributeFlight.current?.promise === promise) tributeFlight.current = null;
+                        });
+                      tributeFlight.current = { owner: wishOwner, generation, id: requestId, promise };
+                      return promise;
+                    }}
                   />
                 )}
 
@@ -3417,13 +3474,13 @@ export default function App() {
                     onGoToDiary={() => navigateTo("account")}
                     onGoToHome={() => navigateTo("today")}
                     onGoToExplore={() => navigateTo("culture")}
-                    initialContent={resumedWish?.text ?? (pendingSave?.type === "wish"
+                    initialContent={resumedWish?.text ?? (pendingSave?.type === "wish" && !pendingTribute
                       ? pendingSave.item.content : "")}
-                    initialCategory={resumedWish?.topic ?? (pendingSave?.type === "wish"
+                    initialCategory={resumedWish?.topic ?? (pendingSave?.type === "wish" && !pendingTribute
                       ? pendingSave.item.category : "Bình an")}
                     initialMode={resumedWish?.mode}
                     initialRequestId={resumedWish ? resumedWish.requestId :
-                      pendingSave?.type === "wish" ? pendingSave.item.id : undefined}
+                      pendingSave?.type === "wish" && !pendingTribute ? pendingSave.item.id : undefined}
                     onDraftChange={rememberWish}
                     onSaveJournal={(text, topic, requestId) => {
                       const running = wishFlight.current;
@@ -3538,7 +3595,7 @@ export default function App() {
                       } else if (pendingSave?.type === "xam") {
                         navigateTo("xinxam");
                       } else if (pendingSave?.type === "wish") {
-                        navigateTo("wish");
+                        navigateTo(pendingTribute ? "ancestor-altar" : "wish");
                       } else {
                         const backTarget =
                           returnScreenRef.current &&

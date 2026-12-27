@@ -367,7 +367,8 @@ export function JadeDecorationControl({
   onClearPlaced?: () => void;
 }) {
   const isOfferingAvailable = (item: OfferingCardItem) => {
-    return state.items.some((i) => i.code === item.code);
+    if (onToggleCode && ["STICKY_RICE", "WATERMELON", "FRUIT_PLATE"].includes(item.code)) return true;
+    return state.items.some((i) => i.code === item.code && i.quantity > 0);
   };
 
   const handleCardClick = (item: OfferingCardItem) => {
@@ -392,7 +393,8 @@ export function JadeDecorationControl({
         key={item.code}
         type="button"
         onClick={() => handleCardClick(item)}
-        disabled={state.loading || state.busy}
+        aria-pressed={isSelected}
+        disabled={!available || state.loading || state.busy}
         className={`group relative w-full text-left rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 p-2.5 sm:p-3 min-h-[62px] border ${
           isSelected
             ? "border-amber-600 bg-amber-500/[0.09] shadow-xs ring-1 ring-amber-600/40"
@@ -418,7 +420,7 @@ export function JadeDecorationControl({
             </div>
             <div className="flex items-center gap-1 mt-1">
               <p className="text-[10px] sm:text-[11px] text-muted whitespace-normal break-words leading-snug truncate">
-                {item.subtitle}
+                {state.loading ? "Đang tải…" : available ? item.subtitle : "Chưa có trong kho"}
               </p>
             </div>
           </div>
@@ -443,7 +445,7 @@ export function JadeDecorationControl({
           ) : !available ? (
             <span
               className="w-3.5 h-3.5 rounded-full border border-dashed border-stone-300 dark:border-stone-600 group-hover:border-amber-500/60 transition-colors"
-              title="Chưa có trong kho — Bấm để thỉnh"
+              title="Chưa có trong kho"
             />
           ) : (
             <span className="w-3.5 h-3.5 rounded-full border border-stone-300 dark:border-stone-600 group-hover:border-amber-500/50 transition-colors" />
@@ -470,7 +472,13 @@ export function JadeDecorationControl({
       {/* Main Offerings 2x2 Grid */}
       <div>
         <div className="text-[10px] font-medium text-muted mb-1.5">
-          Bốn lễ vật truyền thống trên mặt bàn thờ:
+          {onToggleCode ? "Xôi, dưa hấu và trái cây có thể bày ngay. Đĩa gà cần có trong kho." : "Lễ vật trên bàn thờ"}
+          {onToggleCode && state.error && (
+            <div role="alert" className="mt-2 text-sm text-ink">
+              {state.error} <button type="button" disabled={state.busy || state.loading}
+                onClick={state.retry} className="underline">Tải lại kho</button>
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
           {MAIN_OFFERING_CATALOG.map((item) => renderOfferingCard(item, true))}

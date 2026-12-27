@@ -43,9 +43,12 @@ interface AncestorAltarScreenProps {
   currentUserEmail?: string;
   onBack: () => void;
   isLoggedIn: boolean;
-  onSaveTribute: (content: string) => boolean | Promise<boolean>;
+  onSaveTribute: (content: string, requestId: string) => boolean | Promise<boolean>;
+  initialCodes?: string[];
+  initialRequestId?: string;
+  pendingSaveResult?: Promise<boolean>;
   initialContent?: string;
-  onDraftChange?: (content: string | null) => void;
+  onDraftChange?: (content: string | null, codes: string[], requestId?: string) => void;
 }
 
 interface SubmittedPrayer {
@@ -87,11 +90,25 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
   isLoggedIn,
   onSaveTribute,
   initialContent = "",
+  initialCodes = [],
+  initialRequestId,
+  pendingSaveResult,
   onDraftChange,
 }) => {
   const [tribute, setTribute] = useState(initialContent);
+  const tributeInput = React.useRef<HTMLTextAreaElement>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [resumedSave] = useState(() => pendingSaveResult);
+  const [isSubmitting, setIsSubmitting] = useState(Boolean(resumedSave));
+  const [slowSubmission, setSlowSubmission] = useState(false);
+  useEffect(() => {
+    if (!isSubmitting) {
+      setSlowSubmission(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowSubmission(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [isSubmitting]);
   const [saveError, setSaveError] = useState("");
   const [itemError, setItemError] = useState("");
   const [musicPlaying, setMusicPlaying] = useState(false);
@@ -103,9 +120,26 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const jadeDecoration = useJadeDecoration(currentUserEmail);
+  const offeringLock = useRef(false);
+  const altarActive = useRef(false);
+  React.useLayoutEffect(() => {
+    altarActive.current = true;
+    return () => { altarActive.current = false; };
+  }, []);
 
   // Danh sách các mã lễ vật đang được chọn xem trước trên bàn thờ 3D (mặc định trống thanh tịnh khi mới vào)
-  const [selectedCodes, setSelectedCodes] = useState<string[]>(() => []);
+  const [selectedCodes, setSelectedCodes] = useState<string[]>(() => initialCodes);
+  const tributeAttempt = useRef(initialRequestId
+    ? { text: initialContent.trim(), id: initialRequestId } : null);
+  const inventoryStarted = useRef(false);
+  useEffect(() => {
+    if (jadeDecoration.loading) inventoryStarted.current = true;
+    if (inventoryStarted.current && !jadeDecoration.loading && !jadeDecoration.error &&
+        !jadeDecoration.items.some(item => item.code === "BOILED_CHICKEN" && item.quantity > 0)) {
+      setSelectedCodes(old => old.includes("BOILED_CHICKEN")
+        ? old.filter(code => code !== "BOILED_CHICKEN") : old);
+    }
+  }, [jadeDecoration.items, jadeDecoration.loading, jadeDecoration.error]);
 
   // Danh sách các mã lễ vật đã được dâng lễ thành công
   const [placedCodes, setPlacedCodes] = useState<string[]>([]);
@@ -126,16 +160,22 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
   // Map các mã đang chọn sang DecorationId cho Three.js scene
   const activeSceneDecorations: DecorationId[] = useMemo(() => {
     const ids: DecorationId[] = [];
-    for (const code of selectedCodes) {
+    for (const code of new Set([...placedCodes, ...selectedCodes])) {
       const decId = sceneIds[code];
       if (decId) ids.push(decId);
     }
     return ids;
-  }, [selectedCodes]);
+  }, [placedCodes, selectedCodes]);
 
-  useEffect(() => {
-    onDraftChange?.(submitted ? null : tribute);
-  }, [tribute, submitted, onDraftChange]);
+  React.useLayoutEffect(() => {
+    if (submitted) {
+      tributeAttempt.current = null;
+      onDraftChange?.(null, []);
+      return;
+    }
+    if (tributeAttempt.current?.text !== tribute.trim()) tributeAttempt.current = null;
+    onDraftChange?.(tribute, selectedCodes, tributeAttempt.current?.id);
+  }, [tribute, submitted, selectedCodes, onDraftChange]);
 
   // Audio background manager
   useEffect(() => {
@@ -192,67 +232,37 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
 
   // Quick suggestion handler with safe confirmation when content exists
   const handleApplySuggestion = (text: string) => {
+    if (isSubmitting) return;
     const current = tribute.trim();
     if (current && current !== text) {
       setPendingSuggestion(text);
     } else {
       setTribute(text);
+      setPendingSuggestion(null);
+      tributeInput.current?.focus();
       setSubmitted(false);
       setSaveError("");
     }
   };
 
   const confirmApplySuggestion = () => {
-    if (pendingSuggestion) {
+    if (pendingSuggestion && !isSubmitting) {
       setTribute(pendingSuggestion);
+      tributeInput.current?.focus();
       setPendingSuggestion(null);
       setSubmitted(false);
       setSaveError("");
     }
   };
 
-  // Complete offering and tribute submission
-  const handleCompleteOffering = async () => {
-    const cleanContent = tribute.trim();
-    if (!cleanContent || isSubmitting || selectedCodes.length === 0) return;
-
-    setIsSubmitting(true);
-    setSaveError("");
-    setItemError("");
-
-    let itemSuccess = true;
-    let itemErrorMessage = "";
-
-    // Step 1: Kiểm tra quyền sở hữu và tiêu hao lễ vật tương ứng
-    {
-      if (selectedCodes.includes("BOILED_CHICKEN")) {
-        try {
-          await jadeDecoration.change("BOILED_CHICKEN");
-        } catch (err) {
-          itemSuccess = false;
-          itemErrorMessage =
-            err instanceof Error ? err.message : "Chưa thể dâng đĩa gà luộc.";
-        }
-      }
-    }
-
-    // Step 2: Lưu lời tri ân
-    let tributeSuccess = false;
-    try {
-      tributeSuccess = await onSaveTribute(cleanContent);
-    } catch {
-      tributeSuccess = false;
-    }
-
-    // Step 3: Đánh giá kết quả độc lập từng phần
-    if (tributeSuccess && itemSuccess) {
+  const completeTribute = React.useCallback((cleanContent: string, codes: string[]) => {
       setSubmitted(true);
       // Ghi nhận toàn bộ các món đang chọn thành Đã bày
-      setPlacedCodes(Array.from(new Set([...placedCodes, ...selectedCodes])));
+      setPlacedCodes(old => Array.from(new Set([...old, ...codes])));
       // Kích hoạt thắp hương lòng & chuông ngân 3D
       setIncenseTrigger((prev) => prev + 1);
 
-      const offeringNames = selectedCodes
+      const offeringNames = codes
         .map((code) => ALL_OFFERINGS.find((o) => o.code === code)?.name)
         .filter(Boolean)
         .join(", ");
@@ -266,23 +276,57 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
         },
         ...prayers,
       ]);
-    } else {
-      if (!tributeSuccess && itemSuccess) {
-        setSaveError(
-          "Lễ vật đã được bài trí trang nghiêm, nhưng chưa lưu được lời tri ân. Bạn hãy nhấn thử lại.",
-        );
-      } else if (tributeSuccess && !itemSuccess) {
-        setItemError(
-          `Lời tri ân đã được ghi nhận, nhưng lễ vật chưa dâng được (${itemErrorMessage}). Bạn có thể thử dâng lại lễ vật.`,
-        );
-      } else {
-        setSaveError(
-          `Chưa hoàn tất nghi thức dâng lễ (${itemErrorMessage || "Lỗi lưu lời nguyện"}). Bạn hãy thử lại.`,
-        );
-      }
-    }
+  }, []);
 
-    setIsSubmitting(false);
+  const originalTribute = useRef({ text: initialContent.trim(), codes: initialCodes });
+  useEffect(() => {
+    if (!resumedSave) return;
+    let active = true;
+    const finish = (saved: boolean) => {
+      if (!active || !altarActive.current) return;
+      setIsSubmitting(false);
+      if (saved) completeTribute(originalTribute.current.text, originalTribute.current.codes);
+      else setSaveError("Chưa xác nhận được lời tri ân. Bạn có thể kiểm tra Góc của tôi hoặc thử lại.");
+    };
+    void resumedSave.then(finish, () => finish(false));
+    return () => { active = false; };
+  }, [resumedSave, completeTribute]);
+
+  // Complete offering and tribute submission
+  const handleCompleteOffering = async () => {
+    const cleanContent = tribute.trim();
+    if (!cleanContent || isSubmitting || offeringLock.current || pendingSuggestion ||
+        jadeDecoration.busy || jadeDecoration.loading || selectedCodes.length === 0) return;
+
+    offeringLock.current = true;
+    setIsSubmitting(true);
+    setSaveError("");
+    setItemError("");
+    try {
+      if (selectedCodes.includes("BOILED_CHICKEN")) {
+        const owned = jadeDecoration.items.some(item => item.code === "BOILED_CHICKEN" && item.quantity > 0);
+        if (!owned || !(await jadeDecoration.change("BOILED_CHICKEN"))) {
+          if (altarActive.current) setItemError("Chưa xác nhận được đĩa gà. Hãy kiểm tra kho hoặc bỏ chọn món này. Lời tri ân chưa được gửi.");
+          return;
+        }
+      }
+      if (!altarActive.current) return;
+      const attempt = tributeAttempt.current ?? { text: cleanContent, id: crypto.randomUUID() };
+      tributeAttempt.current = attempt;
+      onDraftChange?.(tribute, selectedCodes, attempt.id);
+      const saved = await onSaveTribute(cleanContent, attempt.id);
+      if (!altarActive.current) return;
+      if (saved !== true) {
+        if (isLoggedIn) setSaveError("Chưa xác nhận được lời tri ân. Nội dung vẫn được giữ trên màn hình này.");
+        return;
+      }
+      completeTribute(cleanContent, selectedCodes);
+    } catch {
+      if (altarActive.current) setSaveError("Nghi thức chưa hoàn tất. Hãy kiểm tra kết nối và thử lại.");
+    } finally {
+      offeringLock.current = false;
+      if (altarActive.current) setIsSubmitting(false);
+    }
   };
 
   const handleResetForNewTribute = () => {
@@ -382,7 +426,7 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
           >
             {/* 1. CHỌN LỄ VẬT (Hỗ trợ chọn nhiều món, gà, xôi, dưa hấu, trái cây) */}
             <JadeDecorationControl
-              state={jadeDecoration}
+              state={{ ...jadeDecoration, busy: jadeDecoration.busy || isSubmitting }}
               selectedCodes={selectedCodes}
               onToggleCode={handleToggleCode}
               placedCodes={placedCodes}
@@ -400,8 +444,8 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                     <Heart className="w-3.5 h-3.5 text-accent" />
                     <span>2. Lời tri ân của bạn</span>
                   </label>
-                  <span className="text-[11px] font-mono text-muted">
-                    {tribute.length} / 1000
+                  <span id="tribute-count" className="text-xs tabular-nums text-muted">
+                    {tribute.length} / 1000 ký tự
                   </span>
                 </div>
 
@@ -409,10 +453,10 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[11px] font-medium text-muted">
-                      Gợi ý tâm tình:
+                      Lời gợi ý
                     </span>
                     <span className="text-[10px] text-stone-400">
-                      Bấm để điền mẫu
+                      Chọn để viết nhanh
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -420,8 +464,9 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                       <button
                         key={sugg.label}
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => handleApplySuggestion(sugg.text)}
-                        className="rounded-full border border-line bg-surface-soft hover:bg-surface hover:border-amber-600/40 px-2.5 py-0.5 text-[11px] font-medium text-stone-700 dark:text-stone-300 transition-colors cursor-pointer"
+                        className="min-h-11 rounded-full border border-line bg-surface-soft hover:bg-surface hover:border-amber-600/40 px-3 py-2 text-sm font-medium text-ink transition-colors cursor-pointer disabled:opacity-60"
                       >
                         {sugg.label}
                       </button>
@@ -437,14 +482,17 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                       <div className="flex items-start gap-1.5">
                         <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
                         <span>
-                          Bạn đang viết dở một lời tri ân. Bạn có muốn thay thế
-                          bằng nội dung gợi ý này không?
+                          Bạn có muốn thay lời đang viết bằng lời gợi ý này?
+                          <span className="mt-2 block text-sm leading-relaxed">“{pendingSuggestion}”</span>
                         </span>
                       </div>
-                      <div className="flex justify-end gap-2 pt-0.5">
+                      <div className="flex flex-wrap justify-end gap-2 pt-1 [&>button]:min-h-11">
                         <button
                           type="button"
-                          onClick={() => setPendingSuggestion(null)}
+                          onClick={() => {
+                            setPendingSuggestion(null);
+                            tributeInput.current?.focus();
+                          }}
                           className="px-2 py-0.5 text-xs rounded-lg border border-line bg-surface text-stone-600 hover:text-ink cursor-pointer"
                         >
                           Giữ lời đang viết
@@ -454,7 +502,7 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                           onClick={confirmApplySuggestion}
                           className="px-2 py-0.5 text-xs rounded-lg font-semibold bg-amber-700 text-white hover:bg-amber-800 cursor-pointer"
                         >
-                          Thay thế gợi ý
+                          Dùng lời gợi ý
                         </button>
                       </div>
                     </div>
@@ -464,6 +512,9 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                 {/* Textarea input */}
                 <Textarea
                   id="tribute-input"
+                  ref={tributeInput}
+                  readOnly={isSubmitting}
+                  aria-describedby="tribute-count tribute-next-step"
                   value={tribute}
                   onChange={(event) => {
                     setTribute(event.target.value);
@@ -476,6 +527,22 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                   placeholder="Viết điều bạn muốn gửi đến ông bà, tổ tiên…"
                   className="min-h-20 sm:min-h-22 rounded-xl border border-line bg-surface-soft/60 p-2.5 text-xs sm:text-sm leading-relaxed text-ink placeholder:text-stone-400 focus:border-amber-600 focus:bg-surface focus:ring-2 focus:ring-amber-500/20"
                 />
+
+                {tribute.trim() && !isSubmitting && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                    <span>Bản nháp chỉ được giữ khi chuyển trang trong ứng dụng. Tải lại sẽ mất nội dung.</span>
+                    <button type="button" className="min-h-11 font-semibold text-accent underline"
+                      onClick={() => {
+                        if (offeringLock.current || !window.confirm("Xóa lời tri ân đang viết? Lễ vật đã chọn vẫn được giữ.")) return;
+                        setTribute("");
+                        setPendingSuggestion(null);
+                        setSaveError("");
+                        tributeInput.current?.focus();
+                      }}>
+                      Xóa lời đang viết
+                    </button>
+                  </div>
+                )}
 
                 {/* Error announcements */}
                 {saveError && (
@@ -499,14 +566,27 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                 )}
 
                 {/* Action button: Dâng lễ và gửi lời tri ân */}
+                <p id="tribute-next-step" role="status" className="text-sm leading-relaxed text-muted">
+                  {isSubmitting && slowSubmission ? "Đang chờ máy chủ xác nhận. Bạn không cần bấm gửi lại."
+                    : isSubmitting ? "Đang thực hiện nghi thức, bạn vui lòng chờ."
+                    : pendingSuggestion ? "Hãy chọn giữ lời đang viết hoặc dùng lời gợi ý."
+                    : jadeDecoration.loading || jadeDecoration.busy ? "Đang cập nhật lễ vật…"
+                    : !selectedCodes.length && !tribute.trim() ? "Chọn lễ vật và viết lời tri ân để tiếp tục."
+                    : !selectedCodes.length ? "Chọn ít nhất một lễ vật để tiếp tục."
+                    : !tribute.trim() ? "Viết lời tri ân hoặc chọn một lời gợi ý để tiếp tục."
+                    : "Bạn có thể đọc lại lời tri ân trước khi dâng lễ."}
+                </p>
                 <div className="pt-0.5">
                   <Button
                     type="button"
                     onClick={handleCompleteOffering}
+                    aria-describedby="tribute-next-step"
+                    aria-busy={isSubmitting}
                     disabled={
                       !tribute.trim() ||
+                      Boolean(pendingSuggestion) ||
                       isSubmitting ||
-                      jadeDecoration.busy ||
+                      jadeDecoration.loading || jadeDecoration.busy ||
                       selectedCodes.length === 0
                     }
                     className="w-full min-h-11 cursor-pointer gap-2 rounded-xl px-5 font-bold text-xs sm:text-sm tracking-wide shadow-md transition-all active:scale-[0.98] bg-gradient-to-r from-red-900 via-amber-800 to-red-900 text-white hover:from-red-800 hover:to-amber-700 shadow-amber-950/25 border border-amber-500/40 hover:border-amber-300 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50"
@@ -519,7 +599,7 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                     ) : (
                       <>
                         <Sparkles className="h-4 w-4 text-amber-200" />
-                        <span>Dâng lễ và gửi lời tri ân</span>
+                        <span>{isLoggedIn ? "Dâng lễ và gửi lời tri ân" : "Đăng nhập để lưu lời tri ân"}</span>
                       </>
                     )}
                   </Button>

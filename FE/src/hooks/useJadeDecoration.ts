@@ -28,6 +28,24 @@ function isDecorationCode(value: string): value is ItemCode {
   return Object.hasOwn(sceneIds, value);
 }
 
+async function inventoryRequest<T>(scope: AbortController, path: string, init: RequestInit = {}) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (scope.signal.aborted) throw new Error("Phiên đã kết thúc.");
+  scope.signal.addEventListener("abort", cancel);
+  const timer = window.setTimeout(cancel, 20_000);
+  try {
+    const stopped = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener("abort", () =>
+        reject(new Error("Chưa nhận được xác nhận. Hãy tải lại kho để kiểm tra.")), { once: true });
+    });
+    return await Promise.race([stopped, apiRequest<T>(path, { ...init, signal: controller.signal })]);
+  } finally {
+    window.clearTimeout(timer);
+    scope.signal.removeEventListener("abort", cancel);
+  }
+}
+
 // Giữ tên hook để giảm số vị trí cần đổi import.
 export function useJadeDecoration(email?: string) {
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -37,12 +55,15 @@ export function useJadeDecoration(email?: string) {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
 
+  const scopeRef = useRef<AbortController | null>(null);
   const versionRef = useRef(0);
   const lockRef = useRef(false);
 
   useEffect(() => {
     const version = ++versionRef.current;
 
+    const scope = new AbortController();
+    scopeRef.current = scope;
     setItems([]);
     setSelected(null);
     setError("");
@@ -51,7 +72,7 @@ export function useJadeDecoration(email?: string) {
     setLoading(Boolean(email));
 
     if (email) {
-      void apiRequest<{ items: InventoryItem[] }>("/inventory")
+      void inventoryRequest<{ items: InventoryItem[] }>(scope, "/inventory")
         .then((result) => {
           if (version !== versionRef.current) return;
 
@@ -85,12 +106,15 @@ export function useJadeDecoration(email?: string) {
 
     return () => {
       versionRef.current += 1;
+      scopeRef.current = null;
+      scope.abort();
     };
   }, [email, reload]);
 
   const change = async (itemCode: string) => {
-    if (!email || loading || lockRef.current) return;
-    if (itemCode && !isDecorationCode(itemCode)) return;
+    const scope = scopeRef.current;
+    if (!scope || !email || loading || lockRef.current) return false;
+    if (itemCode && !isDecorationCode(itemCode)) return false;
 
     const version = versionRef.current;
 
@@ -99,18 +123,21 @@ export function useJadeDecoration(email?: string) {
     setError("");
 
     try {
-      const result = await apiRequest<{
+      const result = await inventoryRequest<{
         itemCode: ItemCode | null;
-      }>("/inventory/decoration", {
+      }>(scope, "/inventory/decoration", {
         method: "POST",
         body: JSON.stringify({
           itemCode: itemCode || null,
         }),
       });
 
-      if (version === versionRef.current) {
-        setSelected(result.itemCode);
+      if (version !== versionRef.current) return false;
+      if (result?.itemCode !== (itemCode || null)) {
+        throw new Error("Chưa xác nhận được vật phẩm đã chọn.");
       }
+      setSelected(result.itemCode);
+      return true;
     } catch (cause) {
       if (version === versionRef.current) {
         setError(
@@ -119,6 +146,7 @@ export function useJadeDecoration(email?: string) {
             : "Chưa lưu được trang trí."
         );
       }
+      return false;
     } finally {
       if (version === versionRef.current) {
         lockRef.current = false;

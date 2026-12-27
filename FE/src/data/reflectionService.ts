@@ -156,10 +156,12 @@ export function loadSavedWishes(): Promise<SavedWishItem[]> {
 export function saveWish(
   content: string,
   category: string,
-  requestId: string = crypto.randomUUID()
+  requestId: string = crypto.randomUUID(),
+  signal?: AbortSignal,
 ): Promise<SavedWishItem> {
   return apiRequest<SavedWishItem>("/wishes", {
     method: "POST",
+    signal,
     body: JSON.stringify({
       content,
       category,
