@@ -36,7 +36,7 @@ async function deliver(db,notificationId,subscriptionId,env,send=webpush.sendNot
     if(!current)return "skipped";
     const event=require("../jobs/memorialReminder.job").plan(current,new Date());
     if(!event || event.key!==note.dedupe_key || event.data.date!==meta.date ||
-       event.data.day!==meta.day)return "skipped";
+       event.data.day!==meta.day || note.created_at.getTime()<Date.parse(event.data.dueAt))return "skipped";
     expires=Math.min(expires,Date.parse(event.data.day+"T00:00:00+07:00")+86400000);
   }
   const sub=subscriptionSchema.safeParse({endpoint:row.endpoint,keys:{auth:row.auth,p256dh:row.p256dh}});

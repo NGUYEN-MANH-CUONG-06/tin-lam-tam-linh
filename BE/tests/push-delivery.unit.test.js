@@ -5,13 +5,13 @@ const env={WEB_PUSH_ENABLED:"true",VAPID_PUBLIC_KEY:"test",VAPID_PRIVATE_KEY:"te
 const row={created_at:new Date(),user_id:a,endpoint:"https://fcm.googleapis.com/test",auth:"a".repeat(22),p256dh:"b".repeat(87)};
 const db={push_subscriptions:{findFirst:async()=>row},notifications:{findFirst:async()=>({created_at:new Date()})}};
 const noSend=async()=>{throw Error("unexpected call")};
-for(const kind of ["current","deleted","disabled","later","changed","yesterday","midnight"]){
+for(const kind of ["current","deleted","disabled","later","changed","yesterday","midnight","old-slot"]){
   test("queued memorial "+kind,async t=>{
     const day="2027-01-01";
     const now=new Date(day+(kind==="midnight"?"T23:59:40":"T08:01:00")+"+07:00");
     t.mock.timers.enable({apis:["Date"],now:now.getTime()});
     const data={kind:"memorial",anniversaryId:b,date:day,day:kind==="yesterday"?"2026-12-31":day};
-    const note={created_at:now,dedupe_key:"mem:"+b+":"+data.day,data};
+    const note={created_at:kind==="old-slot"?new Date(day+"T07:59:00+07:00"):now,dedupe_key:"mem:"+b+":"+data.day,data};
     const local={...db,notifications:{findFirst:async()=>note},
       memorial_anniversaries:{findFirst:async({where})=>{
         assert.deepEqual(where,{id:b,repeat_yearly:true,memorials:{user_id:a}});

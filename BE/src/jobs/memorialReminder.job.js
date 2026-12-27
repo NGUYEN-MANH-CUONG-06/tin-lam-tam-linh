@@ -14,7 +14,8 @@ function plan(row,now){
   return {
     title:days===0?"Hôm nay là ngày giỗ gia đình":"Còn "+days+" ngày đến ngày giỗ gia đình",
     key:["mem",row.id,day].join(":"),
-    data:{kind:"memorial",anniversaryId:row.id,date:next.date,day}
+    data:{kind:"memorial",anniversaryId:row.id,date:next.date,day,
+      dueAt:new Date(day+"T"+parsed.data.time+":00+07:00").toISOString()}
   };
 }
 
@@ -43,7 +44,18 @@ async function run(db,clock=()=>new Date()){
         WHERE a.id=${row.id}::uuid AND m.user_id=${row.user_id}::uuid AND u.status='ACTIVE'
           AND a.repeat_yearly AND a.day=${row.day} AND a.month=${row.month}
           AND a.calendar::text=${row.calendar} AND a.reminder_options=${JSON.stringify(row.reminder_options)}::jsonb
-        ON CONFLICT (dedupe_key) DO NOTHING`;
+          AND statement_timestamp() >= ${event.data.dueAt}::timestamptz
+          AND statement_timestamp() < ${day+"T00:00:00+07:00"}::timestamptz + interval '24 hours'
+        ON CONFLICT (dedupe_key) DO UPDATE
+        SET title=EXCLUDED.title, data=EXCLUDED.data, created_at=statement_timestamp(), claimed_until=NULL
+        WHERE notifications.user_id=EXCLUDED.user_id AND notifications.type='REMINDER'
+          AND NOT notifications.is_read AND notifications.delivered_at IS NULL
+          AND notifications.created_at < ${event.data.dueAt}::timestamptz
+          AND (notifications.claimed_until IS NULL OR notifications.claimed_until<=statement_timestamp())
+          AND NOT EXISTS (
+            SELECT 1 FROM jsonb_each(COALESCE(notifications.data->'pushV1'->'devices','{}'::jsonb)) AS device
+            WHERE device.value->>'status'='accepted'
+          )`;
     }
     if(rows.length<100)return created;
     cursor=rows.at(-1).id;
