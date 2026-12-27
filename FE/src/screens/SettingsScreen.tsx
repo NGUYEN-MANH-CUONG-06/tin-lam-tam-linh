@@ -1,3 +1,4 @@
+import { getSessionGeneration, isSessionCurrent } from "../lib/api";
 import { AccountSecurity } from "../components/AccountSecurity";
 import { createClearTask, type ClearResult } from "../lib/clearTask";
 import React, { useState, useEffect } from "react";
@@ -32,6 +33,7 @@ interface SettingsScreenProps {
   onBackToAccount: () => void;
   onGoToHome: () => void;
   themePreference: ThemePreference;
+  savingTheme: boolean;
   onChangeTheme: (theme: ThemePreference) => Promise<boolean>;
   selectedTopics: string[];
   onChangeTopics: (topics: string[]) => Promise<boolean>;
@@ -52,6 +54,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onBackToAccount,
   onGoToHome,
   themePreference,
+  savingTheme,
   onChangeTheme,
   selectedTopics,
   onChangeTopics,
@@ -84,9 +87,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [topicsSaveStatus, setTopicsSaveStatus] = useState<
     "idle" | "saving" | "success" | "error"
   >("idle");
-  const [settingsSaveStatus, setSettingsSaveStatus] = useState<
-    "idle" | "saving" | "success" | "error"
-  >("idle");
+  type Channel = "emailNotifications" | "pushNotifications";
+  type ChannelStatus = "saving" | "success" | "error";
+  const [channelStatus, setChannelStatus] = useState<Partial<Record<Channel, ChannelStatus>>>({});
+  const channelLocks = React.useRef(new Set<Channel>());
+  useEffect(() => {
+    channelLocks.current = new Set<Channel>();
+    setChannelStatus({});
+    return () => { channelLocks.current = new Set<Channel>(); };
+  }, [user?.email]);
 
   useEffect(() => {
     setTopicsSaveStatus("idle");
@@ -143,13 +152,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
 
   const [clearTask] = useState(createClearTask);
+  const clearOwner = React.useRef<{ generation: number; email: string } | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [localOnly, setLocalOnly] = useState(false);
   const closeClearDialog = () => {
     if (!clearTask.busy()) setShowClearConfirm(false);
   };
   const handleConfirmClearData = async () => {
-    if (clearTask.busy()) return;
+    if (clearTask.busy() || (!clearTask.localOnly() && !acknowledged)) return;
+    const owner = clearOwner.current;
+    if (!owner || !user?.email || owner.email !== user.email || !isSessionCurrent(owner.generation)) {
+      setClearDataError("Phiên đã thay đổi. Hãy đóng hộp thoại và kiểm tra lại tài khoản.");
+      return;
+    }
     setClearing(true);
     setClearDataError("");
     const result = await clearTask.run(onClearPersonalContent);
@@ -177,20 +193,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setTopicsSaveStatus(saved ? "success" : "error");
   };
 
-  const handleThemeChange = async (theme: ThemePreference) => {
-    if (settingsSaveStatus === "saving") return;
-    setSettingsSaveStatus("saving");
-    const saved = await onChangeTheme(theme);
-    setSettingsSaveStatus(saved ? "success" : "error");
-  };
-
-  const handleNotificationChange = async (
-    key: "emailNotifications" | "pushNotifications"
-  ) => {
-    if (settingsSaveStatus === "saving") return;
-    setSettingsSaveStatus("saving");
-    const saved = await onChangeNotifications(key, !userSettings[key]);
-    setSettingsSaveStatus(saved ? "success" : "error");
+  const handleNotificationChange = async (key: Channel) => {
+    const locks = channelLocks.current;
+    if (locks.has(key)) return;
+    locks.add(key);
+    setChannelStatus(prev => ({ ...prev, [key]: "saving" }));
+    let saved = false;
+    try {
+      saved = await onChangeNotifications(key, !userSettings[key]);
+    } catch {
+      saved = false;
+    } finally {
+      locks.delete(key);
+      if (locks === channelLocks.current) {
+        setChannelStatus(prev => ({ ...prev, [key]: saved ? "success" : "error" }));
+      }
+    }
   };
 
   return (
@@ -405,8 +423,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                           name="theme-preference"
                           value={option.value}
                           checked={isSelected}
-                          onChange={() => void handleThemeChange(option.value)}
-                          disabled={settingsSaveStatus === "saving"}
+                          onChange={() => void onChangeTheme(option.value)}
                           className="mt-1 h-4 w-4 shrink-0"
                         />
 
@@ -426,6 +443,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                       </label>
                     );
                   })}
+                </div>
+                <div role="status" className="text-sm text-muted">
+                  {savingTheme ? "Đang lưu giao diện…" : ""}
                 </div>
               </fieldset>
 
@@ -486,7 +506,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 >
                   {topicsSaveStatus === "success" && (
                     <p className="text-success">
-                      Đã ghi nhớ {selectedTopics.length} chủ đề.
+                      {selectedTopics.length === 0
+                        ? "Đã bỏ chọn tất cả chủ đề."
+                        : `Đã ghi nhớ ${selectedTopics.length} chủ đề.`}
                     </p>
                   )}
 
@@ -496,7 +518,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
                   {topicsSaveStatus === "error" && (
                     <p className="text-danger">
-                      Chưa đồng bộ được lựa chọn với máy chủ; bạn hãy thử lại.
+                      Chưa xác nhận được lựa chọn mới. Hãy kiểm tra kết nối và thử lại.
                     </p>
                   )}
                 </div>
@@ -540,11 +562,23 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     <span>
                       <span className="block text-sm font-semibold text-ink">{option.title}</span>
                       <span className="mt-1 block text-sm text-muted">{option.description}</span>
+                      <span id={`status-${option.key}`} role="status" aria-atomic="true" className="block text-sm">
+                        {channelStatus[option.key] === "saving" && "Đang lưu lựa chọn…"}
+                        {channelStatus[option.key] === "success" && (
+                          <span className="text-success">Đã lưu lựa chọn cho tài khoản.</span>
+                        )}
+                        {channelStatus[option.key] === "error" && (
+                          <span className="text-danger">Chưa xác nhận được thay đổi. Hãy kiểm tra kết nối và thử lại.</span>
+                        )}
+                      </span>
                     </span>
                     <input
                       type="checkbox"
+                      aria-label={option.title}
                       checked={userSettings[option.key]}
-                      disabled={settingsSaveStatus === "saving"}
+                      disabled={channelStatus[option.key] === "saving"}
+                      aria-busy={channelStatus[option.key] === "saving"}
+                      aria-describedby={`status-${option.key}`}
                       onChange={() => void handleNotificationChange(option.key)}
                       className="mt-1 h-5 w-5 shrink-0"
                     />
@@ -552,12 +586,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 ))}
               </div>
 
-              <div aria-live="polite" className="mt-3 text-sm">
-                {settingsSaveStatus === "saving" && <p className="text-muted">Đang lưu cài đặt...</p>}
-                {settingsSaveStatus === "success" && <p className="text-success">Đã đồng bộ cài đặt.</p>}
-                {settingsSaveStatus === "error" && <p className="text-danger">Chưa lưu được cài đặt; bạn hãy thử lại.</p>}
-              </div>
-              <PushNotificationSettings enabled={userSettings.pushNotifications} />
+              <PushNotificationSettings key={user?.email} enabled={userSettings.pushNotifications} />
             </Card>
 
             {/* Block 4: Dữ liệu trên thiết bị & Lưu trữ */}
@@ -614,7 +643,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <div className="p-3.5 rounded-panel bg-success-soft border border-success/25 text-success text-xs mb-4 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
                   <span>
-                    Đã xóa nội dung đã chọn trên máy chủ và dọn bộ nhớ của tài khoản trong trình duyệt này.
+                    Đã xóa nội dung cá nhân trên máy chủ và dọn dữ liệu liên quan trong trình duyệt này.
                   </span>
                 </div>
               )}
@@ -624,15 +653,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={!user?.email}
                   onClick={() => {
                     setClearDataError("");
                     setDataClearedNotice(false);
+                    if (!user?.email) return;
+                    clearOwner.current = { generation: getSessionGeneration(), email: user.email };
+                    setAcknowledged(false);
                     setShowClearConfirm(true);
                   }}
                   className="w-full sm:w-auto text-xs rounded-xl border-danger/25 text-danger hover:bg-danger-soft gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>{localOnly ? "Dọn tiếp bộ nhớ trình duyệt" : "Xóa nội dung đã lưu và ghi chú lịch"}</span>
+                  <span>{localOnly ? "Dọn tiếp bộ nhớ trình duyệt" : "Xóa nội dung cá nhân"}</span>
                 </Button>
               </div>
             </Card>
@@ -686,15 +719,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </h3>
 
             <div className="mb-5 space-y-3 text-left text-sm leading-relaxed text-muted">
+              <p className="font-semibold text-ink [overflow-wrap:anywhere]">Tài khoản: {user?.email}</p>
               {localOnly ? (
                 <p>Máy chủ đã xóa nội dung. Lần thử lại chỉ dọn dữ liệu của tài khoản này trong trình duyệt.</p>
               ) : (
                 <>
                   <p className="font-semibold text-danger">Bạn sẽ không thể khôi phục nội dung đã xóa.</p>
-                  <p>Các mục bị xóa gồm nhật ký, lời ước, lịch sử xăm, mục yêu thích, hồ sơ tưởng niệm, gia phả, lời nhắc, ghi chú lịch và luận giải. Trình duyệt cũng sẽ xóa ảnh đại diện đã lưu và tắt đo lường cho tài khoản này.</p>
+                  <ul className="list-disc space-y-2 pl-5">
+                    <li>Nhật ký, cảm xúc, lời ước, mục yêu thích, lịch sử xin xăm, xin keo và luận giải.</li>
+                    <li>Hồ sơ tưởng niệm, gia phả bạn sở hữu, không gian thờ, lịch sử thắp hương, lời nhắc, thông báo và ghi chú lịch.</li>
+                    <li>Hồ sơ tử vi, phân tích nhân tướng, bản ghi tệp, dữ liệu đo lường, nhật ký tạo nội dung AI và mã đặt lại mật khẩu.</li>
+                  </ul>
+                  <p>Trình duyệt này cũng sẽ dọn dữ liệu liên quan, gồm ảnh đại diện đã lưu, và tắt đo lường cho tài khoản này.</p>
                 </>
               )}
-              <p className="rounded-xl bg-surface-soft p-3">Bạn vẫn giữ tài khoản và chứng từ thanh toán. Dữ liệu của tài khoản khác được giữ nguyên.</p>
+              <p className="rounded-xl bg-surface-soft p-3">Bạn vẫn giữ tài khoản và chứng từ thanh toán.</p>
+              {!localOnly && (
+                <label className="flex min-h-11 items-start gap-3 font-medium text-ink">
+                  <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={acknowledged}
+                    disabled={clearing} onChange={event => setAcknowledged(event.target.checked)} />
+                  Tôi hiểu nội dung trên sẽ bị xóa và không thể khôi phục.
+                </label>
+              )}
             </div>
 
             {clearDataError && (
@@ -723,12 +769,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 type="button"
                 variant="default"
                 size="lg"
-                disabled={clearing}
+                disabled={clearing || (!localOnly && !acknowledged)}
                 aria-busy={clearing}
                 onClick={handleConfirmClearData}
                 className="min-h-11 px-2 text-sm bg-danger-action text-white hover:bg-danger-action-hover"
               >
-                {clearing ? "Đang xóa…" : localOnly ? "Dọn tiếp" : "Xác nhận xóa"}
+                {clearing ? (localOnly ? "Đang dọn…" : "Đang xóa…") : localOnly ? "Dọn tiếp" : "Xác nhận xóa"}
               </Button>
             </div>
           </AppDialog>

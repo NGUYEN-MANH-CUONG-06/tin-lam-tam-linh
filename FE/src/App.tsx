@@ -503,6 +503,26 @@ const readActionDone = (
   }
 };
 
+function confirmedTopics(value: unknown, requested?: string[]): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const topics = sanitizeCulturalTopics(value);
+  if (topics.length !== value.length) return null;
+  if (requested && (topics.length !== requested.length ||
+      !requested.every(id => topics.includes(id)))) return null;
+  return topics;
+}
+
+function cacheConfirmedTopics(email: string, topics: string[]) {
+  try {
+    localStorage.setItem(
+      getAccountScopedKey("tltl-selected-topics", email),
+      JSON.stringify(topics),
+    );
+  } catch {
+    // Keep the server-confirmed selection in memory when storage is blocked.
+  }
+}
+
 export const loadUserSessionState = (
   user: UserProfile | null,
   todayStr: string,
@@ -755,7 +775,18 @@ export default function App() {
                 ...prev, locale: preferences.settings.locale,
                 ...initialPrefs.pick(preferences.settings),
               }));
-              if (initialPrefs.current("topics")) setSelectedTopics(sanitizeCulturalTopics(preferences.topics));
+              const remoteTheme = preferences.settings.theme;
+              if (initialPrefs.current("theme") &&
+                  (remoteTheme === "system" || remoteTheme === "light" || remoteTheme === "dark")) {
+                setThemePreference(remoteTheme);
+              }
+              if (initialPrefs.current("topics")) {
+                const confirmed = confirmedTopics(preferences.topics);
+                if (confirmed) {
+                  setSelectedTopics(confirmed);
+                  cacheConfirmedTopics(user.email, confirmed);
+                }
+              }
             })
             .catch(() => {
               // Keep cached preferences if the server is temporarily unavailable.
@@ -2000,7 +2031,18 @@ export default function App() {
           ...prev, locale: preferences.settings.locale,
           ...initialPrefs.pick(preferences.settings),
         }));
-        if (initialPrefs.current("topics")) setSelectedTopics(sanitizeCulturalTopics(preferences.topics));
+        const remoteTheme = preferences.settings.theme;
+        if (initialPrefs.current("theme") &&
+            (remoteTheme === "system" || remoteTheme === "light" || remoteTheme === "dark")) {
+          setThemePreference(remoteTheme);
+        }
+        if (initialPrefs.current("topics")) {
+          const confirmed = confirmedTopics(preferences.topics);
+          if (confirmed) {
+            setSelectedTopics(confirmed);
+            cacheConfirmedTopics(user.email, confirmed);
+          }
+        }
       })
       .catch(() => {
         // Phiên đăng nhập vẫn hợp lệ; giữ tùy chọn cache để người dùng tiếp tục.
@@ -2283,44 +2325,62 @@ export default function App() {
 
     try {
       const attempt = preferenceClock.start("topics");
-      const savedTopics = sanitizeCulturalTopics(
-        await replaceTopics(nextTopics),
-      );
-      if (!attempt.current("topics")) return false;
-      setSelectedTopics(savedTopics);
-      try {
-        localStorage.setItem(
-          getAccountScopedKey("tltl-selected-topics", currentUser.email),
-          JSON.stringify(savedTopics),
-        );
-      } catch {
-        // Backend là nguồn dữ liệu chính; cache local có thể không khả dụng.
-      }
+      const confirmed = confirmedTopics(await replaceTopics(nextTopics), nextTopics);
+      if (!attempt.current("topics") || !confirmed) return false;
+      setSelectedTopics(confirmed);
+      cacheConfirmedTopics(currentUser.email, confirmed);
       return true;
     } catch {
       return false;
     }
   };
 
+  const themeQueue = useRef<{
+    owner: number;
+    confirmed: typeof themePreference;
+    tail: Promise<void>;
+  } | null>(null);
+  const [savingThemeFor, setSavingThemeFor] = useState<number | null>(null);
+
   const handleChangeTheme = async (
     theme: typeof themePreference,
   ): Promise<boolean> => {
-    if (!currentUser) {
-      return false;
-    }
+    if (!currentUser) return false;
+    const owner = getSessionGeneration();
     const attempt = preferenceClock.start("theme");
-    const previous = themePreference;
+    const queue = themeQueue.current?.owner === owner
+      ? themeQueue.current
+      : { owner, confirmed: themePreference, tail: Promise.resolve() };
+    themeQueue.current = queue;
+    setSavingThemeFor(owner);
     setThemePreference(theme);
 
-    try {
-      const saved = await updateSettings({ theme });
+    const task = queue.tail.then(async () => {
       if (!attempt.current("theme")) return false;
-      setUserSettings(prev => ({ ...prev, theme: saved.theme }));
-      setThemePreference(saved.theme);
-      return true;
-    } catch {
-      if (attempt.current("theme")) setThemePreference(previous);
-      return false;
+      try {
+        const saved = await updateSettings({ theme });
+        if (!isSessionCurrent(owner)) return false;
+        if (saved.theme !== theme) throw new Error("Unexpected theme");
+        queue.confirmed = saved.theme;
+        setUserSettings(prev => ({ ...prev, theme: saved.theme }));
+        return attempt.current("theme");
+      } catch {
+        if (attempt.current("theme")) {
+          setThemePreference(queue.confirmed);
+          toast.warning("Chưa xác nhận được giao diện mới. Hãy kiểm tra kết nối và thử lại.");
+        }
+        return false;
+      }
+    });
+    const tail = task.then(() => undefined, () => undefined);
+    queue.tail = tail;
+    try {
+      return await task;
+    } finally {
+      if (themeQueue.current === queue && queue.tail === tail) {
+        themeQueue.current = null;
+        setSavingThemeFor(null);
+      }
     }
   };
 
@@ -2331,9 +2391,9 @@ export default function App() {
     const attempt = preferenceClock.start(key);
     try {
       const saved = await updateSettings({ [key]: enabled });
-      if (!attempt.current(key)) return false;
-      setUserSettings(prev => ({ ...prev, [key]: saved[key] }));
-      return saved[key] === enabled;
+      if (!attempt.current(key) || saved[key] !== enabled) return false;
+      setUserSettings(prev => ({ ...prev, [key]: enabled }));
+      return true;
     } catch {
       return false;
     }
@@ -3620,6 +3680,7 @@ export default function App() {
                     onBackToAccount={() => navigateTo("account")}
                     onGoToHome={() => navigateTo("today")}
                     themePreference={themePreference}
+                    savingTheme={savingThemeFor === getSessionGeneration()}
                     onChangeTheme={handleChangeTheme}
                     selectedTopics={selectedTopics}
                     onChangeTopics={handleSaveTopics}
