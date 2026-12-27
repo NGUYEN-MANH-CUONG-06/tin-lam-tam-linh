@@ -2608,15 +2608,15 @@ export default function App() {
   };
 
   const handleToggleStarSignal = (id: string) => {
-    void handleToggleFavorite("signals", id);
+    return handleToggleFavorite("signals", id);
   };
 
   const handleToggleStarXam = (id: string) => {
-    void handleToggleFavorite("xam", id);
+    return handleToggleFavorite("xam", id);
   };
 
   const handleToggleStarWish = (id: string) => {
-    void handleToggleFavorite("wishes", id);
+    return handleToggleFavorite("wishes", id);
   };
 
   const handleSavePrivateWish = async (

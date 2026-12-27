@@ -77,9 +77,9 @@ interface AccountScreenProps {
   onDeleteSignal: (id: string) => boolean | Promise<boolean>;
   onDeleteXam: (id: string) => boolean | Promise<boolean>;
   onDeleteWish: (id: string) => boolean | Promise<boolean>;
-  onToggleStarSignal?: (id: string) => void;
-  onToggleStarXam: (id: string) => void;
-  onToggleStarWish: (id: string) => void;
+  onToggleStarSignal?: (id: string) => void | Promise<void>;
+  onToggleStarXam: (id: string) => void | Promise<void>;
+  onToggleStarWish: (id: string) => void | Promise<void>;
   onGoToSignalResult: (entryId: string) => void;
   onGoToXinXam: () => void;
   onGoToWish: () => void;
@@ -138,24 +138,37 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
     return "signals";
   });
 
-  // Search & Filter state
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState<
-    "all" | "thisWeek" | "thisMonth" | "starred"
-  >("all");
+  type Filter = "all" | "thisWeek" | "thisMonth" | "starred";
+  type Criteria = { searchQuery: string; activeFilter: Filter };
+  const [criteria, setCriteria] = useState<Record<typeof activeTab, Criteria>>({
+    signals: { searchQuery: "", activeFilter: "all" },
+    xinxam: { searchQuery: "", activeFilter: "all" },
+    wishes: { searchQuery: "", activeFilter: "all" },
+  });
+  const { searchQuery, activeFilter } = criteria[activeTab];
+  const updateCriteria = (patch: Partial<Criteria>) =>
+    setCriteria(previous => ({
+      ...previous,
+      [activeTab]: { ...previous[activeTab], ...patch },
+    }));
+  const setSearchQuery = (searchQuery: string) => updateCriteria({ searchQuery });
+  const setActiveFilter = (activeFilter: Filter) => updateCriteria({ activeFilter });
+  const resetCriteria = () => updateCriteria({ searchQuery: "", activeFilter: "all" });
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
 
   // Modals state
   const [itemToDelete, setItemToDelete] = useState<{
     type: "signal" | "xinxam" | "wish";
     id: string;
-    title?: string;
+    title: string;
   } | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [openedWish, setOpenedWish] = useState<SavedWishItem | null>(null);
-  const [openedXam, setOpenedXam] = useState<SavedXinXamItem | null>(null);
+  const [selectedWish, setOpenedWish] = useState<SavedWishItem | null>(null);
+  const openedWish = selectedWish ? savedWishList.find(entry => entry.id === selectedWish.id) : null;
+  const [selectedXam, setOpenedXam] = useState<SavedXinXamItem | null>(null);
+  const openedXam = selectedXam ? savedXamList.find(entry => entry.id === selectedXam.id) : null;
   // Helper date parsing (DD/MM/YYYY)
   const parseVnDate = (value: string): number => {
     const match = value.trim().match(
@@ -299,11 +312,11 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
     }
 
     // Đóng phần xem chi tiết nếu đang mở đúng mục vừa xóa.
-    if (openedWish?.id === itemToDelete.id) {
+    if (itemToDelete.type === "wish" && openedWish?.id === itemToDelete.id) {
       setOpenedWish(null);
     }
 
-    if (openedXam?.id === itemToDelete.id) {
+    if (itemToDelete.type === "xinxam" && openedXam?.id === itemToDelete.id) {
       setOpenedXam(null);
     }
 
@@ -394,10 +407,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
       <Button
         type="button"
         variant="outline"
-        onClick={() => {
-          setSearchQuery("");
-          setActiveFilter("all");
-        }}
+        onClick={resetCriteria}
         className="mt-5 min-h-11"
       >
         Xóa tìm kiếm và bộ lọc
@@ -452,21 +462,21 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
           {/* User Profile Card */}
           <div className="p-4 sm:p-5 rounded-panel bg-surface/95 backdrop-blur-md border border-line shadow-sm flex items-center justify-between gap-4 min-w-0 w-full lg:w-auto">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
               <div className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-line shrink-0 bg-surface">
                 <span className="grid h-full w-full place-items-center bg-accent-soft font-display text-2xl font-semibold text-accent" aria-hidden="true">
-                  {(currentUser?.name || "An Nhiên").trim().charAt(0).toUpperCase()}
+                  {Array.from(currentUser?.name?.trim() || "?")[0].toLocaleUpperCase("vi-VN")}
                 </span>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-display font-bold text-base text-ink">
-                    {currentUser?.name || "Tài khoản"}
+                  <span className="font-display font-bold text-base text-ink min-w-0 [overflow-wrap:anywhere]">
+                    {currentUser?.name?.trim() || "Tài khoản"}
                   </span>
                 </div>
                 <div className="text-xs text-muted mb-1.5 flex flex-col gap-0.5">
-                  <span className="break-all text-xs text-muted">
+                  <span className="[overflow-wrap:anywhere] text-xs text-muted">
                     {currentUser?.email || "Chưa có thông tin"}
                   </span>
                 </div>
@@ -481,11 +491,13 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
         </div>
 
         {/* 3 Primary Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-6">
+        <div role="group" aria-label="Loại nội dung đã lưu" className="flex flex-wrap items-center gap-2 sm:gap-3 mb-6">
             {/* Tab 1: Lời chiêm nghiệm đã lưu */}
           <button
+            type="button"
+            aria-pressed={activeTab === "signals"}
             onClick={() => setActiveTab("signals")}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+            className={`min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === "signals"
                 ? "bg-action text-white shadow-2xs"
                 : "bg-surface border border-line text-ink hover:border-line"
@@ -504,8 +516,10 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
             {/* Tab 2: Thẻ xin xăm đã lưu */}
           <button
+            type="button"
+            aria-pressed={activeTab === "xinxam"}
             onClick={() => setActiveTab("xinxam")}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+            className={`min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === "xinxam"
                 ? "bg-action text-white shadow-2xs"
                 : "bg-surface border border-line text-ink hover:border-line"
@@ -524,8 +538,10 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
           {/* Tab 3: Điều ước & Lời tri ân */}
           <button
+            type="button"
+            aria-pressed={activeTab === "wishes"}
             onClick={() => setActiveTab("wishes")}
-            className={`px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+            className={`min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === "wishes"
                 ? "bg-action text-white shadow-2xs"
                 : "bg-surface border border-line text-ink hover:border-line"
@@ -610,10 +626,21 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             </button>
           </div>
 
+          {(searchQuery.length > 0 || activeFilter !== "all") && (
+            <button
+              type="button"
+              className="min-h-11 px-2 text-accent font-semibold underline underline-offset-4"
+              onClick={resetCriteria}
+            >
+              Xóa tìm kiếm và bộ lọc
+            </button>
+          )}
+
           {/* Sort selector */}
           <button
+            type="button"
             onClick={() => setSortOrder((prev) => (prev === "newest" ? "oldest" : "newest"))}
-            className="flex items-center gap-1.5 text-xs text-muted hover:text-accent shrink-0 border-l border-line pl-3 cursor-pointer transition-colors font-medium"
+            className="min-h-11 flex items-center gap-1.5 text-xs text-muted hover:text-accent shrink-0 border-l border-line pl-3 cursor-pointer transition-colors font-medium"
             title="Nhấp để chuyển đổi thứ tự sắp xếp"
           >
             <span>{sortOrder === "newest" ? "Mới nhất trước ↓" : "Cũ nhất trước ↑"}</span>
@@ -633,8 +660,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                   Thẻ xin xăm đã lưu
                 </h2>
               </div>
-              <span className="text-xs text-muted">
-                Hiển thị {filteredXam.length}/{savedXamList.length} thẻ xăm
+              <span role="status" className="text-xs text-muted">
+                {filteredXam.length}/{savedXamList.length} thẻ xăm
               </span>
             </div>
 
@@ -735,7 +762,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                 </Button>
 
                 <div className="text-xs text-muted italic">
-                  Các mục khác đã lưu vẫn có thể xem trong những danh sách bên dưới.
+                  Bạn có thể chọn mục khác ở đầu trang để xem nội dung đã lưu.
                 </div>
               </div>
             )}
@@ -747,6 +774,12 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
            ========================================================================= */}
         {activeTab === "wishes" && (
           <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h2 className="section-title text-xl">Điều ước &amp; Lời tri ân</h2>
+              <span role="status" className="text-xs text-muted">
+                {filteredWishes.length}/{savedWishList.length} nội dung
+              </span>
+            </div>
             {/* Privacy Pledge Banner Matching Image 4 */}
             <Card className="p-4 sm:p-5 rounded-panel bg-surface/70 border border-line mb-6 flex items-start gap-3.5 shadow-2xs">
               <ShieldCheck className="w-5 h-5 text-accent shrink-0 mt-0.5" />
@@ -869,8 +902,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                   Lời chiêm nghiệm đã lưu
                 </h2>
               </div>
-              <span className="text-xs text-muted">
-                {filteredSignals.length} nội dung
+              <span role="status" className="text-xs text-muted">
+                {filteredSignals.length}/{savedSignals.length} nội dung
               </span>
             </div>
 
@@ -997,6 +1030,9 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             Xác nhận xóa {itemToDelete.type === "wish" ? "điều ước lưu riêng" : "bản ghi này"}?
           </h3>
 
+          <p className="mb-3 font-semibold text-ink [overflow-wrap:anywhere]">
+            {itemToDelete.title}
+          </p>
           <p className="text-sm text-muted leading-relaxed mb-6">
             Mục này sẽ được gỡ bỏ vĩnh viễn khỏi <strong>Góc của tôi</strong>. Hành động này
             không thể hoàn tác sau khi xác nhận.

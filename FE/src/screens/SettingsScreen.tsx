@@ -67,20 +67,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [analyticsError, setAnalyticsError] = useState("");
 
   // Profile Edit State
-  const [displayName, setDisplayName] = useState(user?.name || "An Nhiên");
+  const displayName = user?.name?.trim() || "";
+  const nameLock = React.useRef(false);
+  const [nameSaved, setNameSaved] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(displayName);
   const [nameSaveError, setNameSaveError] = useState("");
   const [isSavingName, setIsSavingName] = useState(false);
 
-  // Đồng bộ displayName khi user prop từ App thay đổi
   useEffect(() => {
-    if (user?.name) {
-      setDisplayName(user.name);
-      setTempName(user.name);
-    }
-  }, [user?.name]);
-
+    setNameSaved(false);
+    setNameSaveError("");
+    setIsEditingName(false);
+  }, [user?.email]);
 
   const [topicsSaveStatus, setTopicsSaveStatus] = useState<
     "idle" | "saving" | "success" | "error"
@@ -101,7 +100,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
 
   const handleSaveName = async () => {
-    if (isSavingName) return;
+    if (isSavingName || nameLock.current) return;
     setNameSaveError("");
 
     const cleanName = tempName.trim();
@@ -116,6 +115,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       return;
     }
 
+    if (cleanName === displayName) return;
+    nameLock.current = true;
     setIsSavingName(true);
     let saved = false;
 
@@ -124,6 +125,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     } catch {
       saved = false;
     } finally {
+      nameLock.current = false;
       setIsSavingName(false);
     }
 
@@ -134,8 +136,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       return;
     }
 
-    setDisplayName(cleanName);
-    setTempName(cleanName);
+    setNameSaved(true);
     setIsEditingName(false);
   };
 
@@ -247,11 +248,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
               <div className="mb-5 flex items-center gap-3 rounded-xl bg-accent-soft px-4 py-3">
                 <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface font-display text-xl font-bold text-accent">
-                  {Array.from(displayName.trim())[0]?.toUpperCase()}
+                  {Array.from(displayName || "?")[0]?.toLocaleUpperCase("vi-VN")}
                 </span>
                 <div className="min-w-0">
                   <p className="text-xs text-muted">Tài khoản đang dùng</p>
-                  <p className="break-all font-semibold text-ink">{displayName}</p>
+                  <p className="[overflow-wrap:anywhere] font-semibold text-ink">{displayName || "Chưa đặt tên"}</p>
                 </div>
               </div>
 
@@ -271,7 +272,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         autoFocus
                         aria-invalid={Boolean(nameSaveError)}
                         aria-describedby={
-                          nameSaveError ? "settings-name-error" : undefined
+                          nameSaveError ? "settings-name-limit settings-name-error" : "settings-name-limit"
                         }
                         onKeyDown={event => {
                           if (event.nativeEvent.isComposing || isSavingName) return;
@@ -285,7 +286,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         }}
                         className="col-span-2 min-h-11 min-w-0 flex-1 px-3 py-2 rounded-control border border-accent bg-surface text-base text-ink font-medium outline-none"
                       />
-                      <Button size="sm" onClick={() => void handleSaveName()} disabled={isSavingName || !tempName.trim()} className="min-h-11 text-sm bg-action text-white">
+                      <Button size="sm" onClick={() => void handleSaveName()} disabled={isSavingName || !tempName.trim() || tempName.trim() === displayName} className="min-h-11 text-sm bg-action text-white">
                         {isSavingName ? "Đang lưu…" : "Lưu"}
                       </Button>
                       <button type="button" disabled={isSavingName} className="min-h-11 px-1 text-sm text-accent" onClick={() => {
@@ -295,12 +296,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   ) : (
                     <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-line bg-surface text-xs font-medium">
                       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        {displayName}
+                        {displayName || "Chưa đặt tên"}
                       </span>
                       <button
                         onClick={() => {
                           setTempName(displayName);
                           setNameSaveError("");
+                          setNameSaved(false);
                           setIsEditingName(true);
                         }}
                         aria-label="Sửa tên hiển thị" className="min-h-11 px-2 text-accent hover:underline flex items-center gap-1 cursor-pointer shrink-0"
@@ -310,6 +312,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                       </button>
                     </div>
                   )}
+                  {isEditingName && (
+                    <p id="settings-name-limit" className="mt-2 text-xs text-muted">
+                      Tối đa 120 ký tự · {tempName.length}/120
+                    </p>
+                  )}
+                  <span role="status" className="block text-sm text-accent">
+                    {nameSaved ? "Đã lưu tên hiển thị." : ""}
+                  </span>
                   {nameSaveError && (
                     <p
                       id="settings-name-error"
@@ -322,12 +332,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 </div>
 
                 <div>
-                  <div className="block text-xs font-semibold text-ink mb-1.5">Địa chỉ hòm thư (Email):</div>
-                  <div className="px-3.5 py-2.5 rounded-xl border border-line bg-surface-soft text-xs font-medium text-muted flex items-center justify-between">
-                    <span className="font-sans tabular-nums text-xs break-all">{user?.email || "Chưa có thông tin"}</span>
-                    <span className="text-xs text-muted">
-                      Tài khoản đã xác thực
-                    </span>
+                  <div className="block text-xs font-semibold text-ink mb-1.5">Email tài khoản</div>
+                  <div className="px-3.5 py-2.5 rounded-xl border border-line bg-surface-soft text-xs font-medium text-muted [overflow-wrap:anywhere]">
+                    <span>{user?.email || "Chưa có thông tin"}</span>
                   </div>
                 </div>
               </div>

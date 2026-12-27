@@ -1,10 +1,10 @@
 import React from "react";
-import { Star, Trash2 } from "lucide-react";
+import { LoaderCircle, Star, Trash2 } from "lucide-react";
 
 interface SavedItemActionsProps {
   label: string;
   starred: boolean;
-  onToggleStar?: () => void;
+  onToggleStar?: () => void | Promise<void>;
   onDelete: () => void;
 }
 
@@ -16,8 +16,24 @@ export const SavedItemActions: React.FC<
   onToggleStar,
   onDelete,
 }) => {
+  const pending = React.useRef(false);
+  const [saving, setSaving] = React.useState(false);
+  const toggle = async () => {
+    if (!onToggleStar || pending.current) return;
+    pending.current = true;
+    setSaving(true);
+    try {
+      await onToggleStar();
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  };
   return (
     <div className="flex shrink-0 items-center gap-1">
+      <span role="status" className="sr-only">
+        {saving ? `Đang cập nhật yêu thích cho ${label}` : ""}
+      </span>
       {onToggleStar && (
         <button
           type="button"
@@ -32,7 +48,9 @@ export const SavedItemActions: React.FC<
               ? "Bỏ yêu thích"
               : "Đánh dấu yêu thích"
           }
-          onClick={onToggleStar}
+          disabled={saving}
+          aria-busy={saving}
+          onClick={toggle}
           className={[
             "inline-flex h-11 w-11 items-center",
             "justify-center rounded-xl",
@@ -42,12 +60,14 @@ export const SavedItemActions: React.FC<
             starred ? "text-accent" : "text-muted",
           ].join(" ")}
         >
-          <Star
+          {saving ? (
+            <LoaderCircle aria-hidden="true" className="h-5 w-5 motion-safe:animate-spin" />
+          ) : <Star
             className={`h-5 w-5 ${
               starred ? "fill-current" : ""
             }`}
             aria-hidden="true"
-          />
+          />}
         </button>
       )}
 
@@ -55,8 +75,9 @@ export const SavedItemActions: React.FC<
         type="button"
         aria-label={`Xóa: ${label}`}
         title="Xóa mục đã lưu"
-        onClick={onDelete}
-        className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        disabled={saving}
+        onClick={() => { if (!pending.current) onDelete(); }}
+        className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted disabled:opacity-40 hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <Trash2
           className="h-5 w-5"
