@@ -23,11 +23,25 @@ async function deliver(db,notificationId,subscriptionId,env,send=webpush.sendNot
   });
   if(!row)return "skipped";
   const note=await db.notifications.findFirst({where:{id:notificationId,user_id:row.user_id,type:"REMINDER",
-    is_read:false,delivered_at:null,created_at:{gte:row.created_at}},select:{created_at:true}});
+    is_read:false,delivered_at:null,created_at:{gte:row.created_at}},select:{created_at:true,dedupe_key:true,data:true}});
   if(!note)return "skipped";
+  let expires=note.created_at.getTime()+3600000;
+  if(note.dedupe_key?.startsWith("mem:") || note.data?.kind==="memorial"){
+    const meta=note.data;
+    if(meta?.kind!=="memorial" || !z.uuid().safeParse(meta.anniversaryId).success)return "skipped";
+    const current=await db.memorial_anniversaries.findFirst({
+      where:{id:meta.anniversaryId,repeat_yearly:true,memorials:{user_id:row.user_id}},
+      select:{id:true,day:true,month:true,calendar:true,reminder_options:true}
+    });
+    if(!current)return "skipped";
+    const event=require("../jobs/memorialReminder.job").plan(current,new Date());
+    if(!event || event.key!==note.dedupe_key || event.data.date!==meta.date ||
+       event.data.day!==meta.day)return "skipped";
+    expires=Math.min(expires,Date.parse(event.data.day+"T00:00:00+07:00")+86400000);
+  }
   const sub=subscriptionSchema.safeParse({endpoint:row.endpoint,keys:{auth:row.auth,p256dh:row.p256dh}});
   if(!sub.success)return "invalid";
-  const ttl=Math.min(900,Math.floor((note.created_at.getTime()+3600000-Date.now())/1000));
+  const ttl=Math.min(900,Math.floor((expires-Date.now())/1000));
   if(ttl<1)return "skipped";
   const tag="tltl-"+notificationId.replaceAll("-","");
   try{

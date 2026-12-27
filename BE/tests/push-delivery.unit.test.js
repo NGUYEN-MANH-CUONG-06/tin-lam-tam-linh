@@ -5,6 +5,29 @@ const env={WEB_PUSH_ENABLED:"true",VAPID_PUBLIC_KEY:"test",VAPID_PRIVATE_KEY:"te
 const row={created_at:new Date(),user_id:a,endpoint:"https://fcm.googleapis.com/test",auth:"a".repeat(22),p256dh:"b".repeat(87)};
 const db={push_subscriptions:{findFirst:async()=>row},notifications:{findFirst:async()=>({created_at:new Date()})}};
 const noSend=async()=>{throw Error("unexpected call")};
+for(const kind of ["current","deleted","disabled","later","changed","yesterday","midnight"]){
+  test("queued memorial "+kind,async t=>{
+    const day="2027-01-01";
+    const now=new Date(day+(kind==="midnight"?"T23:59:40":"T08:01:00")+"+07:00");
+    t.mock.timers.enable({apis:["Date"],now:now.getTime()});
+    const data={kind:"memorial",anniversaryId:b,date:day,day:kind==="yesterday"?"2026-12-31":day};
+    const note={created_at:now,dedupe_key:"mem:"+b+":"+data.day,data};
+    const local={...db,notifications:{findFirst:async()=>note},
+      memorial_anniversaries:{findFirst:async({where})=>{
+        assert.deepEqual(where,{id:b,repeat_yearly:true,memorials:{user_id:a}});
+        return kind==="deleted"?null:{id:b,calendar:"SOLAR",month:1,day:kind==="changed"?2:1,
+          reminder_options:{offsets:kind==="disabled"?[]:[0,1],time:kind==="later"?"09:00":"08:00"}};
+      }}};
+    let ttl;
+    const result=await deliver(local,a,b,env,async(_,body,options)=>{
+      ttl=options.TTL;
+      return {statusCode:201};
+    });
+    const valid=kind==="current"||kind==="midnight";
+    assert.equal(result,valid?"accepted":"skipped");
+    assert.equal(ttl,valid?(kind==="midnight"?20:900):undefined);
+  });
+}
 test("off unless explicitly enabled",async()=>assert.equal(await deliver(null,a,b,{},noSend),"disabled"));
 test("no eligible device",async()=>assert.equal(await deliver({push_subscriptions:{findFirst:async()=>null}},a,b,env,noSend),"skipped"));
 test("stale notification",async()=>assert.equal(await deliver({...db,notifications:{findFirst:async()=>null}},a,b,env,noSend),"skipped"));
