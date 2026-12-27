@@ -11,6 +11,17 @@ dialog.inbox{--red:#912532;--edge:#b8925044;position:fixed;inset:0;margin:auto;w
 .inbox h2{font-size:24px;font-weight:700}
 .inbox button{display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--red);font-weight:600;font-size:13px;padding:0 5px;cursor:pointer}
 .inbox header button{width:44px;justify-content:center}
+.inbox .inbox-sync{justify-content:center;padding:8px 14px;background:#bc823316}
+.inbox button:focus-visible{outline:2px solid var(--red);outline-offset:-3px}
+@media(max-width:480px){
+ .inbox article>div{margin-top:6px}
+ .inbox article>div button{flex:1 1 auto;justify-content:center;border:1px solid var(--edge);border-radius:10px}
+ .inbox .inbox-tools{padding-bottom:6px}
+}
+@media(max-height:440px){
+ dialog.inbox[open]{display:block;overflow:auto}
+ .inbox .inbox-list{overflow:visible}
+}
 .inbox button:disabled{opacity:.55}
 .inbox button:hover{background:#b892501a;border-radius:12px}
 .inbox-list{overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;border-top:1px solid var(--edge)}
