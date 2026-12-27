@@ -36,7 +36,29 @@ interface RestoredLanternSession {
   label: string | null;
 }
 
-function readWishReleaseForCurrentRoute(): RestoredLanternSession {
+function clearLanternSession(): boolean {
+  try {
+    sessionStorage.removeItem(WISH_RELEASE_SESSION_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storeLanternSession(owner: string | null, wishes: ReleasedLanternWish[], label: string) {
+  if (!owner) return clearLanternSession();
+  try {
+    sessionStorage.setItem(WISH_RELEASE_SESSION_KEY, JSON.stringify({
+      owner, sceneVersion: WISH_RELEASE_SCENE_VERSION, wishes, label,
+    }));
+    return true;
+  } catch {
+    clearLanternSession();
+    return false;
+  }
+}
+
+function readWishReleaseForCurrentRoute(owner: string | null): RestoredLanternSession {
   if (window.location.pathname.replace(/\/$/, "") !== "/wish") {
     return { wishes: [], label: null };
   }
@@ -46,11 +68,13 @@ function readWishReleaseForCurrentRoute(): RestoredLanternSession {
     if (typeof parsed === "object" && parsed !== null) {
       const session = parsed as {
         sceneVersion?: unknown;
+        owner?: unknown;
         wishes?: unknown;
         wish?: unknown;
         label?: unknown;
       };
-      if (session.sceneVersion !== WISH_RELEASE_SCENE_VERSION) {
+      if (!owner || session.owner !== owner ||
+          session.sceneVersion !== WISH_RELEASE_SCENE_VERSION) {
         sessionStorage.removeItem(WISH_RELEASE_SESSION_KEY);
         return { wishes: [], label: null };
       }
@@ -81,6 +105,7 @@ function readWishReleaseForCurrentRoute(): RestoredLanternSession {
     }
   } catch {
     // The release can still be used normally when session storage is unavailable.
+    clearLanternSession();
   }
   return { wishes: [], label: null };
 }
@@ -98,8 +123,11 @@ interface WishScreenProps {
   isLoggedIn?: boolean;
   initialContent?: string;
   initialCategory?: string;
-  onDraftChange?: (content: string | null, category: string) => void;
+  initialMode?: WishMode;
+  initialRequestId?: string;
+  onDraftChange?: (content: string | null, category: WishTopic, mode: WishMode, requestId?: string) => void;
   currentUserEmail?: string;
+  lanternOwner?: string | null;
 }
 
 const SAMPLE_WISHES: Record<WishTopic, string> = {
@@ -153,11 +181,15 @@ export const WishScreen: React.FC<WishScreenProps> = ({
   isLoggedIn = false,
   initialContent = "",
   initialCategory = "Bình an",
+  initialMode = "journal",
+  initialRequestId,
   onDraftChange,
   currentUserEmail,
+  lanternOwner = null,
 }) => {
   // Keep the just-released lantern available when this tab reloads /wish.
-  const [restoredLanternSession] = useState(readWishReleaseForCurrentRoute);
+  const [restoredLanternSession] = useState(() => readWishReleaseForCurrentRoute(lanternOwner));
+  const [clearFailed, setClearFailed] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -174,7 +206,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
   }, []);
 
   const [viewState, setViewState] = useState<"form" | "variantA" | "variantB">(
-    restoredLanternSession.wishes.length > 0 ? "variantB" : "form",
+    !initialContent.trim() && restoredLanternSession.wishes.length > 0 ? "variantB" : "form",
   );
 
   // Form State - default to empty string so user never accidentally saves sample text
@@ -190,16 +222,17 @@ export const WishScreen: React.FC<WishScreenProps> = ({
 
     return validTopics.find((value) => value === initialCategory) ?? "Bình an";
   });
-  const [mode, setMode] = useState<WishMode>("journal");
+  const [mode, setMode] = useState<WishMode>(initialMode);
   const [hasActuallySaved, setHasActuallySaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const wishInput = useRef<HTMLTextAreaElement>(null);
   const submitLockRef = useRef(false);
   const saveAttemptRef = useRef<{
     requestId: string;
     content: string;
     topic: WishTopic;
-  } | null>(null);
+  } | null>(initialRequestId ? { requestId: initialRequestId, content: initialContent.trim(), topic } : null);
   const mountedRef = useRef(false);
 
   useEffect(() => {
@@ -217,31 +250,79 @@ export const WishScreen: React.FC<WishScreenProps> = ({
     string | null
   >(restoredLanternSession.label);
 
-  useEffect(() => {
-    const shouldKeepDraft =
-      mode === "journal" && viewState === "form" && !hasActuallySaved;
-
-    onDraftChange?.(shouldKeepDraft ? content : null, topic);
+  React.useLayoutEffect(() => {
+    const keep = viewState === "form" && !hasActuallySaved && content.trim();
+    const prior = saveAttemptRef.current;
+    const same = prior && prior.content === content.trim() && prior.topic === topic;
+    onDraftChange?.(keep ? content : null, topic, mode, same ? prior.requestId : undefined);
   }, [content, topic, mode, viewState, hasActuallySaved, onDraftChange]);
 
   const TOPICS: WishTopic[] = ["Gia đạo", "Công danh", "Tình duyên", "Bình an"];
 
-  const handleApplySample = () => {
-    if (content.trim()) {
-      setSaveError(
-        "Ô viết đang có nội dung. Nếu muốn dùng mẫu, bạn hãy xóa nội dung trước.",
-      );
+  const hasUnsentWish = viewState === "form" && !hasActuallySaved && Boolean(content.trim());
+
+  useEffect(() => {
+    if (!hasUnsentWish) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsentWish]);
+
+  const leaveWishForm = () => {
+    if (submitLockRef.current) return;
+    if (hasUnsentWish && !window.confirm(
+      "Lời gửi gắm chưa được gửi. Bạn có muốn bỏ nội dung này và quay lại Trải nghiệm?"
+    )) {
+      wishInput.current?.focus();
       return;
     }
+    onDraftChange?.(null, topic, mode);
+    onBackToExperience();
+  };
 
-    setContent(SAMPLE_WISHES[topic]);
+  const clearWishText = () => {
+    if (submitLockRef.current) return;
+    if (!hasUnsentWish || window.confirm("Xóa toàn bộ lời đang viết? Bạn không thể hoàn tác thao tác này.")) {
+      setContent("");
+      setSaveError("");
+    }
+    wishInput.current?.focus();
+  };
+
+  const [showSample, setShowSample] = useState(false);
+  const sample = SAMPLE_WISHES[topic];
+  const withSample = content.trim() ? content + (content.endsWith("\n") ? "" : "\n") + sample : sample;
+  const tooLong = withSample.length > 1000;
+  const alreadyAdded = content.trimEnd().endsWith(sample);
+  const resultTitle = useRef<HTMLHeadingElement>(null);
+  const previousView = useRef(viewState);
+
+  useEffect(() => {
+    if (previousView.current === viewState) return;
+    previousView.current = viewState;
+    if (viewState === "form") {
+      setShowSample(false);
+      wishInput.current?.focus();
+    } else {
+      resultTitle.current?.focus({ preventScroll: true });
+    }
+  }, [viewState]);
+
+  const handleApplySample = () => {
+    if (submitLockRef.current || tooLong || alreadyAdded) return;
+    setContent(withSample);
+    setShowSample(false);
     setSaveError("");
+    wishInput.current?.focus();
   };
 
   const handleWriteAnother = () => {
+    if (isSubmitting) return;
+    submitLockRef.current = false;
     saveAttemptRef.current = null;
-
-    if (submitLockRef.current) return;
 
     setContent("");
     setHasActuallySaved(false);
@@ -275,22 +356,12 @@ export const WishScreen: React.FC<WishScreenProps> = ({
     }
 
     if (mode === "ephemeral") {
+      submitLockRef.current = true;
       const nextWishes = [
         ...pendingLanternWishesRef.current,
         { text: cleanContent, royal: false },
       ];
-      try {
-        sessionStorage.setItem(
-          WISH_RELEASE_SESSION_KEY,
-          JSON.stringify({
-            sceneVersion: WISH_RELEASE_SCENE_VERSION,
-            wishes: nextWishes,
-            label: topic,
-          }),
-        );
-      } catch {
-        // The current release still works for this page view.
-      }
+      storeLanternSession(lanternOwner, nextWishes, topic);
       pendingLanternWishesRef.current = nextWishes;
       setPendingLanternWishes(nextWishes);
       setPendingLanternWishLabel(topic);
@@ -325,6 +396,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
         };
 
         saveAttemptRef.current = attempt;
+        onDraftChange?.(content, topic, mode, attempt.requestId);
       }
 
       const saved = await onSaveJournal(
@@ -339,7 +411,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
       if (saved !== true) {
         if (isLoggedIn) {
           setSaveError(
-            "Chưa xác nhận được việc lưu. Bạn hãy kiểm tra Góc của tôi trước khi lưu lại để tránh trùng nội dung.",
+            "Chưa xác nhận được việc lưu. Bạn có thể thử lại với lời viết hiện tại.",
           );
         }
         return;
@@ -352,7 +424,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
     } catch {
       if (mountedRef.current) {
         setSaveError(
-          "Chưa xác nhận được việc lưu. Nội dung vẫn còn ở đây; bạn hãy kiểm tra Góc của tôi trước khi thử lại.",
+          "Chưa nhận được xác nhận. Nội dung vẫn ở đây. Hãy kiểm tra kết nối rồi thử lại.",
         );
       }
     } finally {
@@ -381,7 +453,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={onBackToExperience}
+                  disabled={isSubmitting} onClick={leaveWishForm}
                   className="hover:text-accent cursor-pointer transition-colors"
                 >
                   Trải nghiệm
@@ -434,12 +506,12 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                   >
                     {/* Card 1: Textarea Card (Parchment Box) */}
                     <div className="wish-parchment-box">
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <label
                           htmlFor="wish-content"
                           className="text-base font-semibold text-ink font-display flex items-center gap-2"
                         >
-                          <span>Án thư tâm nguyện</span>
+                          <span>Lời gửi gắm của bạn</span>
                           <span className="text-xs font-normal text-muted/80">
                             • Giấy dó truyền thống
                           </span>
@@ -447,12 +519,31 @@ export const WishScreen: React.FC<WishScreenProps> = ({
 
                         <button
                           type="button"
-                          onClick={handleApplySample}
+                          aria-expanded={showSample}
+                          aria-controls="wish-sample-preview"
+                          onClick={() => setShowSample(open => !open)}
                           className="text-xs text-accent hover:underline flex items-center gap-1 font-semibold cursor-pointer"
                         >
                           <Lightbulb className="w-3.5 h-3.5" />
-                          <span>Gợi ý mẫu tâm sự</span>
+                          <span>{showSample ? "Ẩn gợi ý" : "Xem gợi ý"}</span>
                         </button>
+                      </div>
+
+                      <div id="wish-sample-preview" hidden={!showSample}
+                        className="mb-3 rounded-panel border border-line bg-surface p-3 text-sm text-ink">
+                        <div aria-live="polite" aria-atomic="true">
+                          <p className="font-semibold text-accent">Gợi ý cho chủ đề {topic}</p>
+                          <p className="mt-1 leading-relaxed">{sample}</p>
+                        </div>
+                        <button type="button" onClick={handleApplySample}
+                          disabled={tooLong || alreadyAdded}
+                          className="mt-2 min-h-11 text-accent font-semibold underline disabled:opacity-60">
+                          {content.trim() ? "Thêm vào cuối lời viết" : "Dùng lời gợi ý"}
+                        </button>
+                        <p role="status" className="text-xs text-muted">
+                          {alreadyAdded ? "Lời gợi ý này đã có ở cuối bài."
+                            : tooLong ? "Thêm gợi ý sẽ vượt quá 1.000 ký tự. Bạn vẫn có thể đọc để tham khảo." : ""}
+                        </p>
                       </div>
 
                       <p
@@ -466,6 +557,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                       <div className="relative mb-2">
                         <textarea
                           id="wish-content"
+                          ref={wishInput}
                           rows={6}
                           required
                           maxLength={1000}
@@ -475,7 +567,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                             setSaveError("");
                           }}
                           aria-describedby="wish-content-help wish-content-count"
-                          placeholder="Chắp bút gửi gắm những ấp ủ, ước nguyện thiện lành hôm nay..."
+                          placeholder="Hôm nay, mình mong…"
                           className="wish-parchment-textarea"
                         />
                       </div>
@@ -492,10 +584,8 @@ export const WishScreen: React.FC<WishScreenProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => {
-                            setContent("");
-                            setSaveError("");
-                          }}
+                          disabled={!content.length}
+                          onClick={clearWishText}
                           className="text-muted hover:text-accent flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -506,12 +596,12 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                       {/* Category Tags */}
                       <div>
                         <div className="text-xs font-semibold text-ink mb-2.5 flex items-center justify-between">
-                          <span>Gắn chủ đề để ước nguyện thêm chu toàn:</span>
+                          <span id="wish-topic-label">Chọn chủ đề</span>
                           <span className="text-[11px] text-muted font-normal">
-                            Tự động gắn dải lụa cây ước nguyện
+                            {topic}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div role="group" aria-labelledby="wish-topic-label" className="flex flex-wrap items-center gap-2">
                           {TOPICS.map((t) => {
                             const isActive = topic === t;
                             const topicIcons: Record<WishTopic, string> = {
@@ -524,6 +614,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                               <button
                                 key={t}
                                 type="button"
+                                aria-pressed={isActive}
                                 onClick={() => setTopic(t)}
                                 className={`wish-topic-pill ${
                                   isActive ? "wish-topic-pill--active" : ""
@@ -577,7 +668,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-1">
                                 <span className="block text-sm font-bold text-ink font-display">
-                                  Niêm phong vào Sổ tâm tư
+                                  Lưu vào Góc của tôi
                                 </span>
                                 <span
                                   className={`wish-mode-radio-indicator ${mode === "journal" ? "wish-mode-radio-indicator--active" : ""}`}
@@ -586,13 +677,13 @@ export const WishScreen: React.FC<WishScreenProps> = ({
 
                               <p className="mt-1 text-xs leading-relaxed text-muted">
                                 {isLoggedIn
-                                  ? "Lưu an toàn vào Góc của tôi để bạn xem lại bất cứ lúc nào, bảo mật riêng tư tuyệt đối."
-                                  : "Đăng nhập để lưu vào Góc của tôi và theo dõi hành trình nội tâm an nhiên của bạn."}
+                                  ? "Bạn có thể đọc lại hoặc xóa lời gửi gắm trong tài khoản."
+                                  : "Đăng nhập để lưu lời gửi gắm và đọc lại sau."}
                               </p>
 
                               <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-accent">
                                 <Lock className="w-3 h-3" />
-                                <span>Lưu trữ vĩnh viễn • Riêng tư 100%</span>
+                                <span>Nhật ký cá nhân</span>
                               </div>
                             </div>
                           </div>
@@ -634,9 +725,9 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                               </div>
 
                               <p className="mt-1 text-xs leading-relaxed text-muted">
-                                Hóa thành ánh hoa đăng trôi trên dòng sông 3D.
-                                Tâm tư nhẹ nhàng buông xả, không lưu lại dữ
-                                liệu.
+                                Gửi lời viết theo ánh hoa đăng.
+                                Lời này không được thêm vào
+                                Góc của tôi.
                               </p>
 
                               <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
@@ -653,8 +744,8 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                         <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span>
                           {mode === "journal"
-                            ? "Bảo mật an tâm: Lời gửi gắm được mã hóa và chỉ hiển thị duy nhất với tài khoản riêng của bạn."
-                            : "Buông xả trọn vẹn: Lời viết hóa vào ánh hoa đăng sông nước và tự động tan biến khi kết thúc phiên."}
+                            ? "Nếu dùng chung thiết bị, hãy đăng xuất sau khi lưu để giữ riêng tư."
+                            : "Trình duyệt có thể tạm giữ lời viết trong tab này để khôi phục hoa đăng khi bạn tải lại trang."}
                         </span>
                       </div>
                     </fieldset>
@@ -672,7 +763,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
                       <button
                         type="button"
-                        onClick={onBackToExperience}
+                        disabled={isSubmitting} onClick={leaveWishForm}
                         className="w-full sm:w-auto h-12 px-6 rounded-full border border-line/80 bg-surface hover:bg-surface-soft text-ink/80 text-sm font-medium inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-2xs"
                       >
                         <ArrowLeft className="w-4 h-4" />
@@ -692,8 +783,8 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                             ? "Đang gửi gắm…"
                             : mode === "journal"
                               ? isLoggedIn
-                                ? "Niêm phong vào Góc của tôi 📜"
-                                : "Đăng nhập để niêm phong 📜"
+                                ? "Lưu lời gửi gắm"
+                                : "Đăng nhập và lưu"
                               : "Thả hoa đăng buông xả 🪷"}
                         </span>
                         <ArrowRight className="w-4 h-4 ml-1" />
@@ -847,6 +938,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
               </div>
 
               <h1
+                ref={resultTitle}
                 tabIndex={-1}
                 className="wish-page-title mb-3 outline-none focus:outline-none flex items-center justify-center"
               >
@@ -873,10 +965,10 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                     <span className="text-xs text-accent">🛡</span>
                   </h4>
                   <p className="text-sm text-muted leading-relaxed">
-                    Backend mã hóa nội dung trước khi lưu vào cơ sở dữ liệu và
-                    chỉ trả nội dung theo tài khoản đã đăng nhập. Đây không phải
-                    mã hóa đầu cuối; backend vẫn có thể giải mã để phục vụ ứng
-                    dụng.
+                    Máy chủ mã hóa lời gửi gắm trước khi lưu và có thể
+                    giải mã để hiển thị lại cho bạn.
+                    Tính năng này chưa hỗ trợ
+                    mã hóa đầu cuối.
                   </p>
                 </div>
               </div>
@@ -996,7 +1088,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
 
               <span className="wish-release-private">
                 <Lock aria-hidden="true" />
-                Phiên riêng · Không lưu
+                Không lưu vào tài khoản
               </span>
             </div>
 
@@ -1008,7 +1100,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                 <p className="wish-release-kicker">
                   ● HOA ĐĂNG AN YÊN • BUÔNG BỎ ƯU TƯ
                 </p>
-                <h1 tabIndex={-1} className="wish-release-title">
+                <h1 ref={resultTitle} tabIndex={-1} className="wish-release-title">
                   Lời nguyện đã được thả
                 </h1>
                 <p className="wish-release-subtitle">
@@ -1046,18 +1138,7 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                         pendingLanternWishesRef.current = nextWishes;
                         setPendingLanternWishes(nextWishes);
                         setPendingLanternWishLabel("Tâm nguyện riêng");
-                        try {
-                          sessionStorage.setItem(
-                            WISH_RELEASE_SESSION_KEY,
-                            JSON.stringify({
-                              sceneVersion: WISH_RELEASE_SCENE_VERSION,
-                              wishes: nextWishes,
-                              label: "Tâm nguyện riêng",
-                            }),
-                          );
-                        } catch {
-                          // The current 3D scene remains usable if storage is unavailable.
-                        }
+                        storeLanternSession(lanternOwner, nextWishes, "Tâm nguyện riêng");
                       }}
                     />
                   </Suspense>
@@ -1111,6 +1192,25 @@ export const WishScreen: React.FC<WishScreenProps> = ({
                 </article>
               )}
             </section>
+
+            <div className="mb-4 text-center">
+              <button type="button" className="min-h-11 px-3 text-sm font-semibold text-accent underline"
+                onClick={() => {
+                  if (!window.confirm("Xóa tất cả lời hoa đăng trong tab này và trở về ô viết? Thao tác này không hoàn lại lượt đèn đã dùng.")) return;
+                  if (!clearLanternSession()) {
+                    setClearFailed(true);
+                    return;
+                  }
+                  setClearFailed(false);
+                  pendingLanternWishesRef.current = [];
+                  setPendingLanternWishes([]);
+                  setPendingLanternWishLabel(null);
+                  handleWriteAnother();
+                }}>
+                Xóa lời hoa đăng trong tab này
+              </button>
+              {clearFailed && <p role="alert">Chưa thể xóa dữ liệu trong tab. Hãy kiểm tra quyền lưu trữ của trình duyệt rồi thử lại.</p>}
+            </div>
 
             {/* Action Buttons */}
             <div className="wish-release-actions flex flex-col sm:flex-row items-center justify-center gap-3.5 mb-4">

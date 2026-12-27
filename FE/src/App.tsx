@@ -373,6 +373,14 @@ const isSavedWishItem = (value: unknown): value is SavedWishItem => {
   );
 };
 
+function confirmedWish(value: unknown, id: string, content: string, category: string): SavedWishItem {
+  if (!isSavedWishItem(value) || value.id !== id || value.content !== content.trim() ||
+      value.category !== category.trim()) {
+    throw new Error("Máy chủ chưa xác nhận đúng lời gửi gắm. Hãy kiểm tra Góc của tôi.");
+  }
+  return value;
+}
+
 const parseUserCornerData = (value: unknown): UserCornerData => {
   const empty: UserCornerData = {
     signals: [],
@@ -750,6 +758,23 @@ export default function App() {
   const [preferenceClock] = useState(() => createPreferenceClock(getSessionGeneration));
   const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
+  const wishOwner = cornerAccountScopeRef.current.version;
+  const wishDraft = useRef<{
+    owner: number; text: string; topic: WishTopic; mode: "journal" | "ephemeral"; requestId?: string;
+  } | null>(null);
+  const wishFlight = useRef<{ owner: number; id: string; promise: Promise<boolean> } | null>(null);
+  const resumedWish = wishDraft.current?.owner === wishOwner ? wishDraft.current : null;
+  useLayoutEffect(() => {
+    if (wishDraft.current?.owner !== wishOwner) wishDraft.current = null;
+    if (wishFlight.current?.owner !== wishOwner) wishFlight.current = null;
+  }, [wishOwner]);
+  const rememberWish = useCallback((text: string | null, topic: WishTopic,
+    mode: "journal" | "ephemeral", requestId?: string) => {
+    if (cornerAccountScopeRef.current.version !== wishOwner) return;
+    wishDraft.current = text ? { owner: wishOwner, text, topic, mode, requestId } : null;
+    // A returned form now owns its pending login handoff.
+    setPendingSave(old => old?.type === "wish" ? null : old);
+  }, [wishOwner]);
   const [isLoginImmersive, setIsLoginImmersive] = useState(false);
 
   useEffect(() => {
@@ -1963,6 +1988,8 @@ export default function App() {
     const pending = pendingSave;
     setGuestIssue(null);
     let xamSaved = false;
+    let retryPendingWish = false;
+    let wishCacheFailed = false;
 
     const existingData = await loadUserCornerData(user);
     if (!isSessionCurrent(authGeneration)) return;
@@ -2003,11 +2030,10 @@ export default function App() {
             topic:pending.topic, busy:false, ...guestFailure(error instanceof ApiError ? error.status : undefined) });
         }
       } else if (pending?.type === "wish") {
-        const item = await saveWish(
-          pending.item.content,
-          pending.item.category,
-          pending.item.id,
-        );
+        const { content, category, id } = pending.item;
+        const response = await saveWish(content, category, id);
+        if (!isSessionCurrent(authGeneration)) return;
+        const item = confirmedWish(response, id, content, category);
         nextData.wishes = [
           item,
           ...nextData.wishes.filter((entry) => entry.id !== item.id),
@@ -2015,11 +2041,13 @@ export default function App() {
       }
     } catch (error) {
       if (!isSessionCurrent(authGeneration)) return;
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Chưa lưu được nội dung đang chờ. Vui lòng thử lại.",
-      );
+      if (pending?.type !== "wish") {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Chưa lưu được nội dung đang chờ. Vui lòng thử lại.",
+        );
+      }
       if (pending?.type === "signal") {
         setCurrentUser(user);
         setUserCornerData(existingData);
@@ -2039,17 +2067,16 @@ export default function App() {
         setJournalText(pending.item.journal || "");
         setIsActionDone(Boolean(pending.item.actionDone));
         navigateTo("result", pending.item.signalId, user);
-      } else if (pending?.type === "wish") {
-        setCurrentUser(user);
-        setUserCornerData(existingData);
-        setPendingSave(pending);
-
-        navigateTo("wish", undefined, user);
       }
-      return;
+      if (pending?.type !== "wish") return;
+      // Finish account initialization even if the wish needs a retry.
+      retryPendingWish = true;
     }
     if (!isSessionCurrent(authGeneration)) return;
-    if (pending?.type !== "xam") await saveUserCornerData(user.email, nextData);
+    if (pending?.type !== "xam" && !retryPendingWish) {
+      const cached = await saveUserCornerData(user.email, nextData);
+      wishCacheFailed = pending?.type === "wish" && !cached;
+    }
     if (!isSessionCurrent(authGeneration)) return;
     saveStoredProfile(user);
 
@@ -2184,6 +2211,13 @@ export default function App() {
     setIsActionDone(userSession.actionDone);
     setCurrentSignalId(userSession.signalId);
     setJournalText("");
+    if (pending?.type === "wish" && retryPendingWish) {
+      returnScreenRef.current = null;
+      setPendingSave(pending);
+      navigateTo("wish", undefined, user);
+      toast.error("Đã đăng nhập nhưng chưa xác nhận được việc lưu. Lời viết vẫn ở đây để bạn thử lại.");
+      return;
+    }
     setPendingSave(null);
 
     if (pending?.type === "xam") {
@@ -2196,10 +2230,14 @@ export default function App() {
     if (pending?.type === "wish") {
       returnScreenRef.current = null;
 
-      toast.success(
-        "Lời gửi gắm đã được lưu vào Góc của tôi.",
-        "Đăng nhập và lưu thành công",
-      );
+      if (wishCacheFailed) {
+        toast.info("Đã lưu lời gửi gắm trên máy chủ. Thiết bị chưa cập nhật được bộ nhớ đệm.");
+      } else {
+        toast.success(
+          "Lời gửi gắm đã được lưu vào Góc của tôi.",
+          "Đăng nhập và lưu thành công",
+        );
+      }
 
       navigateTo("account", undefined, user);
       return;
@@ -2752,12 +2790,16 @@ export default function App() {
       return false;
     }
 
-    const isCurrentAccount = () => cornerAccountScopeRef.current === scope;
+    const wishGeneration = getSessionGeneration();
+    const isCurrentAccount = () => cornerAccountScopeRef.current === scope &&
+      isSessionCurrent(wishGeneration);
 
     let remoteWish: SavedWishItem;
 
     try {
-      remoteWish = await saveWish(cleanContent, category, requestId);
+      const response = await saveWish(cleanContent, category, requestId);
+      if (!isCurrentAccount()) return false;
+      remoteWish = confirmedWish(response, requestId, cleanContent, category);
     } catch (error) {
       if (isCurrentAccount()) {
         toast.error(
@@ -3369,23 +3411,38 @@ export default function App() {
 
                 {screen === "wish" && (
                   <WishScreen
+                    key={JSON.stringify([wishOwner, currentUser?.id])}
+                    lanternOwner={currentUser ? (currentUser.id ? "member:" + currentUser.id : null) : "guest"}
                     onBackToExperience={() => navigateTo("experience")}
                     onGoToDiary={() => navigateTo("account")}
                     onGoToHome={() => navigateTo("today")}
                     onGoToExplore={() => navigateTo("culture")}
-                    initialContent={
-                      pendingSave?.type === "wish"
-                        ? pendingSave.item.content
-                        : ""
-                    }
-                    initialCategory={
-                      pendingSave?.type === "wish"
-                        ? pendingSave.item.category
-                        : "Bình an"
-                    }
-                    onSaveJournal={(text, topic, requestId) =>
-                      handleSavePrivateWish(text, topic, requestId)
-                    }
+                    initialContent={resumedWish?.text ?? (pendingSave?.type === "wish"
+                      ? pendingSave.item.content : "")}
+                    initialCategory={resumedWish?.topic ?? (pendingSave?.type === "wish"
+                      ? pendingSave.item.category : "Bình an")}
+                    initialMode={resumedWish?.mode}
+                    initialRequestId={resumedWish ? resumedWish.requestId :
+                      pendingSave?.type === "wish" ? pendingSave.item.id : undefined}
+                    onDraftChange={rememberWish}
+                    onSaveJournal={(text, topic, requestId) => {
+                      const running = wishFlight.current;
+                      if (running?.owner === wishOwner && running.id === requestId) {
+                        return running.promise;
+                      }
+                      const promise = handleSavePrivateWish(text, topic, requestId)
+                        .then(saved => {
+                          const draft = wishDraft.current;
+                          if (saved && draft?.owner === wishOwner && draft.requestId === requestId &&
+                              draft.mode === "journal") wishDraft.current = null;
+                          return saved;
+                        })
+                        .finally(() => {
+                          if (wishFlight.current?.promise === promise) wishFlight.current = null;
+                        });
+                      wishFlight.current = { owner: wishOwner, id: requestId, promise };
+                      return promise;
+                    }}
                     isLoggedIn={Boolean(currentUser)}
                     currentUserEmail={currentUser?.email}
                   />
