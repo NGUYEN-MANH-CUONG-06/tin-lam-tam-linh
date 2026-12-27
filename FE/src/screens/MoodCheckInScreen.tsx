@@ -109,6 +109,19 @@ export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
   onChangeContext,
 }) => {
   const [bellRinging, setBellRinging] = useState(false);
+  const journalLimit = 2000;
+  const [pasteWarning, setPasteWarning] = useState("");
+  const handleJournalPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const { value, selectionStart, selectionEnd } = event.currentTarget;
+    const available = journalLimit - value.length + selectionEnd - selectionStart;
+    const incoming = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+    if (incoming.length > available) {
+      event.preventDefault();
+      setPasteWarning("Đoạn văn quá dài nên chưa được dán. Hãy rút ngắn hoặc chọn phần văn bản cần thay thế.");
+    } else {
+      setPasteWarning("");
+    }
+  };
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
@@ -413,7 +426,7 @@ export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
               </span>
               <span className="block text-xs text-muted mt-0.5">
                 {journalText.trim()
-                  ? "Đã lưu lại vài dòng tâm sự của bạn"
+                  ? isSubmitting ? "Đang gửi gắm…" : "Bạn đã nhập lời tâm sự. Mở lại để chỉnh sửa."
                   : "Không bắt buộc. Đôi khi chỉ một vài dòng chữ cũng giúp lòng nhẹ hơn."}
               </span>
             </div>
@@ -435,22 +448,32 @@ export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
             <Textarea
               id="mood-journal"
               value={journalText}
-              onChange={(event) => onChangeJournal(event.target.value)}
+              onChange={(event) => {
+                setPasteWarning("");
+                onChangeJournal(event.target.value);
+              }}
+              onPaste={handleJournalPaste}
+              readOnly={isSubmitting}
               rows={4}
-              maxLength={2000}
+              maxLength={journalLimit}
               placeholder="Một chuyện vừa diễn ra, một điều làm bạn bận lòng, hoặc đơn giản là một dòng thở phào..."
-              aria-describedby="mood-journal-note"
-              className="resize-y bg-surface-soft/60 border-line focus:border-accent text-sm leading-relaxed rounded-xl shadow-inner"
+              aria-describedby="mood-journal-note mood-journal-count"
+              className="resize-y bg-surface-soft/60 border-line focus:border-accent text-base leading-relaxed rounded-xl shadow-inner"
             />
 
-            <div className="flex items-center justify-between text-xs text-muted mt-2">
-              <p id="mood-journal-note" className="text-muted/80 leading-relaxed text-[11px]">
+            <div className="mt-2 flex flex-wrap items-start justify-between gap-2 text-xs text-muted">
+              <p id="mood-journal-note" className="min-w-0 flex-[1_1_14rem] leading-relaxed">
                 {isLoggedIn
-                  ? "Cuốn sổ tay riêng tư của bạn. Bạn có thể xem lại những dòng này trong trang cá nhân."
-                  : "Ghi chép được giữ riêng tư trên thiết bị này như một cuốn nhật ký cá nhân."}
+                  ? "Khi bạn chọn “Đón nhận thông điệp”, lời tâm sự sẽ được gửi cùng cảm xúc của bạn."
+                  : "Bạn đang dùng chế độ khách. Hãy sao chép lời tâm sự trước khi rời trang nếu muốn giữ lại."}
               </p>
-              <span className="shrink-0 text-[11px] tabular-nums">{journalText.length}/2000 ký tự</span>
+              <span id="mood-journal-count" className="shrink-0 tabular-nums">
+                {journalText.length}/{journalLimit} ký tự
+              </span>
             </div>
+            <p role="status" className="text-sm text-danger">
+              {pasteWarning || (journalText.length >= journalLimit ? "Đã đạt giới hạn 2.000 ký tự." : "")}
+            </p>
           </div>
         </details>
 

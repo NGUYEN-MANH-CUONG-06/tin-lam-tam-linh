@@ -1,6 +1,6 @@
 import { guestRequest, confirmGuestDraw, guestFailure } from "./lib/guestXam";
 import { mergeSavedDraw, saveDrawOnce } from "./lib/xamSave";
-import { createMoodSaveGuard, saveIdentity } from "./lib/moodSave";
+import { createMoodSaveGuard, matchesMoodReceipt, saveIdentity } from "./lib/moodSave";
 import { createMoodTurn } from "./lib/moodTurn";
 import {
   lazy,
@@ -689,7 +689,25 @@ export default function App() {
   });
   const [selectedCalendarEventId, setSelectedCalendarEventId] =
     useState<string>(initialUrlCalendarEventId);
-  const [journalText, setJournalText] = useState("");
+  const [journalText, updateJournalText] = useState("");
+  const [journalRevision, setJournalRevision] = useState<symbol | null>(null);
+  const setJournalText = useCallback((value: string) => {
+    updateJournalText(value);
+    setJournalRevision(value.trim() ? Symbol() : null);
+  }, []);
+  const confirmJournal = () => {
+    setJournalRevision(latest => latest === journalRevision ? null : latest);
+  };
+  const hasJournalDraft = journalRevision !== null;
+  useEffect(() => {
+    if (!hasJournalDraft) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [hasJournalDraft]);
   const { dark, themePreference, setThemePreference } = useTheme();
 
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
@@ -871,6 +889,12 @@ export default function App() {
     null,
   );
   const [saveGuard] = useState(createMoodSaveGuard);
+  const [moodSaveStatus, setMoodSaveStatus] = useState<{
+    version: number; generation: number; phase: "saving" | "retry";
+  } | null>(null);
+  const currentSavePhase = moodSaveStatus &&
+    moodSaveStatus.version === moodRequestVersionRef.current &&
+    isSessionCurrent(moodSaveStatus.generation) ? moodSaveStatus.phase : undefined;
 
   // Trạng thái hành động hoàn thành theo từng tài khoản
   const [isActionDone, setIsActionDone] = useState<boolean>(() =>
@@ -1595,6 +1619,7 @@ export default function App() {
     ]).then((outcome) => {
       window.clearTimeout(deadlineTimer);
       if (requestVersion === moodRequestVersionRef.current) {
+        if (outcome.checkInId) confirmJournal();
         setMoodRequestNotice(outcome.notice);
         moodSubmittingRef.current = false;
         setIsMoodSubmitting(false);
@@ -1629,6 +1654,7 @@ export default function App() {
         activeResultIdempotencyKeyRef.current = id ? null : key;
         resultSaveKeyRef.current = null;
         setPendingSave(previous => previous?.type === "signal" ? null : previous);
+        if (id) confirmJournal();
         setPendingMoodCheckInId(id);
         setAnalyzedSignal(signal);
         setCurrentSignalId(signal.id);
@@ -1794,6 +1820,8 @@ export default function App() {
     const ticket = saveGuard.begin(() =>
       isSessionCurrent(generation) && version === moodRequestVersionRef.current);
     if (!ticket) return;
+    const saving = { version, generation, phase: "saving" } as const;
+    setMoodSaveStatus(saving);
     try {
       if (!currentUser) {
         setPendingSave({ type: "signal", item: newEntry });
@@ -1811,6 +1839,9 @@ export default function App() {
         idempotencyKey,
       });
       if (!ticket.current()) return;
+      if (!matchesMoodReceipt(remoteEntry, activeSignal.id, pendingMoodCheckInId, journalText)) {
+        throw new Error("Unexpected mood save confirmation");
+      }
       setUserCornerData((previous) => ({
         ...previous,
         signals: [
@@ -1818,6 +1849,7 @@ export default function App() {
           ...previous.signals.filter((entry) => entry.id !== remoteEntry.id),
         ],
       }));
+      if (remoteEntry.id) confirmJournal();
       setPendingMoodCheckInId(remoteEntry.id);
       try {
         localStorage.setItem(
@@ -1839,12 +1871,17 @@ export default function App() {
           "Nội dung này đã bị thu hồi hoặc không còn được phát hành. Kết quả đang mở vẫn được giữ.",
         );
       } else {
+        if (!(error instanceof ApiError) || error.status === 0 || error.status === 408 ||
+            error.status === 429 || error.status >= 500) {
+          setMoodSaveStatus({ version, generation, phase: "retry" });
+        }
         toast.error(
           "Chưa lưu được lời chiêm nghiệm. Kết quả và ghi chú vẫn được giữ để thử lại.",
         );
       }
     } finally {
       ticket.finish();
+      setMoodSaveStatus(latest => latest === saving ? null : latest);
     }
   };
 
@@ -2079,6 +2116,7 @@ export default function App() {
       setSelectedMood(savedSignal.mood);
       setCurrentSignalId(savedSignal.id);
       setJournalText(pending.item.journal || "");
+      if (savedGuestCheckInId) setJournalRevision(null);
 
       try {
         localStorage.setItem(
@@ -3091,6 +3129,7 @@ export default function App() {
                     onGoToCompletion={() => navigateTo("saved")}
                     onSaveToAccount={handleSaveResult}
                     onRefreshSignal={handleRefreshSignal}
+                    savePhase={currentSavePhase}
                     onGoToDiary={() => navigateTo("account")}
                     isSaved={isCurrentSignalSaved}
                     onChangeContext={(contextKey) =>

@@ -40,6 +40,7 @@ interface SignalResultScreenProps {
   onToggleAction: (completed: boolean) => void;
   onGoToCompletion?: () => void;
   isSaved?: boolean;
+  savePhase?: "saving" | "retry";
   onSaveToAccount: () => void;
   onRefreshSignal: () => void;
   onGoToDiary: () => void;
@@ -71,6 +72,7 @@ export const SignalResultScreen: React.FC<SignalResultScreenProps> = ({
   onToggleAction,
   onGoToCompletion,
   isSaved = false,
+  savePhase,
   onSaveToAccount,
   onRefreshSignal,
   onGoToDiary,
@@ -531,6 +533,8 @@ export const SignalResultScreen: React.FC<SignalResultScreenProps> = ({
               <button
                 type="button"
                 onClick={isSaved ? onGoToDiary : onSaveToAccount}
+                disabled={savePhase === "saving"}
+                aria-busy={savePhase === "saving"}
                 className={`signal-save-btn ${
                   isSaved ? "signal-save-btn--saved" : ""
                 }`}
@@ -541,14 +545,17 @@ export const SignalResultScreen: React.FC<SignalResultScreenProps> = ({
                   }`}
                 />
                 <span>
-                  {isSaved
-                    ? "Đã lưu — Xem trong Góc của tôi"
+                  {savePhase === "saving" ? "Đang lưu…"
+                    : isSaved ? "Đã lưu — Xem trong Góc của tôi"
+                    : savePhase === "retry" ? "Thử lưu lại"
                     : "Lưu vào Góc của tôi"}
                 </span>
               </button>
 
-              <p className="mt-2.5 text-xs text-center text-muted leading-relaxed">
-                Bạn có thể lưu giữ lời chiêm nghiệm này vào sổ tay bất cứ lúc nào.
+              <p role="status" className="mt-2.5 text-xs text-center text-muted leading-relaxed">
+                {savePhase === "saving" ? "Đang chờ xác nhận từ máy chủ…"
+                  : !isSaved && savePhase === "retry" ? "Chưa xác nhận được lần lưu này. Kết quả và ghi chú vẫn ở đây."
+                  : "Bạn có thể lưu giữ lời chiêm nghiệm này vào sổ tay bất cứ lúc nào."}
               </p>
               <p className="mt-2 text-[11.5px] text-center text-muted/75 italic">
                 “Vạn dặm đường xa, khởi từ bước chân vững vàng.”

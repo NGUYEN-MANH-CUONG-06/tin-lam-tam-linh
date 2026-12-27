@@ -23,3 +23,13 @@ export function saveIdentity(
   if (previous?.fingerprint === fingerprint) return previous;
   return { fingerprint, key: (!previous && initial) || crypto.randomUUID() };
 }
+
+export function matchesMoodReceipt(
+  entry: { id: string; signalId: string; journal?: string } | null | undefined,
+  signalId: string, checkInId: string | null | undefined, note: string,
+) {
+  return Boolean(entry && typeof entry.id === "string" && entry.id.trim() &&
+    (!checkInId || entry.id === checkInId) && entry.signalId === signalId &&
+    typeof (entry.journal ?? "") === "string" &&
+    (entry.journal ?? "").trim() === note.trim());
+}

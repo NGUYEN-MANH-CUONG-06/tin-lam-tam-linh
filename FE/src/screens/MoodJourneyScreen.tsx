@@ -22,6 +22,26 @@ interface MoodJourneyScreenProps {
   onGoToSignalResult: (entryId: string) => void;
 }
 
+function JourneyNote({ text, date }: { text: string; date: string }) {
+  const [open, setOpen] = React.useState(false);
+  const id = React.useId();
+  const label = open ? "Ẩn tâm sự" : "Xem tâm sự";
+  return (
+    <div className="journey-entry-journal">
+      <button type="button" aria-expanded={open} aria-controls={id}
+        aria-label={date ? `${label} ngày ${date}` : label}
+        className="flex min-h-11 w-full items-center gap-2 rounded-lg text-sm font-semibold not-italic text-accent focus-visible:outline-2 focus-visible:outline-offset-2"
+        onClick={() => setOpen(value => !value)}>
+        <Heart aria-hidden="true" className="h-4 w-4" />
+        {label}
+      </button>
+      <p id={id} hidden={!open} className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {open ? text : null}
+      </p>
+    </div>
+  );
+}
+
 const parseSavedDate = (value: string): number => {
   const match = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
 
@@ -228,15 +248,7 @@ export const MoodJourneyScreen: React.FC<MoodJourneyScreenProps> = ({
 
                       {/* Ghi chép tâm sự của người dùng nếu có */}
                       {item.journal?.trim() && (
-                        <div className="journey-entry-journal">
-                          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-accent mb-1.5 not-italic">
-                            <Heart className="w-3 h-3" />
-                            <span>Dòng tâm sự gửi lại:</span>
-                          </div>
-                          <p className="m-0 [overflow-wrap:anywhere]">
-                            “{item.journal}”
-                          </p>
-                        </div>
+                        <JourneyNote text={item.journal} date={item.date} />
                       )}
 
                       {/* Nút mở lại chiêm nghiệm chi tiết */}
