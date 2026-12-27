@@ -2,16 +2,16 @@ export function canReadDraw(production: boolean, signedIn: boolean, id: string) 
   return !production && signedIn && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 }
 
-export function parseReading(data: unknown): [string, string][] {
+export function parseReading(data: unknown, kind: "XAM" | "KEO" = "XAM"): [string, string][] {
   const value = data as Record<string, unknown>;
   if (value?.status === "INSUFFICIENT_EVIDENCE")
-    return [["Gợi ý tự suy ngẫm", "Đọc lại bài thơ và chọn một câu khiến bạn chú ý. Câu ấy gợi cho bạn điều gì về việc đang cân nhắc?"]];
+    return [["Gợi ý tự suy ngẫm", kind === "KEO" ? "Điều gì bạn có thể kiểm chứng trước khi quyết định?" : "Đọc lại bài thơ và chọn một câu khiến bạn chú ý. Câu ấy gợi cho bạn điều gì về việc đang cân nhắc?"]];
   if (value?.status !== "SUCCESS") throw new Error("Invalid reading");
   const sections: [string, string][] = [];
-  const fields = value.overview === undefined
+  const fields = kind === "KEO" || value.overview === undefined
     ? ["summary", "symbolicAnalysis", "contextualInterpretation"]
     : ["overview", "poemAnalysis", "questionContext"];
-  const titles = ["Tổng quan", "Hình ảnh trong thơ", "Liên hệ với tâm nguyện"];
+  const titles = ["Tổng quan", kind === "KEO" ? "Ý nghĩa hai mặt keo" : "Hình ảnh trong thơ", "Liên hệ với tâm nguyện"];
   fields.forEach((key, i) => {
     const text = value[key];
     if (typeof text !== "string" || !text.trim() || text.length > 1800) throw new Error("Invalid text");
@@ -42,7 +42,7 @@ export function readingError(status: number, code?: string) {
     : status === 504 ? "Đã hết thời gian chờ. Bạn có thể thử lại sau."
     : status === 0 ? "Kết nối bị gián đoạn. Hãy kiểm tra mạng rồi thử lại."
     : retry ? "Chưa nhận được lời giải hợp lệ."
-    : "Lượt rút này chưa hỗ trợ luận giải AI.";
+    : "Kết quả này chưa hỗ trợ luận giải AI.";
   return { retry, message };
 }
 

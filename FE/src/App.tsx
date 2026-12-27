@@ -1165,6 +1165,12 @@ export default function App() {
       const path = window.location.pathname.replace(/^\/+|\/+$/g, "");
       const params = new URLSearchParams(window.location.search);
 
+      if (path === "login" && currentUser && event.state?.fromKeo === true) {
+        window.history.replaceState({ screen: "today" }, "", "/");
+        setXinKeoDrawId(null);
+        setScreen("today");
+        return;
+      }
       setXinKeoDrawId(path === "xinkeo" ? params.get("drawId") : null);
 
       if (
@@ -1377,6 +1383,8 @@ export default function App() {
     }
 
     const historyPayload = {
+      ...(targetScreen === "login" && screen === "xinkeo" &&
+        window.location.pathname === "/xinkeo" ? { fromKeo: true } : {}),
       screen: targetScreen,
       signalId: resolvedSignalId,
       savedId:
@@ -2129,6 +2137,12 @@ export default function App() {
         ? returnScreenRef.current
         : "today";
     returnScreenRef.current = null;
+    // Reuse the original throw page, including its draw and session parameters.
+    if (targetScreen === "xinkeo" && window.location.pathname === "/login" &&
+        window.history.state?.fromKeo === true && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
     navigateTo(targetScreen, undefined, user);
   };
 

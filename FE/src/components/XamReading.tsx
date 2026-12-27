@@ -1,7 +1,7 @@
 import { ReadingBalance } from "./ReadingBalance";
 import { useEffect, useRef, useState } from "react";
 import { apiRequest, ApiError, isSessionCurrent } from "../lib/api";
-import { parseReading, readingError, watchReading } from "../lib/xamReading";
+import { canReadDraw, parseReading, readingError, watchReading } from "../lib/xamReading";
 
 type Props = { drawId: string; generation: number; topic: string; question?: string };
 
@@ -9,7 +9,17 @@ export function XamReading(props: Props) {
   return <ReadingPanel key={JSON.stringify([props.generation, props.drawId, props.topic, props.question])} {...props} />;
 }
 
-function ReadingPanel({ drawId, generation, topic, question }: Props) {
+type KeoProps = { sessionId: string; throwId: string; generation: number };
+
+export function KeoReading(props: KeoProps) {
+  if (!import.meta.env.DEV || !canReadDraw(false, true, props.sessionId) ||
+      !canReadDraw(false, true, props.throwId)) return null;
+  return <ReadingPanel key={JSON.stringify([props.generation, props.sessionId, props.throwId])} {...props} />;
+}
+
+function ReadingPanel(props: Props | KeoProps) {
+  const { generation } = props;
+  const keo = "throwId" in props;
   const pending = useRef<AbortController | null>(null);
   const [slow, setSlow] = useState(false);
   const [limited, setLimited] = useState(false);
@@ -38,12 +48,15 @@ function ReadingPanel({ drawId, generation, topic, question }: Props) {
     });
     setError(undefined);
     try {
-      const data = await apiRequest<unknown>(`/reflections/xin-xam/${drawId}/interpretation`, {
+      const endpoint = keo
+        ? `/reflections/xin-keo/sessions/${props.sessionId}/throws/${props.throwId}/interpretation`
+        : `/reflections/xin-xam/${props.drawId}/interpretation`;
+      const data = await apiRequest<unknown>(endpoint, {
         method: "POST", signal: controller.signal,
-        body: JSON.stringify({ topic, question: question?.trim() || undefined }),
+        body: JSON.stringify(keo ? {} : { topic: props.topic, question: props.question?.trim() || undefined }),
       });
       if (current()) {
-        const sections = parseReading(data);
+        const sections = parseReading(data, keo ? "KEO" : "XAM");
         setLimited((data as {status?: string}).status === "INSUFFICIENT_EVIDENCE");
         setReading(sections);
       }
@@ -63,12 +76,12 @@ function ReadingPanel({ drawId, generation, topic, question }: Props) {
     <section className="space-y-3 rounded-2xl border border-accent/30 bg-accent/5 p-5">
       <h3 className="font-display text-xl text-ink">Góc nhìn từ AI</h3>
       <ReadingBalance generation={generation} busy={busy} />
-      {!reading && <p className="text-sm text-muted">Khi bạn bấm yêu cầu, máy chủ có thể gửi nội dung thẻ, chủ đề và câu hỏi cho dịch vụ AI, rồi lưu lời giải cùng lượt rút.</p>}
+      {!reading && <p className="text-sm text-muted">{keo ? "Khi bạn yêu cầu, máy chủ có thể gửi tâm nguyện và hai mặt keo cho dịch vụ AI. Lời giải mới được lưu thành công sẽ dùng 1 lượt. Xem lại lời giải đã lưu không tốn lượt." : "Khi bạn bấm yêu cầu, máy chủ có thể gửi nội dung thẻ, chủ đề và câu hỏi cho dịch vụ AI, rồi lưu lời giải cùng lượt rút."}</p>}
       <div role="status" className="text-sm text-muted">
-        {busy ? (slow ? "AI đang cần thêm thời gian. Bạn có thể đọc tiếp thẻ xăm trong lúc chờ." : "Đang luận giải…")
-          : limited ? "AI chưa đủ căn cứ để liên hệ thẻ với câu hỏi này." : error?.message || (reading ? "AI đã phản hồi. Bạn nên đối chiếu với hoàn cảnh thực tế." : "")}
+        {busy ? (slow ? (keo ? "AI đang xử lý lượt gieo. Bạn có thể xem lại hai mặt keo trong lúc chờ." : "AI đang cần thêm thời gian. Bạn có thể đọc tiếp thẻ xăm trong lúc chờ.") : "Đang luận giải…")
+          : limited ? (keo ? "AI chưa đủ căn cứ để liên hệ lượt gieo với tâm nguyện này." : "AI chưa đủ căn cứ để liên hệ thẻ với câu hỏi này.") : error?.message || (reading ? "AI đã phản hồi. Bạn nên đối chiếu với hoàn cảnh thực tế." : "")}
       </div>
-      {error && <p className="text-sm text-ink">Bạn vẫn có thể đọc bài thơ và ý nghĩa gốc của thẻ này.</p>}
+      {error && <p className="text-sm text-ink">{keo ? "Bạn vẫn có thể xem lại kết quả và ý nghĩa của lượt gieo." : "Bạn vẫn có thể đọc bài thơ và ý nghĩa gốc của thẻ này."}</p>}
       {reading?.map(([title, text], index) => index === 0 ? (
         <div key={title} className="space-y-2">
           <h4 className="font-semibold text-accent">{title}</h4>

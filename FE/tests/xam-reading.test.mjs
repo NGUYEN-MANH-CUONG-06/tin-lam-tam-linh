@@ -2,6 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canReadDraw, parseReading, readingError, watchReading } from "../src/lib/xamReading.ts";
 const id = "00000000-0000-4000-8000-000000000001";
+test("keo reading uses recorded sides and rejects a poem-only response", () => {
+  const data = {status:"SUCCESS",summary:"A",symbolicAnalysis:"B",contextualInterpretation:"C",practicalAdvice:[],cautions:[]};
+  assert.deepEqual(parseReading(data,"KEO")[1],["Ý nghĩa hai mặt keo","B"]);
+  assert.throws(()=>parseReading({...data,symbolicAnalysis:null,overview:"A",poemAnalysis:"B",questionContext:"C"},"KEO"));
+});
+test("keo insufficient evidence hides generated text and poem prompts", () => {
+  const sections=parseReading({status:"INSUFFICIENT_EVIDENCE",summary:"guess"},"KEO");
+  assert.doesNotMatch(JSON.stringify(sections),/guess|thơ/);
+});
 test("restrict reading to development member draws", () => {
   assert(canReadDraw(false,true,id));
   assert(!canReadDraw(true,true,id));

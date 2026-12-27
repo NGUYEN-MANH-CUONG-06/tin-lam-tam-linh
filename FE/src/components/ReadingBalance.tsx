@@ -3,32 +3,48 @@ import {apiRequest,isSessionCurrent} from "../lib/api";
 import {parseBalance, type Balance} from "../lib/readingBalance";
 
 export function ReadingBalance({generation,busy}:{generation:number;busy:boolean}) {
+  if(!isSessionCurrent(generation))return null;
+  if(busy)return <p role="status" className="text-sm text-muted">Lượt sẽ được cập nhật sau khi xử lý.</p>;
+  return <CurrentBalance key={generation} generation={generation} />;
+}
+
+function CurrentBalance({generation}:{generation:number}) {
   const [value,setValue]=useState<Balance|null>();
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
-    if(busy || !isSessionCurrent(generation)) return;
     let closed=false, seq=0, timer:number|undefined, controller:AbortController|undefined;
     const refresh=async()=>{
       if(closed || !isSessionCurrent(generation)) return;
       const current=++seq;
       window.clearTimeout(timer);
       controller?.abort();
-      controller=new AbortController();
-      const valid=()=>!closed && current===seq && isSessionCurrent(generation);
-      try {
-        const data=parseBalance(await apiRequest<unknown>("/reflections/reading-balance",{signal:controller.signal,cache:"no-store"}));
+      const request=new AbortController();
+      controller=request;
+      const valid=()=>!closed && current===seq && !request.signal.aborted && isSessionCurrent(generation);
+      setValue(undefined);
+      timer=window.setTimeout(()=>{
         if(!valid())return;
+        request.abort();
+        setValue(null);
+      },10000);
+      try {
+        const data=parseBalance(await apiRequest<unknown>("/reflections/reading-balance",{signal:request.signal,cache:"no-store"}));
+        if(!valid())return;
+        window.clearTimeout(timer);
         setValue(data);
         timer=window.setTimeout(refresh,Math.min(data.resetInMs+500,data.pending?15000:86400000));
-      } catch {if(valid())setValue(null)}
+      } catch {
+        if(!valid())return;
+        window.clearTimeout(timer);
+        setValue(null);
+      }
     };
     const visible=()=>{if(!document.hidden)void refresh()};
     void refresh();
     document.addEventListener("visibilitychange",visible);
     return ()=>{closed=true;controller?.abort();window.clearTimeout(timer);document.removeEventListener("visibilitychange",visible)};
-  },[generation,busy,retry]);
+  },[generation,retry]);
   if(!isSessionCurrent(generation))return null;
-  if(busy)return <p className="text-sm text-muted">Lượt sẽ được cập nhật sau khi xử lý.</p>;
   if(!value)return <div className="text-sm text-muted">{value===null?<>Chưa tải được số lượt. <button type="button" className="underline" onClick={()=>setRetry(n=>n+1)}>Tải lại hạn mức</button></>:"Đang xem số lượt hôm nay…"}</div>;
   return <div className="space-y-1 rounded-xl border border-accent/20 p-3 text-sm" role="status">
     <div className="flex flex-wrap items-center justify-between gap-2">

@@ -923,8 +923,8 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={returnToTopicSelection}
-                  className="hover:text-accent cursor-pointer transition-colors"
+                  onClick={onBackToExperienceHome ?? returnToTopicSelection}
+                  className="min-h-11 hover:text-accent cursor-pointer transition-colors"
                 >
                   Trải nghiệm
                 </button>
@@ -1205,8 +1205,8 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
               <nav aria-label="Breadcrumb" className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={returnToTopicSelection}
-                  className="hover:text-accent cursor-pointer transition-colors"
+                  onClick={onBackToExperienceHome ?? returnToTopicSelection}
+                  className="min-h-11 hover:text-accent cursor-pointer transition-colors"
                 >
                   Trải nghiệm
                 </button>

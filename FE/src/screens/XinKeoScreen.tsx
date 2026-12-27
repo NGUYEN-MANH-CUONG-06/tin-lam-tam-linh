@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { KeoReading } from "../components/XamReading";
+import { getSessionGeneration } from "../lib/api";
 import {
   ArrowLeft,
   Sparkles,
@@ -527,9 +529,9 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
           setSessionId(session.id);
           setThrowCount(session.throws.length);
 
-          const restoredTopic = KEO_TOPICS.find((topic) =>
-            session.question.includes(topic.label),
-          );
+          const topicLine = session.question.split(/\r?\n/, 1)[0].trim();
+          const topicName = topicLine.replace(/^Chủ đề:\s*/i, "").trim();
+          const restoredTopic = KEO_TOPICS.find((topic) => topic.label === topicName);
           setSelectedTopic(restoredTopic?.id || "binhan");
           setReflectionText(
             session.question
@@ -578,6 +580,8 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     if (requestLockRef.current || sessionLoading) return;
 
     keoAttemptRef.current = null;
+    setReflectionText("");
+    setSelectedTopic("binhan");
 
     const url = new URL(window.location.href);
     url.searchParams.delete("keoSessionId");
@@ -829,7 +833,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                 className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-accent/10 hover:bg-accent/20 border border-accent/30 text-accent font-semibold text-xs transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>Bắt đầu lại</span>
+                <span>Bắt đầu phiên mới</span>
               </button>
             )}
 
@@ -898,15 +902,22 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
               </div>
 
               <h2 className="font-display font-bold text-lg text-ink mb-1">
-                Chọn chủ đề chính
+                {requiresLogin ? "Các chủ đề gieo keo" : "Chọn chủ đề chính"}
               </h2>
               <p className="text-sm text-muted leading-relaxed mb-4">
-                Chọn điều bạn muốn tập trung trong lượt gieo này:
+                {requiresLogin ? "Đăng nhập để chọn chủ đề và viết điều bạn mong muốn." : "Chọn điều bạn muốn tập trung trong lượt gieo này:"}
               </p>
 
               {/* Topic Buttons Grid */}
               <div className="grid grid-cols-2 gap-2.5 mb-5">
                 {KEO_TOPICS.map((t) => {
+                  if (requiresLogin) {
+                    return (
+                      <span key={t.id} className="rounded-xl bg-surface-soft px-3 py-2 text-sm text-ink">
+                        {t.label}
+                      </span>
+                    );
+                  }
                   const isSelected = selectedTopic === t.id;
                   return (
                     <button
@@ -936,7 +947,17 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                 })}
               </div>
 
-              {/* Reflection Text Input (Optional) */}
+              {/* Guests can preview topics before entering a personal wish. */}
+              {requiresLogin ? (
+                <button
+                  type="button"
+                  onClick={onGoToLogin}
+                  disabled={!onGoToLogin}
+                  className="w-full min-h-12 rounded-full bg-action px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  Đăng nhập để bắt đầu
+                </button>
+              ) : (
               <div>
                 <label
                   htmlFor="keo-reflection"
@@ -972,6 +993,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   className="w-full p-3.5 rounded-panel border border-line focus:border-accent focus:ring-1 focus:ring-accent text-base outline-none resize-y bg-surface/70 placeholder:text-subtle text-ink leading-relaxed"
                 />
               </div>
+              )}
             </div>
 
             {/* Cultural Context Box */}
@@ -1303,6 +1325,14 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                     </div>
                   )}
                 </div>
+
+                {import.meta.env.DEV && isLoggedIn && sessionReady && sessionId &&
+                  !isCasting && !isRequestingKeo && !sessionLoading && (
+                    <div className="mb-5">
+                      <KeoReading sessionId={sessionId} throwId={castResult.id}
+                        generation={getSessionGeneration()} />
+                    </div>
+                  )}
 
                 {/* Secondary Actions (Non-duplicated) */}
                 <div className="flex flex-wrap items-center gap-3 mb-6">
