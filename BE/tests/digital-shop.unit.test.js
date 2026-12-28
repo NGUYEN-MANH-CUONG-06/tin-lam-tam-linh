@@ -229,3 +229,20 @@ test("an order belonging to another provider is rejected", async () => {
   assert.equal(result.Message, "Order belongs to another provider");
   assert.equal(db.state.grants, 0);
 });
+
+test("recover latest pending SePay order for current account", async () => {
+  const { pendingOrder } = require("../src/services/digital-shop.service");
+  const env = require("../src/config/env");
+  for (const result of [null, { id: ORDER_ID }]) {
+    const db = { digital_orders: { findFirst(query) {
+      assert.deepEqual(query.where, {
+        user_id: "owner", status: "PENDING",
+        payment_provider: "SEPAY", payment_environment: env.SEPAY_ENV,
+      });
+      assert.deepEqual(query.orderBy, [{ created_at: "desc" }, { id: "asc" }]);
+      assert.deepEqual(query.select, { id: true });
+      return result;
+    } } };
+    assert.deepEqual(await pendingOrder("owner", db), result);
+  }
+});

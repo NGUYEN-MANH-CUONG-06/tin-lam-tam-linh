@@ -11,6 +11,12 @@ router.get("/", (_req, res) => {
   });
 });
 
+router.get("/pending", authenticate, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const order = await service.pendingOrder(req.user.id);
+  return sendSuccess(res, { data: { orderId: order?.id ?? null } });
+});
+
 router.post(
   "/checkout",
   authenticate,

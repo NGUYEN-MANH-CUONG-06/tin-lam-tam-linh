@@ -105,6 +105,7 @@ export function DigitalShop({ email }: { email?: string }) {
   const [message, setMessage] = useState("");
   const [acceptNew, setAcceptNew] = useState(false);
   const [canAbandon, setCanAbandon] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [reload, setReload] = useState(0);
 
   const attemptRef = useRef<Attempt | null>(null);
@@ -118,6 +119,7 @@ export function DigitalShop({ email }: { email?: string }) {
   useEffect(() => {
     const version = ++versionRef.current;
 
+    setConflict(false);
     setLoading(true);
     setCatalog(null);
     setOrder(null);
@@ -145,6 +147,13 @@ export function DigitalShop({ email }: { email?: string }) {
             ? returned
             : null;
 
+        if (version !== versionRef.current) return;
+        if (saved && returnedId && saved.orderId !== returnedId) {
+          setConflict(true);
+          setMessage("Mã đơn trên đường dẫn khác đơn trong tab. Hãy kiểm tra cả hai trong Lịch sử đơn thanh toán → Vật phẩm trước khi thanh toán tiếp.");
+          return;
+        }
+
         if (email) {
           const inventory = await apiRequest<{
             items: Array<{ code: string; quantity: number }>;
@@ -154,7 +163,19 @@ export function DigitalShop({ email }: { email?: string }) {
             .filter((item) => item.quantity > 0)
             .map((item) => item.code);
 
-          const orderId = saved?.orderId ?? returnedId;
+          let orderId = saved?.orderId ?? returnedId;
+          if (!orderId) {
+            if (version !== versionRef.current) return;
+            const pending = await apiRequest<{ orderId: string | null }>("/shop/pending");
+            if (version !== versionRef.current) return;
+            if (pending?.orderId !== null &&
+                (typeof pending?.orderId !== "string" || !/^DI[a-f0-9]{30}$/i.test(pending.orderId))) {
+              throw new Error("Chưa xác định được đơn đang chờ. Hãy kiểm tra lại.");
+            }
+            orderId = pending.orderId;
+            if (orderId) nextMessage = "Đã tìm lại đơn gần nhất đang chờ xác nhận của tài khoản. Kiểm tra trạng thái bên trên trước khi mua lại.";
+          }
+          if (version !== versionRef.current) return;
 
           if (orderId) {
             try {
@@ -162,6 +183,7 @@ export function DigitalShop({ email }: { email?: string }) {
                 `/payments/sepay/orders/${encodeURIComponent(orderId)}/reconcile`,
                 { method: "POST" }
               );
+              if (nextOrder?.id !== orderId) throw new Error("Mã đơn đối soát không khớp.");
             } catch (error) {
               if (
                 error instanceof ApiError &&
@@ -551,6 +573,11 @@ export function DigitalShop({ email }: { email?: string }) {
         cách trang trí, không làm lời nguyện có hiệu lực hơn.
       </p>
 
+      {email && !loading && !order && !conflict && (
+        <p className="mt-3 text-sm text-muted">
+          Đã đóng tab khi thanh toán? Kiểm tra mục Lịch sử đơn thanh toán → Vật phẩm bên dưới trước khi mua lại.
+        </p>
+      )}
       {loading && <p role="status">Đang kiểm tra cửa hàng…</p>}
 
       {!loading && catalog && (
@@ -694,6 +721,16 @@ export function DigitalShop({ email }: { email?: string }) {
         <p role="status" className="mt-3 text-sm">
           {message}
         </p>
+      )}
+
+      {conflict && (
+        <button type="button" className={buttonClass} onClick={() => {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("orderId");
+          url.searchParams.delete("vnp_TxnRef");
+          window.history.replaceState(window.history.state, "", url);
+          setReload(value => value + 1);
+        }}>Kiểm tra đơn đã lưu trong tab</button>
       )}
 
       {canAbandon && (
