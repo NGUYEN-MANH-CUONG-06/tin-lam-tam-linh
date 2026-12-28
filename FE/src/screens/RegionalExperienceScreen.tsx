@@ -48,6 +48,7 @@ const NorthernShrineScene = lazy(
 
 interface RegionalExperienceScreenProps {
   kind: RegionalExperienceKind;
+  drafts: Map<string, { text: string; prayer: string }>;
   currentUserEmail?: string;
   onBack: () => void;
   onGoToWish: () => void;
@@ -147,6 +148,7 @@ const SEA_PRAYER_INTENTS = [
 
 export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> = ({
   kind: initialKind,
+  drafts,
   currentUserEmail,
   onBack,
   onGoToWish,
@@ -161,6 +163,8 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
   const [note, setNote] = useState("");
   const [savedNote, setSavedNote] = useState("");
   const [noteSavedSuccess, setNoteSavedSuccess] = useState(false);
+  const [noteError, setNoteError] = useState("");
+  const [seaError, setSeaError] = useState("");
 
   // State tương tác Chầu Văn
   const [activeVerseIndex, setActiveVerseIndex] = useState(0);
@@ -180,17 +184,33 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
   const soundIntervalRef = useRef<any>(null);
 
   // Khởi tạo note từ session storage khi đổi tab
-  useEffect(() => {
+  const [readyKey, setReadyKey] = useState("");
+  const prayer = hasOfferedSeaPrayer ? "" : seaPrayerWish;
+  const dirty = note !== savedNote || Boolean(prayer.trim());
+  React.useLayoutEffect(() => {
+    const draft = drafts.get(noteStorageKey);
+    setSeaPrayerWish(draft?.prayer ?? "");
+    setHasOfferedSeaPrayer(false);
+    setReadyKey(noteStorageKey);
+    setNoteError("");
+    setSeaError("");
     try {
       const stored = sessionStorage.getItem(noteStorageKey) || "";
-      setNote(stored);
+      setNote(draft?.text ?? stored);
       setSavedNote(stored);
       setNoteSavedSuccess(false);
     } catch {
-      setNote("");
+      setNoteError("Không đọc được ghi chú trong tab này.");
+      setNote(draft?.text ?? "");
       setSavedNote("");
     }
-  }, [noteStorageKey, activeKind]);
+  }, [noteStorageKey, drafts]);
+
+  React.useLayoutEffect(() => {
+    if (readyKey !== noteStorageKey) return;
+    if (dirty) drafts.set(noteStorageKey, { text: note, prayer });
+    else drafts.delete(noteStorageKey);
+  }, [readyKey, noteStorageKey, drafts, dirty, note, prayer]);
 
   // Cleanup âm thanh khi unmount
   useEffect(() => {
@@ -358,21 +378,33 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
       sessionStorage.setItem(noteStorageKey, cleanNote);
       setSavedNote(cleanNote);
       setNoteSavedSuccess(true);
-      setTimeout(() => setNoteSavedSuccess(false), 3000);
-    } catch {}
+      setNote(cleanNote);
+      setNoteError("");
+    } catch {
+      setNoteError("Chưa lưu được. Hãy sao chép nội dung trước khi rời trang.");
+    }
   };
 
   // Thả lời cầu ra biển
   const handleOfferSeaPrayer = () => {
     if (!seaPrayerWish.trim()) return;
-    setHasOfferedSeaPrayer(true);
+    setSeaError("");
     // Tự động lưu lời cầu vào ghi chú
     const updatedNote = note ? `${note}\n\n[Lời cầu ra biển mẹ]: ${seaPrayerWish}` : `[Lời cầu ra biển mẹ]: ${seaPrayerWish}`;
-    setNote(updatedNote);
+    if (updatedNote.length > 1000) {
+      setSeaError("Tổng cảm nhận và lời cầu vượt 1.000 ký tự. Hãy rút ngắn rồi thử lại.");
+      return;
+    }
     try {
       sessionStorage.setItem(noteStorageKey, updatedNote);
       setSavedNote(updatedNote);
-    } catch {}
+      setNote(updatedNote);
+      setNoteError("");
+      setNoteSavedSuccess(true);
+      setHasOfferedSeaPrayer(true);
+    } catch {
+      setSeaError("Chưa lưu được lời cầu. Nội dung vẫn còn trong ô nhập. Hãy thử lại.");
+    }
   };
 
   const activeVerse = CHAU_VAN_VERSES[activeVerseIndex];
@@ -730,14 +762,15 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
                 <div className="max-w-2xl mx-auto space-y-4">
                   <Textarea
                     value={seaPrayerWish}
-                    onChange={(e) => setSeaPrayerWish(e.target.value)}
+                    onChange={e => { setSeaPrayerWish(e.target.value); setSeaError(""); }}
                     placeholder="Viết lời chúc lành, lời cầu mong bình an cho người thân, cho chuyến đi, hoặc cho chính mình…"
                     className="min-h-28 rounded-xl border-line text-sm"
                   />
 
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-stone-500 italic">
-                      * Lời cầu nguyện sẽ được lưu vào sổ nhật ký chiêm nghiệm của bạn
+                      Lời cầu được thêm vào cảm nhận trong tab này, không đồng bộ tài khoản.
+                      {seaError && <strong role="alert" className="block">{seaError}</strong>}
                     </span>
                     <Button
                       type="button"
@@ -1035,9 +1068,18 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
                   </span>
                 </div>
 
+                {dirty && <div className="mb-3 text-sm">
+                  Bản nháp chỉ giữ khi chuyển trang trong ứng dụng. Tải lại hoặc đổi tài khoản sẽ mất bản nháp.
+                  <button type="button" className="ml-2 underline" onClick={() => {
+                    if (!window.confirm("Bỏ cả cảm nhận và lời cầu chưa lưu?")) return;
+                    setNote(savedNote);
+                    if (!hasOfferedSeaPrayer) setSeaPrayerWish("");
+                    setNoteError(""); setSeaError(""); setNoteSavedSuccess(false);
+                  }}>Bỏ bản nháp</button>
+                </div>}
                 <Textarea
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  onChange={e => { setNote(e.target.value); setNoteSavedSuccess(false); setSeaError(""); setNoteError(""); }}
                   maxLength={1000}
                   placeholder="Một hình ảnh, một câu ca, một điều bạn muốn giữ lại trong lòng hôm nay…"
                   className="min-h-32 rounded-xl text-sm border-line"
@@ -1045,13 +1087,13 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
 
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-line/60">
                   <span className="text-[11px] text-stone-500 italic">
-                    {noteSavedSuccess ? "✓ Đã lưu cảm nhận an toàn vào phiên này" : "Cảm nhận được lưu riêng theo hồ sơ và vùng văn hóa"}
+                    {noteError ? <strong role="alert">{noteError}</strong> : noteSavedSuccess ? "Đã lưu trong tab này." : "Chỉ lưu trong tab này, không đồng bộ tài khoản."}
                   </span>
 
                   <Button
                     type="button"
                     onClick={handleSaveNote}
-                    disabled={!note.trim() || (note.trim() === savedNote && !noteSavedSuccess)}
+                    disabled={!note.trim() || note.trim() === savedNote}
                     className="w-full sm:w-auto min-h-10 px-5 rounded-xl bg-gradient-to-r from-red-800 via-amber-700 to-amber-900 text-white font-semibold cursor-pointer gap-2"
                   >
                     {noteSavedSuccess ? <Check className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}

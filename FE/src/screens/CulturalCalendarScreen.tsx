@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { getSessionGeneration, isSessionCurrent } from "../lib/api";
+import { loadCalendarNotes, saveCalendarNote, deleteCalendarNote } from "../data/memoryService";
 import {
   ChevronLeft,
   ChevronRight,
@@ -29,6 +31,8 @@ import {
   getCanChiMonth,
   getAuspiciousHoursForDay,
   loadCalendarPersonalNotes,
+  CALENDAR_NOTES_CHANGED_EVENT,
+  getCalendarNotesStorageKey,
   saveCalendarPersonalNotes,
 } from "../data/calendarData";
 import { loadCalendarEvents, type RemoteContentItem } from "../data/contentService";
@@ -68,6 +72,67 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
   const [newNoteDesc, setNewNoteDesc] = useState("");
   const [noteSaveError, setNoteSaveError] = useState("");
   const [noteDeleteError, setNoteDeleteError] = useState("");
+  const lock = React.useRef(false);
+  const [busy, setBusy] = useState(false);
+  async function change(item: CalendarEventItem, remove = false) {
+    if (lock.current) return;
+    const error = remove ? setNoteDeleteError : setNoteSaveError;
+    const gen = getSessionGeneration();
+    const email = currentUserEmail;
+    lock.current = true;
+    setBusy(true);
+    setNoteDeleteError("");
+    let deleted = false;
+    try {
+      if (remove) {
+        const rows = email ? await loadCalendarNotes() : [];
+        if (!Array.isArray(rows)) throw Error();
+        const remote = rows.some(x => x.id === item.id);
+        if (!isSessionCurrent(gen) || !window.confirm(remote
+          ? "Xóa ghi chú này khỏi tài khoản và thiết bị?"
+          : "Xóa ghi chú này khỏi thiết bị?")) return;
+        if (remote) { await deleteCalendarNote(item.id); deleted = true; }
+      } else if (email) {
+        const input = { title: item.title, day: item.day, month: item.month,
+          year: item.year, note: newNoteDesc.trim() };
+        const row: CalendarEventItem & { note?: string } = await saveCalendarNote(input);
+        if (!isSessionCurrent(gen)) return;
+        if (!row?.id || row.title !== input.title || row.year !== input.year ||
+            row.month !== input.month || row.day !== input.day) throw Error();
+        if ((row.note ?? "") !== input.note) {
+          error("Ngày này đã có ghi chú cùng tên với nội dung khác. Hãy đổi tên để lưu riêng.");
+          return;
+        }
+        item = { ...row, synced: true };
+      }
+      if (!isSessionCurrent(gen)) return;
+      const next = loadCalendarPersonalNotes(email).filter(x => x.id !== item.id);
+      if (!remove) next.unshift(item);
+      if (!saveCalendarPersonalNotes(email, next)) {
+        if (deleted) {
+          setPersonalNotes(next);
+          error("Đã xóa trên tài khoản. Bản lưu trên thiết bị chưa cập nhật.");
+          return;
+        }
+        if (!email || remove) {
+          error("Chưa cập nhật được lịch trên thiết bị. Hãy kiểm tra lại trước khi thử tiếp.");
+          return;
+        }
+        setNoteDeleteError("Đã lưu vào tài khoản nhưng thiết bị chưa cập nhật.");
+      }
+      setPersonalNotes(next);
+      if (!remove) {
+        setNewNoteTitle("");
+        setNewNoteDesc("");
+        setShowAddModal(false);
+      }
+    } catch {
+      if (isSessionCurrent(gen)) error("Chưa xác nhận được thay đổi. Hãy kiểm tra lịch trước khi thử lại.");
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
 
   // Dữ liệu "Ngày tôi lưu": nạp trực tiếp theo tài khoản riêng biệt
   const [personalNotes, setPersonalNotes] = useState<CalendarEventItem[]>(() =>
@@ -82,7 +147,17 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
 
   // Khi tài khoản đăng nhập thay đổi hoặc đăng xuất, tự động nạp lại đúng dữ liệu lịch
   useEffect(() => {
-    setPersonalNotes(loadCalendarPersonalNotes(currentUserEmail));
+    const reload = () => setPersonalNotes(loadCalendarPersonalNotes(currentUserEmail));
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === getCalendarNotesStorageKey(currentUserEmail)) reload();
+    };
+    reload();
+    window.addEventListener(CALENDAR_NOTES_CHANGED_EVENT, reload);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(CALENDAR_NOTES_CHANGED_EVENT, reload);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [currentUserEmail]);
 
   // Tổng hợp sự kiện: sự kiện lịch sử văn hóa đã kiểm chứng + ngày cá nhân người dùng thực sự lưu
@@ -265,51 +340,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
       lunarDate,
     };
 
-    const updatedNotes = [
-      newNote,
-      ...personalNotes,
-    ];
-
-    const saved = saveCalendarPersonalNotes(
-      currentUserEmail,
-      updatedNotes
-    );
-
-    if (!saved) {
-      setNoteSaveError(
-        "Chưa lưu được ghi chú trên trình duyệt này. Nội dung bạn nhập vẫn được giữ; hãy thử lại."
-      );
-      return;
-    }
-
-    // Chỉ cập nhật màn hình sau khi lưu thành công.
-    setPersonalNotes(updatedNotes);
-    setNewNoteTitle("");
-    setNewNoteDesc("");
-    setNoteSaveError("");
-    setShowAddModal(false);
-  };
-
-  const handleDeleteNote = (noteId: string) => {
-    setNoteDeleteError("");
-
-    const updatedNotes = personalNotes.filter(
-      (note) => note.id !== noteId
-    );
-
-    const saved = saveCalendarPersonalNotes(
-      currentUserEmail,
-      updatedNotes
-    );
-
-    if (!saved) {
-      setNoteDeleteError(
-        "Chưa xóa được ghi chú. Nội dung vẫn được giữ nguyên; hãy thử lại."
-      );
-      return;
-    }
-
-    setPersonalNotes(updatedNotes);
+    void change(newNote);
   };
 
   // Các sự kiện hiển thị cho ngày được chọn (hoặc toàn bộ danh sách khi chọn tab "Ngày tôi lưu")
@@ -855,7 +886,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                     {activeFilter === "personal" ? "DANH MỤC LƯU RIÊNG" : "CHI TIẾT NGÀY ĐƯỢC CHỌN"}
                   </span>
                   <Button
-                    onClick={() => setShowAddModal(true)}
+                    disabled={busy} onClick={() => setShowAddModal(true)}
                     size="sm"
                     className="rounded-xl text-xs gap-1.5 py-1.5 px-3 bg-action hover:bg-action text-white shrink-0 cursor-pointer shadow-sm"
                   >
@@ -939,7 +970,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                         <div className="flex items-center gap-2">
                           {event.type === "personal" && (
                             <button
-                              onClick={() => handleDeleteNote(event.id)}
+                              disabled={busy} onClick={() => void change(event, true)}
                               className="text-xs text-muted hover:text-danger p-1 transition-colors cursor-pointer"
                               title="Xóa ghi chú"
                             >
@@ -977,7 +1008,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                           Chọn một ngày trên lịch và bấm "+ Ghi chú" để lưu lại dấu mốc nếp nhà của bạn.
                         </p>
                         <Button
-                          onClick={() => setShowAddModal(true)}
+                          disabled={busy} onClick={() => setShowAddModal(true)}
                           size="sm"
                           variant="outline"
                           className="text-xs border-line text-accent"
@@ -995,7 +1026,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                         </p>
                         <div className="flex flex-wrap items-center justify-center gap-2">
                           <Button
-                            onClick={() => setShowAddModal(true)}
+                            disabled={busy} onClick={() => setShowAddModal(true)}
                             size="sm"
                             className="rounded-xl text-xs bg-action hover:bg-action text-white"
                           >
@@ -1042,7 +1073,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
           <AppDialog
             labelledBy="calendar-note-dialog-title"
             onClose={() => {
-              setShowAddModal(false);
+              if (lock.current) return; setShowAddModal(false);
               setNoteSaveError("");
             }}
           >
@@ -1068,7 +1099,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                 type="button"
                 aria-label="Đóng hộp thoại thêm ghi chú"
                 onClick={() => {
-                  setShowAddModal(false);
+                  if (lock.current) return; setShowAddModal(false);
                   setNoteSaveError("");
                 }}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-soft hover:text-ink"
@@ -1098,7 +1129,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                   type="text"
                   autoFocus
                   required
-                  value={newNoteTitle}
+                  disabled={busy} value={newNoteTitle}
                   onChange={(e) => setNewNoteTitle(e.target.value)}
                   placeholder="Ví dụ: Giỗ cụ cố, Lễ mừng thọ, Họp mặt gia đình..."
                   className="w-full min-h-12 px-4 py-3 rounded-2xl border border-line/80 text-base text-ink placeholder:text-subtle bg-surface shadow-xs transition-shadow focus:outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
@@ -1114,7 +1145,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                 <textarea
                   id="calendar-note-description"
                   rows={3}
-                  value={newNoteDesc}
+                  disabled={busy} value={newNoteDesc}
                   onChange={(e) => setNewNoteDesc(e.target.value)}
                   placeholder="Chuẩn bị lễ vật mộc mạc, dặn dò các thành viên trong gia đình..."
                   className="w-full px-4 py-3 rounded-2xl border border-line/80 text-base text-ink placeholder:text-subtle bg-surface shadow-xs transition-shadow focus:outline-none focus:border-accent focus:ring-4 focus:ring-accent/10 resize-none"
@@ -1123,7 +1154,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
 
               <div className="flex items-start gap-2.5 rounded-2xl border border-accent/20 bg-accent/[0.05] px-3.5 py-3 text-xs leading-relaxed text-muted">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                <span>Dữ liệu được lưu cục bộ trên thiết bị của bạn và gắn với ngày {selectedDay}/{selectedMonth}/{selectedYear}.</span>
+                <span>{currentUserEmail ? "Lưu vào tài khoản" : "Chỉ lưu trên thiết bị"} · {selectedDay}/{selectedMonth}/{selectedYear}</span>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 border-t border-line/70 pt-5">
@@ -1132,7 +1163,7 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    setShowAddModal(false);
+                    if (lock.current) return; setShowAddModal(false);
                     setNoteSaveError("");
                   }}
                   className="min-h-11 rounded-xl border-line px-4 text-sm font-semibold"
@@ -1140,11 +1171,11 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
                   Hủy bỏ
                 </Button>
                 <Button
-                  type="submit"
+                  disabled={busy} type="submit"
                   size="sm"
                   className="min-h-11 rounded-xl bg-action px-5 text-sm font-bold text-white shadow-sm hover:bg-action"
                 >
-                  Lưu vào lịch
+                  {busy ? "Đang lưu…" : "Lưu vào lịch"}
                 </Button>
               </div>
             </form>

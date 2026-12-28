@@ -33,7 +33,7 @@ interface GoodDayScreenProps {
   onGoToHome?: () => void;
   onGoToCalendar: () => void;
   onGoToRituals: () => void;
-  onSaveDayToCalendar: (plan: DayPlan) => Promise<boolean>;
+  onSaveDayToCalendar: (plan: DayPlan) => Promise<boolean | "remote">;
 }
 
 export const GoodDayScreen: React.FC<GoodDayScreenProps> = ({
@@ -44,9 +44,10 @@ export const GoodDayScreen: React.FC<GoodDayScreenProps> = ({
 }) => {
   const [dateValue, setDateValue] = useState("");
   const [title, setTitle] = useState("");
-  const [saveStatus, setSaveStatus] = useState<"idle" | "success" | "error">("idle");
+  const [saveStatus, setSaveStatus] = useState<"remote" | "idle" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const lock = React.useRef(false);
 
   const calendarFacts = useMemo(() => {
     const match = dateValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -79,6 +80,7 @@ export const GoodDayScreen: React.FC<GoodDayScreenProps> = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (lock.current) return;
     resetStatus();
 
     const match = dateValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -104,23 +106,25 @@ export const GoodDayScreen: React.FC<GoodDayScreenProps> = ({
       return;
     }
 
+    lock.current = true;
     setSaving(true);
-    let saved = false;
+    let saved: boolean | "remote" = false;
     try {
       saved = await onSaveDayToCalendar({ title: title.trim(), day, month, year });
     } catch {
       saved = false;
     } finally {
+      lock.current = false;
       setSaving(false);
     }
 
     if (!saved) {
-      setErrorMessage("Chưa lưu được ghi chú. Bạn hãy thử lại.");
+      setErrorMessage("Chưa xác nhận được ghi chú. Hãy kiểm tra lịch trước khi thử lại.");
       setSaveStatus("error");
       return;
     }
 
-    setSaveStatus("success");
+    setSaveStatus(saved === "remote" ? "remote" : "success");
     setTitle("");
   };
 
@@ -267,6 +271,7 @@ export const GoodDayScreen: React.FC<GoodDayScreenProps> = ({
                 type="date"
                 required
                 value={dateValue}
+                disabled={saving}
                 onChange={(event) => {
                   setDateValue(event.target.value);
                   resetStatus();
@@ -288,6 +293,7 @@ export const GoodDayScreen: React.FC<GoodDayScreenProps> = ({
                 required
                 maxLength={120}
                 value={title}
+                disabled={saving}
                 onChange={(event) => {
                   setTitle(event.target.value);
                   resetStatus();
@@ -305,6 +311,9 @@ export const GoodDayScreen: React.FC<GoodDayScreenProps> = ({
               </p>
             )}
 
+            {saveStatus === "remote" && (
+              <p role="status">Đã lưu vào tài khoản. Lịch trên thiết bị chưa cập nhật, bạn không cần gửi lại.</p>
+            )}
             {saveStatus === "success" && (
               <p className="p-3 rounded-xl bg-emerald-500/10 text-xs text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 font-medium flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />

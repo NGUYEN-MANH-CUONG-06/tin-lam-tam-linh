@@ -5,6 +5,7 @@ import { createMoodTurn } from "./lib/moodTurn";
 import {
   lazy,
   Suspense,
+  useMemo,
   useCallback,
   useLayoutEffect,
   useEffect,
@@ -59,7 +60,7 @@ import {
   saveStoredProfile,
 } from "./data/authService";
 import {
-  CALENDAR_NOTES_CHANGED_EVENT,
+  mergeCalendarNotes,
   getCalendarNotesStorageKey,
   getReliableLunarDate,
   loadCalendarPersonalNotes,
@@ -372,6 +373,25 @@ const isSavedWishItem = (value: unknown): value is SavedWishItem => {
     hasValidOptionalFields(value)
   );
 };
+
+async function refreshCalendarNotes(email: string, active = () => true) {
+  if (!email?.trim()) return;
+  const generation = getSessionGeneration();
+  try {
+    const key = getCalendarNotesStorageKey(email);
+    const before = localStorage.getItem(key);
+    const rows = await loadCalendarNotes();
+    if (!active() || !isSessionCurrent(generation) ||
+        !Array.isArray(rows) ||
+        localStorage.getItem(key) !== before) return;
+    const merged = mergeCalendarNotes(rows, loadCalendarPersonalNotes(email));
+    if (!saveCalendarPersonalNotes(email, merged)) {
+      console.warn("Không thể cập nhật bộ nhớ lịch.");
+    }
+  } catch {
+    console.warn("Chưa tải được ghi chú lịch.");
+  }
+}
 
 function confirmedWish(value: unknown, id: string, content: string, category: string): SavedWishItem {
   if (!isSavedWishItem(value) || value.id !== id || value.content !== content.trim() ||
@@ -759,6 +779,17 @@ export default function App() {
   const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const wishOwner = cornerAccountScopeRef.current.version;
+  const regionalDrafts = useMemo(() =>
+    new Map<string, { text: string; prayer: string }>(), [wishOwner]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!regionalDrafts.size) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [regionalDrafts]);
   const [ancestorDraft, setAncestorDraft] = useState<{
     owner: number; text: string; codes: string[]; requestId?: string;
   } | null>(null);
@@ -866,19 +897,7 @@ export default function App() {
               // Keep cached preferences if the server is temporarily unavailable.
             });
 
-          void loadCalendarNotes()
-            .then((remoteNotes) => {
-              if (!active || remoteNotes.length === 0) return;
-              try {
-                localStorage.setItem(
-                  getCalendarNotesStorageKey(user.email),
-                  JSON.stringify(remoteNotes),
-                );
-              } catch {
-                // The backend remains the source of truth.
-              }
-            })
-            .catch(() => {});
+          void refreshCalendarNotes(user.email, () => active);
         }
         if (active) setSessionResolved(true);
       } catch {
@@ -2143,20 +2162,7 @@ export default function App() {
         // Phiên đăng nhập vẫn hợp lệ; giữ tùy chọn cache để người dùng tiếp tục.
       });
 
-    void loadCalendarNotes()
-      .then((remoteNotes) => {
-        if (remoteNotes.length > 0) {
-          try {
-            localStorage.setItem(
-              getCalendarNotesStorageKey(user.email),
-              JSON.stringify(remoteNotes),
-            );
-          } catch {
-            // Backend remains the source of truth.
-          }
-        }
-      })
-      .catch(() => {});
+    void refreshCalendarNotes(user.email);
 
     if (pending?.type === "signal") {
       const savedSignal = pending.item.signalSnapshot;
@@ -2902,7 +2908,7 @@ export default function App() {
     day: number;
     month: number;
     year: number;
-  }): Promise<boolean> => {
+  }): Promise<boolean | "remote"> => {
     try {
       const currentList = loadCalendarPersonalNotes(currentUser?.email);
 
@@ -2938,25 +2944,19 @@ export default function App() {
 
       const savedNote =
         currentUser ? await saveCalendarNote(dayData) : newNote;
+      if (currentUser) {
+        if (!savedNote?.id || savedNote.title !== dayData.title ||
+            savedNote.day !== dayData.day || savedNote.month !== dayData.month ||
+            savedNote.year !== dayData.year) return false;
+        if (cornerAccountScopeRef.current.version !== wishOwner) return "remote";
+      }
+      const latest = loadCalendarPersonalNotes(currentUser?.email);
       const nextList = [
-        savedNote,
-        ...currentList.filter(
-          (note) =>
-            !(
-              note.title === dayData.title &&
-              note.day === dayData.day &&
-              note.month === dayData.month &&
-              note.year === dayData.year
-            ),
-        ),
+        currentUser ? { ...savedNote, synced: true } : savedNote,
+        ...latest.filter(note => note.id !== savedNote.id),
       ];
-      localStorage.setItem(
-        getCalendarNotesStorageKey(currentUser?.email),
-        JSON.stringify(nextList),
-      );
-      window.dispatchEvent(new Event(CALENDAR_NOTES_CHANGED_EVENT));
-
-      return true;
+      const cached = saveCalendarPersonalNotes(currentUser?.email, nextList);
+      return cached || (currentUser ? "remote" : false);
     } catch {
       return false;
     }
@@ -3352,7 +3352,8 @@ export default function App() {
                   screen === "sea-prayer" ||
                   screen === "southern-culture") && (
                   <RegionalExperienceScreen
-                    key={`${screen}-${currentUser?.email || "guest"}`}
+                    key={screen + ":" + wishOwner}
+                    drafts={regionalDrafts}
                     currentUserEmail={displayUser?.email}
                     kind={screen as RegionalExperienceKind}
                     onNavigateRegion={(targetKind) => navigateTo(targetKind)}
@@ -3790,6 +3791,7 @@ export default function App() {
 
                 {screen === "good-days" && (
                   <GoodDayScreen
+                    key={wishOwner}
                     onBackToCulture={() => navigateTo("culture")}
                     onGoToHome={() => navigateTo("today")}
                     onGoToCalendar={() => navigateTo("calendar")}
