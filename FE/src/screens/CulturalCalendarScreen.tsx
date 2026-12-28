@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { getSessionGeneration, isSessionCurrent } from "../lib/api";
+import { ApiError, getSessionGeneration, isSessionCurrent } from "../lib/api";
 import { loadCalendarNotes, saveCalendarNote, deleteCalendarNote } from "../data/memoryService";
 import {
   ChevronLeft,
@@ -126,8 +126,13 @@ export const CulturalCalendarScreen: React.FC<CulturalCalendarScreenProps> = ({
         setNewNoteDesc("");
         setShowAddModal(false);
       }
-    } catch {
-      if (isSessionCurrent(gen)) error("Chưa xác nhận được thay đổi. Hãy kiểm tra lịch trước khi thử lại.");
+    } catch (err) {
+      if (!isSessionCurrent(gen)) return;
+      if (!remove && err instanceof ApiError && err.status === 409) {
+        error("Ngày này đã có ghi chú cùng tên với nội dung khác. Hãy đổi tên để lưu riêng.");
+        return;
+      }
+      error("Chưa xác nhận được thay đổi. Hãy kiểm tra lịch trước khi thử lại.");
     } finally {
       lock.current = false;
       setBusy(false);

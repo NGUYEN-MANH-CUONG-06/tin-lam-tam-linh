@@ -5,7 +5,7 @@ export function loadCalendarNotes(): Promise<CalendarEventItem[]> {
   return apiRequest<{ items: CalendarEventItem[] }>("/memory/calendar/notes").then((result) => result.items);
 }
 
-export function saveCalendarNote(input: Pick<CalendarEventItem, "title" | "day" | "month" | "year">) {
+export function saveCalendarNote(input: Pick<CalendarEventItem, "title" | "day" | "month" | "year"> & { note?: string }) {
   return apiRequest<CalendarEventItem>("/memory/calendar/notes", { method: "POST", body: JSON.stringify(input) });
 }
 

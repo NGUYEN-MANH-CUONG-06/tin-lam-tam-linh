@@ -55,6 +55,18 @@ test("calendar notes are private and account-scoped; memorial routes are removed
     });
     assert.equal(stored.length, 1);
     assert.deepEqual(ids, new Set([stored[0].id]));
+    const plan = { ...input, title: "Conflict" };
+    const first = await post({ ...plan, note: "8h" });
+    assert.equal(first.response.status, 201);
+    for (const note of ["10h", ""]) {
+      assert.equal((await post({ ...plan, note })).response.status, 409);
+    }
+    for (const data of [plan, { ...plan, note: " 8h " }]) {
+      const retry = await post(data);
+      assert.equal(retry.response.status, 201);
+      assert.equal(retry.payload.data.id, first.payload.data.id);
+      assert.equal(retry.payload.data.note, "8h");
+    }
     const otherNotes = await request("/api/memory/calendar/notes", { token: other });
     assert.equal(otherNotes.payload.data.items.length, 0);
     const deleted = await request(`/api/memory/calendar/notes/${note.payload.data.id}`, { method: "DELETE", token });
