@@ -4,6 +4,10 @@ const {
   normalizeXamPoemLines,
 } = require("../../../shared/xin-xam-publication.mjs");
 const text = z.string().trim();
+const isSafeImageUrl = (value) =>
+  !value ||
+  /^https:\/\//i.test(value) ||
+  (/^\/images\/[\w./-]+$/.test(value) && !value.includes("..") && !value.includes("//"));
 const common = {
   expectedUpdatedAt: z.iso.datetime().optional(),
   source: text
@@ -16,12 +20,7 @@ const common = {
   category: text.max(100).optional(),
   image_url: text
     .max(2000)
-    .refine(
-      (value) =>
-        !value ||
-        /^https:\/\//i.test(value) ||
-        /^\/images\/[\w./-]+$/.test(value),
-    )
+    .refine(isSafeImageUrl, "Đường dẫn ảnh không hợp lệ")
     .optional(),
   provenance: z
     .object({
@@ -122,12 +121,7 @@ const schemas = {
         excerpt: text.max(2000),
         image_url: text
           .max(2000)
-          .refine(
-            (value) =>
-              !value ||
-              /^https:\/\//i.test(value) ||
-              /^\/images\/[\w./-]+$/.test(value),
-          ),
+          .refine(isSafeImageUrl, "Đường dẫn ảnh không hợp lệ"),
         sections: z.array(section).max(30),
         members_only: z.boolean().default(false),
       })

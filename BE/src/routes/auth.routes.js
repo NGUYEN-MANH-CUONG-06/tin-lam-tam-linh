@@ -19,6 +19,6 @@ router.post("/refresh", controller.refresh);
 router.post("/logout", controller.logout);
 router.post("/logout-all", authenticate, controller.logoutAll);
 router.get("/me", authenticate, controller.me);
-router.patch("/change-password", authenticate, validate(changePasswordSchema), controller.changePassword);
+router.patch("/change-password", authenticate, authRateLimit, validate(changePasswordSchema), controller.changePassword);
 
 module.exports = router;

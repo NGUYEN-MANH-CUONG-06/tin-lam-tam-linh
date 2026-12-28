@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import { Badge } from "@/src/components/ui/badge";
 import { Card } from "@/src/components/ui/card";
 interface AstrologyHubScreenProps {
@@ -9,6 +9,7 @@ interface AstrologyHubScreenProps {
 
 export const AstrologyHubScreen: React.FC<AstrologyHubScreenProps> = ({
   onBackToExperience,
+  onGoToHoroscope,
 }) => {
 return (
     <div className="screen-shell">
@@ -65,6 +66,24 @@ return (
           <p className="max-w-3xl text-sm leading-relaxed text-muted">
             Các màn hình lá số 12 cung và nhân tướng chưa có phương pháp và quy trình kiểm định phù hợp để phát hành. Ứng dụng sẽ không tạo kết quả minh họa như thể đó là luận giải thật.
           </p>
+        </Card>
+        <Card className="mb-8 border-amber-500/35 bg-gradient-to-br from-surface via-surface to-amber-500/[0.06] p-6 sm:p-8">
+          <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            <span>Tính năng đang mở</span>
+          </div>
+          <h2 className="mb-2 font-display text-xl font-bold text-ink">Chiêm nghiệm theo năm (AI)</h2>
+          <p className="mb-5 max-w-2xl text-sm leading-relaxed text-muted">
+            Bạn có thể mở trải nghiệm chiêm nghiệm theo năm với góc nhìn văn hóa và tự soi chiếu bản thân. Tính năng này không lập lá số 12 cung hay dự đoán số mệnh.
+          </p>
+          <button
+            type="button"
+            onClick={onGoToHoroscope}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-action px-5 py-2.5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover cursor-pointer"
+          >
+            <span>Mở Chiêm nghiệm theo năm (AI)</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
         </Card>
         {/* Ethical Standards Footer */}
         <section className="mt-8 p-6 rounded-3xl bg-surface border border-line shadow-2xs">

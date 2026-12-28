@@ -29,6 +29,7 @@ import {
 } from "../data/calendarData";
 import "../styles/TodayScreen.css";
 import { Sanh3DGatewayBanner } from "../components/Sanh3DGatewayBanner";
+import { FirstVisitGuide } from "../components/FirstVisitGuide";
 
 interface TodayScreenProps {
   guestHome?: boolean;
@@ -378,6 +379,11 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
           </section>
         )}
         {guestHome && shortcuts}
+        <FirstVisitGuide
+          onSelectMood={onSelectMoodClick}
+          onOpenCalendar={onOpenFullCalendar}
+          onGoToXinXam={onGoToXinXam}
+        />
         <header className="mb-8">
           {!guestHome && <div className="tltl-member">
           <h1

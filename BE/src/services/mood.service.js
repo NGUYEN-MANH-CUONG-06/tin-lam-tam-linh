@@ -63,8 +63,8 @@ async function createCheckIn(userId, input) {
   return { checkIn: toPublicCheckIn(checkIn), signal };
 }
 
-async function analyzeSignal(input) {
-  const result = await signalService.analyzeForMood(input);
+async function analyzeSignal(input, options = {}) {
+  const result = await signalService.analyzeForMood({ ...input, allowAi: options.allowAi ?? false });
 
   const { issueResult } = require("../utils/signal-result-token");
 

@@ -30,12 +30,16 @@ export function createTempleAudio() {
   let noiseBuffer = null;
   let disposed = false;
   let bgmStarted = false;
+  let sceneReady = false;
   const timers = new Set();
 
   function createMediaClip(src, volume, loop = false) {
     try {
+      const saveData = Boolean(
+        typeof navigator !== 'undefined' && navigator.connection?.saveData
+      );
       const el = new Audio(src);
-      el.preload = 'auto';
+      el.preload = saveData ? 'none' : 'metadata';
       el.loop = loop;
       el.volume = volume;
       return el;
@@ -124,10 +128,10 @@ export function createTempleAudio() {
     return buffer;
   }
 
-  function syncBgm() {
+  function syncBgm(forceLoad = false) {
     if (disposed) return;
     const shouldPlay = !muted && ambientEnabled && !document.hidden;
-    if (!bgmAudio && shouldPlay) {
+    if (!bgmAudio && shouldPlay && (sceneReady || forceLoad)) {
       bgmAudio = createMediaClip('/audio/somnium.mp3', 0.38, true);
     }
     if (!bgmAudio) return;
@@ -547,8 +551,14 @@ export function createTempleAudio() {
     }
   }
 
+  function markSceneReady() {
+    sceneReady = true;
+    syncBgm();
+  }
+
   return {
     unlock,
+    markSceneReady,
     playEntranceBell,
     playGreatBell,
     playWoodenFish,

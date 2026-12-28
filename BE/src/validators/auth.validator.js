@@ -3,6 +3,7 @@ const { z } = require("zod");
 const password = z
   .string()
   .min(8, "Password must contain at least 8 characters")
+  .max(72, "Password must be at most 72 characters")
   .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
   .regex(/[a-z]/, "Password must contain at least one lowercase letter")
   .regex(/[0-9]/, "Password must contain at least one number");
@@ -16,7 +17,7 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   rememberMe: z.boolean().optional(),
   email: z.string().trim().toLowerCase().email("Email is invalid").max(255),
-  password: z.string().min(1, "Password is required"),
+  password: z.string().min(1, "Password is required").max(72, "Password must be at most 72 characters"),
 });
 
 const googleLoginSchema = z.object({
@@ -26,7 +27,7 @@ const googleLoginSchema = z.object({
 
 const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, "Current password is required"),
+    currentPassword: z.string().min(1, "Current password is required").max(72, "Password must be at most 72 characters"),
     newPassword: password,
   })
   .refine((value) => value.currentPassword !== value.newPassword, {

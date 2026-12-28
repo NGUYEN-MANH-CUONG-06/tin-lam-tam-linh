@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canReadDraw, parseReading, readingError, watchReading } from "../src/lib/xamReading.ts";
+import { canReadDraw, isReadingAiEnabledInBuild, parseReading, readingError, watchReading } from "../src/lib/xamReading.ts";
 const id = "00000000-0000-4000-8000-000000000001";
 test("keo reading uses recorded sides and rejects a poem-only response", () => {
   const data = {status:"SUCCESS",summary:"A",symbolicAnalysis:"B",contextualInterpretation:"C",practicalAdvice:[],cautions:[]};
@@ -63,4 +63,15 @@ for(const [code,retry,match] of [
 test("personal allowance stays distinct",()=>{
  assert.match(readingError(429,"READING_LIMIT").message,/đang xử lý/);
  assert.doesNotMatch(readingError(503).message,/không trừ/);
+});
+
+test("canReadDraw and build flag permit production readings only when explicitly enabled", () => {
+  assert.equal(canReadDraw(true, true, id, true), true);
+  assert.equal(canReadDraw(true, false, id, true), false);
+  assert.equal(canReadDraw(true, true, "guest:" + id, true), false);
+  assert.equal(canReadDraw(true, true, id, false), false);
+  assert.equal(isReadingAiEnabledInBuild(false, undefined), true);
+  assert.equal(isReadingAiEnabledInBuild(true, undefined), false);
+  assert.equal(isReadingAiEnabledInBuild(true, "false"), false);
+  assert.equal(isReadingAiEnabledInBuild(true, "true"), true);
 });

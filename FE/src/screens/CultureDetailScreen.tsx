@@ -425,7 +425,7 @@ const CultureDetailContent: React.FC<CultureDetailScreenProps> = ({
       tag: "KHOẢNG NGHỈ TĨNH TẠI",
       badgeStyle: "bg-accent/10 text-accent border-accent/20",
       cardBg: "from-accent/10 via-surface to-surface border-accent/30",
-      btnStyle: "bg-accent hover:bg-accent/90 text-white",
+      btnStyle: "bg-action hover:bg-action-hover text-on-action",
       title: "Lắng đọng tâm trạng & Chiêm nghiệm bài học di sản",
       desc: "Dành một khoảng tĩnh tại để gạn lọc âu lo, tiếp nhận nguồn năng lượng thuần hậu từ trang sử cha ông.",
       actionLabel: "Lắng nghe tâm trạng",
@@ -796,7 +796,7 @@ const CultureDetailContent: React.FC<CultureDetailScreenProps> = ({
                       onGoToCultureMap();
                     }
                   }}
-                  className="w-full text-xs font-semibold border-line cursor-pointer group-hover:border-accent group-hover:bg-accent group-hover:text-white transition-all"
+                  className="w-full text-xs font-semibold border-line cursor-pointer group-hover:border-action group-hover:bg-action group-hover:text-on-action transition-all"
                 >
                   Mở bản đồ văn hóa
                 </Button>

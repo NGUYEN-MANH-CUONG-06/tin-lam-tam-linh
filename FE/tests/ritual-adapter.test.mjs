@@ -116,3 +116,62 @@ test("ritual admin card keeps occasion and category distinct and does not call a
     variant: "hidden",
   });
 });
+
+test("remote ritual maps BE prayers including approval metadata and preserves empty prayers", () => {
+  const ritual = adaptRemoteRitual({
+    id: "ritual-with-prayer",
+    slug: "ritual-with-prayer",
+    title: "Lễ Rằm tại gia",
+    occasion: "Rằm",
+    verified: true,
+    checklists: [],
+    steps: [],
+    offerings: [],
+    prayers: [
+      {
+        title: "Văn khấn Rằm",
+        content: "Đoạn mở đầu.\n\nĐoạn kết thúc.",
+        source: "https://example.org/van-khan",
+        verified: true,
+        preview: false,
+        applicableTo: "Rằm",
+        reviewMetadata: {
+          rightsConfirmed: true,
+          reviewedBy: "Reviewer",
+          reviewedOn: "2026-10-14",
+          usageRights: "public-domain",
+          sourceLocator: "Trang 12",
+          reviewNote: "Đã đối chiếu bản in",
+        },
+      },
+      {
+        title: "Bản thảo chưa duyệt",
+        content: "Nội dung đang rà soát.",
+        verified: false,
+      },
+    ],
+  });
+
+  assert.equal(ritual.detail?.prayers?.length, 2);
+  const [approved, draft] = ritual.detail.prayers;
+  assert.equal(approved.title, "Văn khấn Rằm");
+  assert.deepEqual(approved.paragraphs, ["Đoạn mở đầu.", "Đoạn kết thúc."]);
+  assert.equal(approved.metadata.editorialStatus, "approved");
+  assert.equal(approved.metadata.quotationVerified, true);
+  assert.equal(approved.metadata.usageRights?.status, "public-domain");
+  assert.equal(approved.metadata.sources[0]?.url, "https://example.org/van-khan");
+  assert.equal(approved.metadata.sources[0]?.locator, "Trang 12");
+
+  assert.equal(draft.metadata.editorialStatus, "in-review");
+  assert.equal(draft.metadata.quotationVerified, false);
+
+  const withoutPrayers = adaptRemoteRitual({
+    id: "ritual-no-prayer",
+    title: "Không có văn khấn",
+    checklists: [{ id: "c1", label: "Mục 1" }],
+    steps: [],
+    offerings: [],
+    prayers: [],
+  });
+  assert.deepEqual(withoutPrayers.detail?.prayers, []);
+});

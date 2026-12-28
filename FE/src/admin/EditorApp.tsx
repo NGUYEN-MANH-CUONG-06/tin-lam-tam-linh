@@ -569,6 +569,16 @@ export default function EditorApp() {
             >
               {dark ? <Moon size={16} /> : <Sun size={16} />}
             </button>
+
+            <button
+              type="button"
+              className="editor-theme-btn"
+              onClick={() => setShowLogoutConfirm(true)}
+              aria-label="Đăng xuất"
+              title="Đăng xuất khỏi Không gian Biên tập"
+            >
+              <LogOut size={16} />
+            </button>
           </div>
         </header>
 

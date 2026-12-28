@@ -134,6 +134,52 @@ export function PaymentHistory({ email }: { email?: string }) {
     }
   };
 
+  const closePendingOrder = async (id: string) => {
+    if (!email || lockRef.current || loading) return;
+
+    const confirmed = window.confirm(
+      "Đóng phiên chờ thanh toán cho đơn này? Nếu bạn đã chuyển khoản trước đó, hãy bấm “Kiểm tra với SePay” để hệ thống xác nhận lại."
+    );
+    if (!confirmed) return;
+
+    const version = versionRef.current;
+    lockRef.current = true;
+    setBusyId(id);
+    setMessage("");
+    setError("");
+
+    try {
+      const result = await apiRequest<{
+        id: string;
+        status: string;
+        alreadyPaid?: boolean;
+      }>(
+        `/payments/orders/${encodeURIComponent(id)}/cancel`,
+        { method: "POST" }
+      );
+
+      if (version !== versionRef.current) return;
+
+      setMessage(
+        result.alreadyPaid
+          ? `Đơn ${id} đã được xác nhận thanh toán trước đó.`
+          : `Đơn ${id}: đã đóng phiên chờ (${labels[result.status] ?? result.status}).`
+      );
+      setReload((value) => value + 1);
+    } catch (cause) {
+      if (version === versionRef.current) {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Chưa đóng được phiên chờ thanh toán."
+        );
+      }
+    } finally {
+      lockRef.current = false;
+      setBusyId("");
+    }
+  };
+
   const disabled = loading || Boolean(busyId);
   const buttonClass =
     "min-h-11 rounded-lg border border-line px-4 py-2 text-sm disabled:opacity-50";
@@ -250,16 +296,29 @@ export function PaymentHistory({ email }: { email?: string }) {
                       ["PENDING", "CANCELLED", "EXPIRED"].includes(
                         entry.status
                       ) && (
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          className={`${buttonClass} mt-3`}
-                          onClick={() => void reconcile(entry.id)}
-                        >
-                          {busyId === entry.id
-                            ? "Đang kiểm tra…"
-                            : "Kiểm tra với SePay"}
-                        </button>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            className={buttonClass}
+                            onClick={() => void reconcile(entry.id)}
+                          >
+                            {busyId === entry.id
+                              ? "Đang kiểm tra…"
+                              : "Kiểm tra với SePay"}
+                          </button>
+
+                          {entry.status === "PENDING" && (
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              className="min-h-11 rounded-lg border border-rose-500/40 px-4 py-2 text-sm text-rose-700 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300"
+                              onClick={() => void closePendingOrder(entry.id)}
+                            >
+                              Đóng phiên chờ
+                            </button>
+                          )}
+                        </div>
                       )}
                   </li>
                 ))}
@@ -288,11 +347,25 @@ export function PaymentHistory({ email }: { email?: string }) {
                 </button>
               </div>
 
-              <p className="mt-4 text-xs text-muted">
-                Sau khi đơn được xác nhận, bấm kiểm tra lại
-                trạng thái hội viên hoặc tải lại kho vật phẩm
-                ở các mục phía trên.
-              </p>
+              <div className="mt-5 rounded-xl border border-line bg-surface-soft/50 p-4 text-xs leading-relaxed text-muted">
+                <p className="font-semibold text-ink">
+                  Hỗ trợ thanh toán & Chính sách đối soát / hoàn tiền
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-4">
+                  <li>
+                    Sau khi đơn được xác nhận, bấm kiểm tra lại trạng thái hội viên hoặc tải lại kho vật phẩm ở các mục phía trên.
+                  </li>
+                  <li>
+                    Nếu đã chuyển khoản nhưng đơn chưa cập nhật, chờ 2–3 phút rồi bấm “Kiểm tra với SePay”.
+                  </li>
+                  <li>
+                    Nếu phát sinh thanh toán trùng hoặc cần hỗ trợ hoàn tiền, vui lòng liên hệ nhóm hỗ trợ kèm mã đơn và thời điểm giao dịch.
+                  </li>
+                  <li>
+                    Tuyệt đối không chia sẻ mật khẩu hoặc mã OTP ngân hàng cho bất kỳ ai.
+                  </li>
+                </ul>
+              </div>
             </>
           )}
         </>

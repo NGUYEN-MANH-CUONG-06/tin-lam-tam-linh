@@ -7,6 +7,30 @@ const { sendSuccess } = require("../utils/response");
 const {
   reconcileSePayOrder,
 } = require("../services/sepay-reconcile.service");
+const {
+  cancelPendingOrder,
+} = require("../services/payment-order-cancel.service");
+
+router.post(
+  "/orders/:id/cancel",
+  authenticate,
+  validate(
+    z.object({
+      id: z.string().regex(
+        /^(?:[a-f0-9]{32}|DI[a-f0-9]{30})$/i
+      ),
+    }),
+    "params"
+  ),
+  async (req, res) => {
+    const data = await cancelPendingOrder(
+      req.user.id,
+      req.params.id
+    );
+
+    return sendSuccess(res, { data });
+  }
+);
 
 router.post(
   "/sepay/orders/:id/reconcile",

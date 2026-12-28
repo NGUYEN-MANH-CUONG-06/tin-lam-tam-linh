@@ -352,6 +352,53 @@ body.seated-in-hall .temple-brand-title {
   color: var(--brass-strong);
 }
 
+.menu-account-card {
+  margin: 2px 4px 4px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(216, 179, 119, 0.22);
+  background: rgba(255, 240, 214, 0.04);
+  font-size: 12.5px;
+  color: var(--ivory-muted);
+}
+
+.menu-account-card strong {
+  display: block;
+  color: var(--ivory-primary);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-account-card a {
+  min-height: 32px;
+  padding: 4px 0;
+  color: var(--brass-bright);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.menu-inventory-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0 4px;
+}
+
+.menu-inventory-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 179, 119, 0.28);
+  background: rgba(216, 179, 119, 0.1);
+  color: var(--ivory-primary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 /* ===== LỜI CHÀO BƯỚC QUA CỔNG TAM QUAN ===== */
 
 #templeWelcome {

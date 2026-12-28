@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { KeoReading } from "../components/XamReading";
+import { isReadingAiEnabledInBuild } from "../lib/xamReading";
 import { getSessionGeneration } from "../lib/api";
 import {
   ArrowLeft,
@@ -1326,11 +1327,16 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   )}
                 </div>
 
-                {import.meta.env.DEV && isLoggedIn && sessionReady && sessionId &&
+                {isReadingAiEnabledInBuild(
+                  import.meta.env.PROD,
+                  import.meta.env.VITE_READING_AI_ENABLED,
+                ) &&
+                  isLoggedIn && sessionReady && sessionId &&
                   !isCasting && !isRequestingKeo && !sessionLoading && (
                     <div className="mb-5">
                       <KeoReading sessionId={sessionId} throwId={castResult.id}
-                        generation={getSessionGeneration()} />
+                        generation={getSessionGeneration()}
+                        initialReading={castResult.aiExplanation} />
                     </div>
                   )}
 
@@ -1393,8 +1399,8 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                 <span>KIẾN THỨC DÂN GIAN • Ý NGHĨA BA THẾ KEO</span>
               </div>
               <p className="text-sm text-muted leading-relaxed mb-6">
-                Mỗi lượt gieo tạo thành một trong ba thế keo. Nội dung ý nghĩa
-                được tải từ máy chủ.
+                Mỗi lượt gieo tạo thành một trong ba thế keo theo quy ước dân
+                gian để bạn tự soi chiếu.
               </p>
               {catalogError ? (
                 <p className="text-sm text-muted" role="status">

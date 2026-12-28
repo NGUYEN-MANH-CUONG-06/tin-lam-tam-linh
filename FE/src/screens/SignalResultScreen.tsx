@@ -656,7 +656,7 @@ export const SignalResultScreen: React.FC<SignalResultScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenCultureArticle(suggestedArticle.id)}
-                className="guest-secondary-btn text-xs sm:text-sm h-10 px-4 group"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-line bg-surface text-xs sm:text-sm font-semibold text-ink hover:border-accent/40 hover:bg-surface-soft transition-colors cursor-pointer group"
               >
                 <span>Đọc bài văn hóa</span>
                 <ArrowRight className="w-4 h-4 text-accent transition-transform duration-300 group-hover:translate-x-1" />

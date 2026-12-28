@@ -1,5 +1,6 @@
 const env = require("../config/env");
 const logger = require("../utils/logger");
+const { reserveProviderAttempt } = require("./reading-budget");
 
 const FORBIDDEN_CLAIMS = /tai nạn đẫm máu|chết chóc|vong bám|tam tai tán gia|giải hạn tiền triệu|chắc chắn sẽ|chẩn đoán|bệnh lý/i;
 
@@ -31,8 +32,24 @@ function parseGeneratedText(payload) {
 }
 
 async function enrichSignal(signal, { mood, contextKey }) {
-  if (!env.GEMINI_API_KEY || contextKey === "general") {
+  if (
+    !env.GEMINI_API_KEY ||
+    contextKey === "general" ||
+    (env.NODE_ENV === "production" && (!env.READING_AI_ENABLED || !env.READING_AI_DAILY_ATTEMPTS))
+  ) {
     return { signal, aiUsed: false };
+  }
+
+  if (env.NODE_ENV === "production" && env.READING_AI_DAILY_ATTEMPTS > 0) {
+    try {
+      const granted = await reserveProviderAttempt(
+        require("../config/prisma"),
+        env.READING_AI_DAILY_ATTEMPTS,
+      );
+      if (granted !== true) return { signal, aiUsed: false };
+    } catch {
+      return { signal, aiUsed: false };
+    }
   }
 
   const contextLabel = {
@@ -42,7 +59,7 @@ async function enrichSignal(signal, { mood, contextKey }) {
     relationship: "tình cảm",
   }[contextKey];
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 1500);
+  const timeout = setTimeout(() => controller.abort(), 2500);
 
   try {
     const response = await fetch(

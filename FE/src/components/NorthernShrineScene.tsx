@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { disposeThreeScene } from "./threeSceneUtils";
 import { Button } from "./ui/button";
 import { Flame, RotateCcw, Sparkles, Volume2, ShieldCheck, Eye } from "lucide-react";
 
@@ -176,7 +177,7 @@ function playSacredBellSound() {
       { freq: baseFreq * 2.76, gain: 0.04, decay: 1.8 },
     ];
 
-    harmonics.forEach(({ freq, gain, decay }) => {
+    harmonics.forEach(({ freq, gain, decay }, index) => {
       const osc = ctx.createOscillator();
       const gainNode = ctx.createGain();
 
@@ -188,6 +189,12 @@ function playSacredBellSound() {
 
       osc.connect(gainNode);
       gainNode.connect(ctx.destination);
+
+      if (index === 0) {
+        osc.onended = () => {
+          void ctx.close().catch(() => {});
+        };
+      }
 
       osc.start(now);
       osc.stop(now + decay);
@@ -823,6 +830,7 @@ export default function NorthernShrineScene() {
       cancelAnimationFrame(animationFrameId);
       window.removeEventListener("resize", handleResize);
       controls.dispose();
+      disposeThreeScene(scene);
       renderer.dispose();
       if (host.contains(canvas)) {
         host.removeChild(canvas);

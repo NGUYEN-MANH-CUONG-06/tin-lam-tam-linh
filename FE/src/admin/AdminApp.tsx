@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowDownRight,
   ArrowUpRight,
+  Bell,
   BookOpenText,
   CalendarDays,
   Check,
@@ -67,6 +68,9 @@ import { PartnershipPanel } from "../components/PartnershipPanel";
 import { AdminPaymentsPanel } from "./AdminPaymentsPanel";
 import { AdminPaymentAlertsPanel } from "./AdminPaymentAlertsPanel";
 import { AdminPartnerGiftsPanel } from "./AdminPartnerGiftsPanel";
+import { AdminUsersPanel } from "./AdminUsersPanel";
+import { AdminMembershipsPanel } from "./AdminMembershipsPanel";
+import { AdminNotificationsPanel } from "./AdminNotificationsPanel";
 import {
   SparklineChart,
   InteractiveTrendChart,
@@ -133,6 +137,12 @@ const NAV: Array<{
   { id: "prayers", label: "Văn khấn", icon: FileCheck2, group: "KHO NỘI DUNG" },
   { id: "signals", label: "Lời chiêm nghiệm", icon: Sparkles, group: "KHO NỘI DUNG" },
   {
+    id: "memberships",
+    label: "Quản lý hội viên",
+    icon: Crown,
+    group: "VẬN HÀNH & ĐỐI TÁC",
+  },
+  {
     id: "payments",
     label: "Đơn thanh toán",
     icon: CreditCard,
@@ -161,6 +171,18 @@ const NAV: Array<{
     label: "Quan tâm hội viên",
     icon: UsersRound,
     group: "VẬN HÀNH & ĐỐI TÁC",
+  },
+  {
+    id: "users",
+    label: "Quản lý người dùng",
+    icon: UsersRound,
+    group: "QUẢN TRỊ HỆ THỐNG",
+  },
+  {
+    id: "notifications",
+    label: "Thông báo hệ thống",
+    icon: Bell,
+    group: "QUẢN TRỊ HỆ THỐNG",
   },
   {
     id: "audit-logs",
@@ -220,6 +242,21 @@ const TITLES: Record<
     title: "Lời chiêm nghiệm",
     description: "Biên tập và duyệt nội dung check-in theo cảm xúc, ngữ cảnh và hồ sơ nguồn thực tế.",
     tag: "CHECK-IN · TƯ LIỆU BIÊN TẬP",
+  },
+  memberships: {
+    title: "Quản lý hội viên",
+    description: "Theo dõi trạng thái gói Tâm An, ngày hết hạn, gia hạn thủ công và hủy gói có lưu vết kiểm toán.",
+    tag: "HỘI VIÊN & GIA HẠN",
+  },
+  users: {
+    title: "Quản lý người dùng",
+    description: "Tìm kiếm tài khoản, xem gói hội viên hiện tại và tạm khóa/mở khóa tài khoản có ghi nhật ký.",
+    tag: "QUẢN LÝ TÀI KHOẢN",
+  },
+  notifications: {
+    title: "Thông báo hệ thống",
+    description: "Gửi thông báo trong ứng dụng tới toàn bộ tài khoản, hội viên đang hoạt động hoặc từng email cụ thể.",
+    tag: "TRUYỀN THÔNG NỘI BỘ",
   },
   payments: {
     title: "Quản lý đơn thanh toán",
@@ -582,6 +619,9 @@ export default function AdminApp() {
           target === "payment-alerts" ||
           target === "partnerships" ||
           target === "partner-gifts" ||
+          target === "memberships" ||
+          target === "users" ||
+          target === "notifications" ||
           target === "team"
         ) {
           if (requestId !== latestRequest.current) return;
@@ -1052,6 +1092,9 @@ export default function AdminApp() {
     section === "payment-alerts" ||
     section === "partnerships" ||
     section === "partner-gifts" ||
+    section === "memberships" ||
+    section === "users" ||
+    section === "notifications" ||
     section === "team";
   const hasSearch =
     section !== "overview" &&
@@ -1342,6 +1385,15 @@ export default function AdminApp() {
           {/* Section View: Content & Data List */}
           {section === "signals" && (<SignalAdminPanel canReview={userRole === "ADMIN"} />)}
           {section === "team" && userRole === "ADMIN" && (<TeamAccessPanel />)}
+          {section === "users" && userRole === "ADMIN" && (
+            <div className="admin-panel-container"><AdminUsersPanel /></div>
+          )}
+          {section === "memberships" && userRole === "ADMIN" && (
+            <div className="admin-panel-container"><AdminMembershipsPanel /></div>
+          )}
+          {section === "notifications" && userRole === "ADMIN" && (
+            <div className="admin-panel-container"><AdminNotificationsPanel /></div>
+          )}
 
           {/* Section View: Commerce & Partnership Management Panels */}
           {section === "payments" && (
@@ -1500,359 +1552,6 @@ export default function AdminApp() {
                 />
               )}
 
-              {/* Review / Verification Modal Drawer */}
-              {reviewRecord && reviewField && (
-                <div className="admin-review-overlay">
-                  <form
-                    className="admin-review-panel"
-                    data-approval={reviewSection === "prayers" && reviewField === "verified" && reviewValue ? "qa-prayer-approval" : undefined}
-                    aria-labelledby="review-form-heading"
-                    onSubmit={(event) => void saveReview(event)}
-                  >
-                    <div className="admin-review-header">
-                      <div>
-                        <h3 id="review-form-heading">
-                          {reviewField === "verified"
-                            ? (reviewValue ? "Duyệt nội dung" : "Thu hồi duyệt để chỉnh sửa")
-                            : (reviewValue ? "Công khai nội dung" : "Ẩn nội dung")}
-                        </h3>
-                        {reviewSection === "prayers" && reviewField === "verified" && reviewValue && (
-                          <strong className="review-prayer-name">{String(reviewRecord.title || "Văn khấn")}</strong>
-                        )}
-                        <p className="admin-muted">
-                          {reviewField === "verified" && reviewValue
-                            ? "Rà soát nguồn và quyền sử dụng, sau đó duyệt nội dung. Việc công khai được thực hiện riêng ở bước tiếp theo."
-                            : reviewField === "verified"
-                              ? "Nội dung sẽ ngừng hiển thị và trở về Bản nháp để biên tập viên chỉnh sửa. Lịch sử duyệt cũ vẫn được giữ lại. Ghi rõ lý do bên dưới."
-                              : reviewValue
-                                ? "Nội dung đã duyệt sẽ được công khai. Hãy kiểm tra phiên bản và hiển thị trước khi xác nhận."
-                                : "Nội dung sẽ tạm ngừng hiển thị. Kết quả duyệt được giữ lại để có thể hiện lại."}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className="admin-review-close"
-                        onClick={closeReview}
-                        aria-label="Đóng bảng"
-                      >
-                        <X size={18} />
-                      </button>
-                    </div>
-
-                    <div className="review-form-scroll">
-                    {error && <div className="admin-alert" role="alert">{error}</div>}
-
-                    {reviewSection === "culture" && (
-                      <div className="admin-review-form-fields" aria-label="Hồ sơ nguồn và quyền nội dung">
-                        <strong style={{ fontSize: "14px", color: "var(--admin-heading)", display: "flex", alignItems: "center", gap: 6 }}>
-                          <BookOpenText size={16} style={{ color: "var(--admin-gold)" }} />
-                          Hồ sơ nguồn đối chiếu
-                        </strong>
-                        {(() => {
-                          const provenance = getArticleProvenance(reviewRecord);
-                          const contentTypes: Record<string, string> = {
-                            GROUP_AUTHORED: "Do nhóm biên soạn",
-                            FACT: "Thông tin / sự kiện",
-                            LEGEND: "Truyền thuyết / tín ngưỡng",
-                            QUOTATION: "Có câu trích dẫn",
-                          };
-                          const items = [
-                            { label: "Loại nội dung", value: contentTypes[String(provenance.contentType)] || (provenance.contentType ? String(provenance.contentType) : "") },
-                            { label: "Nguồn / tài liệu", value: provenance.sourceTitle ? String(provenance.sourceTitle) : "" },
-                            { label: "Tác giả / tổ chức", value: provenance.sourceAuthor ? String(provenance.sourceAuthor) : "" },
-                            { label: "URL nguồn", value: reviewRecord.source ? String(reviewRecord.source) : "", isUrl: true },
-                            { label: "Thông tin xuất bản", value: provenance.bibliography ? String(provenance.bibliography) : "" },
-                            { label: "Trang / Mục trích dẫn", value: provenance.sourceLocator ? String(provenance.sourceLocator) : "" },
-                            { label: "Địa phương / cộng đồng", value: provenance.localCommunity ? String(provenance.localCommunity) : "" },
-                            { label: "Căn cứ quyền nội dung", value: provenance.contentRightsBasis ? String(provenance.contentRightsBasis) : "" },
-                            { label: "Chú thích ảnh", value: provenance.imageCaption ? String(provenance.imageCaption) : "" },
-                            { label: "Nguồn ảnh", value: provenance.imageSource ? String(provenance.imageSource) : "" },
-                            { label: "Căn cứ quyền ảnh", value: provenance.imageRightsBasis ? String(provenance.imageRightsBasis) : "" },
-                          ].filter((item) => item.value && item.value.trim().length > 0 && item.value.trim() !== "—");
-
-                          if (items.length === 0) {
-                            return (
-                              <div className="admin-detail-prov-warning" style={{ margin: "4px 0" }}>
-                                <span>Chưa có thông tin đối chiếu nguồn trong hồ sơ nội dung.</span>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <dl className="admin-record-details">
-                              {items.map((it, idx) => (
-                                <div key={idx}>
-                                  <dt>{it.label}</dt>
-                                  <dd>
-                                    {it.isUrl && it.value.startsWith("https://") ? (
-                                      <a href={it.value} target="_blank" rel="noreferrer" className="table-source-link">
-                                        <ExternalLink size={12} /> {it.value}
-                                      </a>
-                                    ) : (
-                                      it.value
-                                    )}
-                                  </dd>
-                                </div>
-                              ))}
-                            </dl>
-                          );
-                        })()}
-                      </div>
-                    )}
-
-                    {reviewSection === "rituals" && (
-                      <div className="admin-review-form-fields" aria-label="Phạm vi và nguồn hướng dẫn nghi lễ">
-                        <strong style={{ fontSize: "14px", color: "var(--admin-heading)", display: "flex", alignItems: "center", gap: 6 }}>
-                          <BookOpenText size={16} style={{ color: "var(--admin-gold)" }} />
-                          Phạm vi và nguồn hướng dẫn nghi lễ
-                        </strong>
-                        {(() => {
-                          const provenance = getRitualProvenance(reviewRecord);
-                          const items = [
-                            { label: "Loại nội dung", value: provenance.contentType ? String(provenance.contentType) : "" },
-                            { label: "Người / nhóm biên soạn", value: provenance.authorOrOrganization ? String(provenance.authorOrOrganization) : "" },
-                            { label: "Phạm vi áp dụng", value: provenance.scope ? String(provenance.scope) : "" },
-                            { label: "Cộng đồng / địa phương", value: provenance.localCommunity ? String(provenance.localCommunity) : "" },
-                            { label: "Căn cứ quyền nội dung", value: provenance.contentRightsBasis ? String(provenance.contentRightsBasis) : "" },
-                            { label: "Chú thích ảnh", value: provenance.imageCaption ? String(provenance.imageCaption) : "" },
-                            { label: "Tác giả / ghi công ảnh", value: provenance.imageCredit ? String(provenance.imageCredit) : "" },
-                            { label: "Trang nguồn ảnh", value: provenance.imageSource ? String(provenance.imageSource) : "", isUrl: true },
-                            { label: "Căn cứ quyền ảnh", value: provenance.imageRightsBasis ? String(provenance.imageRightsBasis) : "" },
-                            { label: "URL nguồn", value: reviewRecord.source ? String(reviewRecord.source) : "", isUrl: true },
-                            { label: "Trang / Mục trích dẫn", value: provenance.sourceLocator ? String(provenance.sourceLocator) : "" },
-                          ].filter((item) => item.value && item.value.trim().length > 0 && item.value.trim() !== "—");
-
-                          if (items.length === 0) {
-                            return (
-                              <div className="admin-detail-prov-warning" style={{ margin: "4px 0" }}>
-                                <span>Chưa có thông tin đối chiếu nguồn trong hồ sơ nghi lễ.</span>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <>
-                            {Boolean(reviewRecord.image_url) && (
-                              <figure style={{ margin: "8px 0 12px", maxWidth: 520 }}>
-                                <img src={String(reviewRecord.image_url)} alt={String(provenance.imageCaption || reviewRecord.title || "Ảnh tổng quan nghi lễ")} style={{ display: "block", width: "100%", maxHeight: 280, objectFit: "contain", borderRadius: 10, background: "var(--admin-surface-muted)" }} />
-                                {Boolean(provenance.imageCaption) && <figcaption className="admin-muted">{String(provenance.imageCaption)}</figcaption>}
-                              </figure>
-                            )}
-                            <dl className="admin-record-details">
-                              {items.map((it, idx) => (
-                                <div key={idx}>
-                                  <dt>{it.label}</dt>
-                                  <dd>
-                                    {it.isUrl && it.value.startsWith("https://") ? (
-                                      <a href={it.value} target="_blank" rel="noreferrer" className="table-source-link">
-                                        <ExternalLink size={12} /> {it.value}
-                                      </a>
-                                    ) : (
-                                      it.value
-                                    )}
-                                  </dd>
-                                </div>
-                              ))}
-                            </dl>
-                            </>
-                          );
-                        })()}
-                        {isGroupAuthoredRitual(reviewRecord) && <p className="admin-muted">Hướng dẫn nguyên bản không cần URL ngoài; kiểm tra người biên soạn, phạm vi áp dụng, checklist và căn cứ quyền thực tế.</p>}
-                      </div>
-                    )}
-
-                    {(reviewSection === "culture" || reviewSection === "xam" ||
-                      reviewSection === "rituals" ||
-                      reviewSection === "prayers") &&
-                      reviewField === "verified" &&
-                      reviewValue && (
-                        <div className="admin-review-form-fields">
-                          {reviewSection === "culture" && (
-                            <div className="admin-form-row">
-                              <label htmlFor="admin-usage-rights">
-                                Căn cứ quyền nội dung <span aria-hidden="true">*</span>
-                              </label>
-                              <select
-                                id="admin-usage-rights"
-                                value={usageRights}
-                                onChange={(event) => setUsageRights(event.target.value as typeof usageRights)}
-                              >
-                                <option value="unknown">Chưa xác minh quyền sử dụng</option>
-                                {isGroupAuthoredCulture(reviewRecord) && (
-                                  <option value="group-authored">Nội dung nguyên bản do nhóm biên soạn</option>
-                                )}
-                                <option value="confirmed">Đã có văn bản ủy quyền / giấy phép</option>
-                                <option value="public-domain">Nội dung thuộc phạm vi công cộng (Public Domain)</option>
-                                <option value="permission-required">Cần bổ sung văn bản cho phép</option>
-                              </select>
-                            </div>
-                          )}
-                          {(reviewSection === "culture" || reviewSection === "rituals") && Boolean(reviewRecord.image_url) && (
-                            <label className="admin-review-rights-box">
-                              <input
-                                type="checkbox"
-                                style={{ width: "18px", height: "18px", marginTop: "2px", accentColor: "var(--admin-gold)" }}
-                                checked={imageRightsConfirmed}
-                                onChange={(event) => setImageRightsConfirmed(event.target.checked)}
-                              />
-                              <div className="admin-review-rights-copy">
-                                <strong>Xác nhận hồ sơ quyền ảnh riêng</strong>
-                                <span>Tôi đã kiểm tra chú thích, ghi công, URL trang nguồn và căn cứ quyền ảnh; xác nhận này tách biệt với quyền nội dung.</span>
-                              </div>
-                            </label>
-                          )}
-                          {(reviewSection === "prayers" || (reviewSection === "rituals" && !isGroupAuthoredRitual(reviewRecord))) && (
-                            <>
-                              <div className="admin-form-row">
-                                <label htmlFor="admin-source-url">
-                                  URL nguồn tham chiếu HTTPS <span aria-hidden="true">*</span>
-                                </label>
-                                <input
-                                  id="admin-source-url"
-                                  type="url"
-                                  required
-                                  value={sourceUrl}
-                                  onChange={(event) => setSourceUrl(event.target.value)}
-                                  placeholder="https://dlib.vn/..."
-                                />
-                              </div>
-                              <div className="admin-form-row">
-                                <label htmlFor="admin-source-locator">
-                                  Trang / Mục trích dẫn <span aria-hidden="true">*</span>
-                                </label>
-                                <input
-                                  id="admin-source-locator"
-                                  required
-                                  minLength={2}
-                                  maxLength={500}
-                                  value={sourceLocator}
-                                  onChange={(event) => setSourceLocator(event.target.value)}
-                                  placeholder="Trang, mục, quyển, số hiệu văn bản…"
-                                />
-                              </div>
-                              <div className="admin-form-row">
-                                <label htmlFor="admin-usage-rights">
-                                  Căn cứ quyền sử dụng <span aria-hidden="true">*</span>
-                                </label>
-                                <select
-                                  id="admin-usage-rights"
-                                  value={usageRights}
-                                  onChange={(event) => setUsageRights(event.target.value as typeof usageRights)}
-                                >
-                                  <option value="unknown">Chưa xác minh</option>
-                                  <option value="confirmed">Đã có văn bản ủy quyền</option>
-                                  <option value="public-domain">Thuộc phạm vi công cộng (Public Domain)</option>
-                                  <option value="permission-required">Cần bổ sung văn bản cho phép</option>
-                                </select>
-                              </div>
-                            </>
-                          )}
-                          <label className="admin-review-rights-box">
-                            <input
-                              type="checkbox"
-                              style={{ width: "18px", height: "18px", marginTop: "2px", accentColor: "var(--admin-gold)" }}
-                              checked={rightsConfirmed}
-                              onChange={(event) => setRightsConfirmed(event.target.checked)}
-                            />
-                            <div className="admin-review-rights-copy">
-                              <strong>{reviewSection === "culture" ? "Xác nhận căn cứ quyền nội dung" : "Xác nhận đối chiếu tư liệu"}</strong>
-                              <span>{reviewSection === "culture" ? "Tôi xác nhận căn cứ quyền đã chọn phù hợp với loại nội dung và hồ sơ biên soạn." : "Tôi xác nhận đã đối chiếu tư liệu nguồn tham khảo và kiểm tra bản quyền hợp lệ."}</span>
-                            </div>
-                          </label>
-                        </div>
-                      )}
-
-                    <div className="admin-form-row">
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                        <label htmlFor="admin-review-note">
-                          Ghi chú thẩm định <span aria-hidden="true">*</span>
-                        </label>
-                        <span className={`admin-note-counter ${reviewNote.trim().length >= 8 ? "is-valid" : ""}`}>
-                          {reviewNote.trim().length < 8 ? `Tối thiểu 8 ký tự (còn ${8 - reviewNote.trim().length})` : "✓ Đạt yêu cầu"}
-                        </span>
-                      </div>
-                      <textarea
-                        id="admin-review-note"
-                        required
-                        minLength={8}
-                        maxLength={500}
-                        rows={3}
-                        value={reviewNote}
-                        onChange={(event) => setReviewNote(event.target.value)}
-                        placeholder="Nêu rõ nguồn tài liệu, ấn bản đối chiếu và căn cứ duyệt (ví dụ: Đã đối chiếu hồ sơ di sản UNESCO, nội dung đạt chuẩn)…"
-                      />
-                    </div>
-
-                    {reviewSubmitBlockMessage(
-                      reviewSection,
-                      reviewRecord,
-                      reviewField,
-                      reviewValue,
-                      reviewNote,
-                      rightsConfirmed,
-                      usageRights,
-                      sourceUrl,
-                      sourceLocator,
-                      imageRightsConfirmed,
-                    ) && (
-                      <p className="admin-review-validation" role="status">
-                        {reviewSubmitBlockMessage(
-                          reviewSection,
-                          reviewRecord,
-                          reviewField,
-                          reviewValue,
-                          reviewNote,
-                          rightsConfirmed,
-                          usageRights,
-                          sourceUrl,
-                          sourceLocator,
-                          imageRightsConfirmed,
-                        )}
-                      </p>
-                    )}
-
-                    </div>
-                    <div className="admin-review-actions">
-                      <button
-                        className="admin-secondary-button"
-                        type="button"
-                        onClick={closeReview}
-                      >
-                        Hủy bỏ
-                      </button>
-                      <button
-                        className="admin-primary-button"
-                        type="submit"
-                        disabled={
-                          savingReview ||
-                          reviewNote.trim().length < 8 ||
-                          ((reviewSection === "culture" || reviewSection === "xam" ||
-                            reviewSection === "rituals" || reviewSection === "prayers") &&
-                            reviewField === "verified" &&
-                            reviewValue &&
-                            (reviewProvenanceIsIncomplete(
-                                reviewSection,
-                                reviewRecord,
-                                rightsConfirmed,
-                                usageRights,
-                                sourceUrl,
-                                sourceLocator,
-                                imageRightsConfirmed,
-                              ) ||
-                              (reviewSection === "culture" && getCultureApprovalIssues(reviewRecord).length > 0)))
-                        }
-                      >
-                        {savingReview
-                          ? "Đang ghi nhận…"
-                          : reviewField === "verified"
-                           ? (reviewValue ? "Duyệt nội dung" : "Thu hồi duyệt để chỉnh sửa")
-                          : (reviewValue ? "Công khai" : "Ẩn nội dung")}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
-
               {/* Enhanced Pagination */}
               {pageData && pageData.pagination.pageCount > 1 && (
                 <div className="admin-pagination">
@@ -1931,6 +1630,359 @@ export default function AdminApp() {
                 toast.success(`Đã gửi yêu cầu chỉnh sửa cho nội dung "${itemTitle}".`, "Yêu cầu chỉnh sửa");
               }}
             />
+          )}
+
+          {/* Review / Verification Modal Drawer */}
+          {reviewRecord && reviewField && (
+            <div className="admin-review-overlay">
+              <form
+                className="admin-review-panel"
+                data-approval={reviewSection === "prayers" && reviewField === "verified" && reviewValue ? "qa-prayer-approval" : undefined}
+                aria-labelledby="review-form-heading"
+                onSubmit={(event) => void saveReview(event)}
+              >
+                <div className="admin-review-header">
+                  <div>
+                    <h3 id="review-form-heading">
+                      {reviewField === "verified"
+                        ? (reviewValue ? "Duyệt nội dung" : "Thu hồi duyệt để chỉnh sửa")
+                        : (reviewValue ? "Công khai nội dung" : "Ẩn nội dung")}
+                    </h3>
+                    {reviewSection === "prayers" && reviewField === "verified" && reviewValue && (
+                      <strong className="review-prayer-name">{String(reviewRecord.title || "Văn khấn")}</strong>
+                    )}
+                    <p className="admin-muted">
+                      {reviewField === "verified" && reviewValue
+                        ? "Rà soát nguồn và quyền sử dụng, sau đó duyệt nội dung. Việc công khai được thực hiện riêng ở bước tiếp theo."
+                        : reviewField === "verified"
+                          ? "Nội dung sẽ ngừng hiển thị và trở về Bản nháp để biên tập viên chỉnh sửa. Lịch sử duyệt cũ vẫn được giữ lại. Ghi rõ lý do bên dưới."
+                          : reviewValue
+                            ? "Nội dung đã duyệt sẽ được công khai. Hãy kiểm tra phiên bản và hiển thị trước khi xác nhận."
+                            : "Nội dung sẽ tạm ngừng hiển thị. Kết quả duyệt được giữ lại để có thể hiện lại."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="admin-review-close"
+                    onClick={closeReview}
+                    aria-label="Đóng bảng"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="review-form-scroll">
+                {error && <div className="admin-alert" role="alert">{error}</div>}
+
+                {reviewSection === "culture" && (
+                  <div className="admin-review-form-fields" aria-label="Hồ sơ nguồn và quyền nội dung">
+                    <strong style={{ fontSize: "14px", color: "var(--admin-heading)", display: "flex", alignItems: "center", gap: 6 }}>
+                      <BookOpenText size={16} style={{ color: "var(--admin-gold)" }} />
+                      Hồ sơ nguồn đối chiếu
+                    </strong>
+                    {(() => {
+                      const provenance = getArticleProvenance(reviewRecord);
+                      const contentTypes: Record<string, string> = {
+                        GROUP_AUTHORED: "Do nhóm biên soạn",
+                        FACT: "Thông tin / sự kiện",
+                        LEGEND: "Truyền thuyết / tín ngưỡng",
+                        QUOTATION: "Có câu trích dẫn",
+                      };
+                      const items = [
+                        { label: "Loại nội dung", value: contentTypes[String(provenance.contentType)] || (provenance.contentType ? String(provenance.contentType) : "") },
+                        { label: "Nguồn / tài liệu", value: provenance.sourceTitle ? String(provenance.sourceTitle) : "" },
+                        { label: "Tác giả / tổ chức", value: provenance.sourceAuthor ? String(provenance.sourceAuthor) : "" },
+                        { label: "URL nguồn", value: reviewRecord.source ? String(reviewRecord.source) : "", isUrl: true },
+                        { label: "Thông tin xuất bản", value: provenance.bibliography ? String(provenance.bibliography) : "" },
+                        { label: "Trang / Mục trích dẫn", value: provenance.sourceLocator ? String(provenance.sourceLocator) : "" },
+                        { label: "Địa phương / cộng đồng", value: provenance.localCommunity ? String(provenance.localCommunity) : "" },
+                        { label: "Căn cứ quyền nội dung", value: provenance.contentRightsBasis ? String(provenance.contentRightsBasis) : "" },
+                        { label: "Chú thích ảnh", value: provenance.imageCaption ? String(provenance.imageCaption) : "" },
+                        { label: "Nguồn ảnh", value: provenance.imageSource ? String(provenance.imageSource) : "" },
+                        { label: "Căn cứ quyền ảnh", value: provenance.imageRightsBasis ? String(provenance.imageRightsBasis) : "" },
+                      ].filter((item) => item.value && item.value.trim().length > 0 && item.value.trim() !== "—");
+
+                      if (items.length === 0) {
+                        return (
+                          <div className="admin-detail-prov-warning" style={{ margin: "4px 0" }}>
+                            <span>Chưa có thông tin đối chiếu nguồn trong hồ sơ nội dung.</span>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <dl className="admin-record-details">
+                          {items.map((it, idx) => (
+                            <div key={idx}>
+                              <dt>{it.label}</dt>
+                              <dd>
+                                {it.isUrl && it.value.startsWith("https://") ? (
+                                  <a href={it.value} target="_blank" rel="noreferrer" className="table-source-link">
+                                    <ExternalLink size={12} /> {it.value}
+                                  </a>
+                                ) : (
+                                  it.value
+                                )}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                {reviewSection === "rituals" && (
+                  <div className="admin-review-form-fields" aria-label="Phạm vi và nguồn hướng dẫn nghi lễ">
+                    <strong style={{ fontSize: "14px", color: "var(--admin-heading)", display: "flex", alignItems: "center", gap: 6 }}>
+                      <BookOpenText size={16} style={{ color: "var(--admin-gold)" }} />
+                      Phạm vi và nguồn hướng dẫn nghi lễ
+                    </strong>
+                    {(() => {
+                      const provenance = getRitualProvenance(reviewRecord);
+                      const items = [
+                        { label: "Loại nội dung", value: provenance.contentType ? String(provenance.contentType) : "" },
+                        { label: "Người / nhóm biên soạn", value: provenance.authorOrOrganization ? String(provenance.authorOrOrganization) : "" },
+                        { label: "Phạm vi áp dụng", value: provenance.scope ? String(provenance.scope) : "" },
+                        { label: "Cộng đồng / địa phương", value: provenance.localCommunity ? String(provenance.localCommunity) : "" },
+                        { label: "Căn cứ quyền nội dung", value: provenance.contentRightsBasis ? String(provenance.contentRightsBasis) : "" },
+                        { label: "Chú thích ảnh", value: provenance.imageCaption ? String(provenance.imageCaption) : "" },
+                        { label: "Tác giả / ghi công ảnh", value: provenance.imageCredit ? String(provenance.imageCredit) : "" },
+                        { label: "Trang nguồn ảnh", value: provenance.imageSource ? String(provenance.imageSource) : "", isUrl: true },
+                        { label: "Căn cứ quyền ảnh", value: provenance.imageRightsBasis ? String(provenance.imageRightsBasis) : "" },
+                        { label: "URL nguồn", value: reviewRecord.source ? String(reviewRecord.source) : "", isUrl: true },
+                        { label: "Trang / Mục trích dẫn", value: provenance.sourceLocator ? String(provenance.sourceLocator) : "" },
+                      ].filter((item) => item.value && item.value.trim().length > 0 && item.value.trim() !== "—");
+
+                      if (items.length === 0) {
+                        return (
+                          <div className="admin-detail-prov-warning" style={{ margin: "4px 0" }}>
+                            <span>Chưa có thông tin đối chiếu nguồn trong hồ sơ nghi lễ.</span>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <>
+                        {Boolean(reviewRecord.image_url) && (
+                          <figure style={{ margin: "8px 0 12px", maxWidth: 520 }}>
+                            <img src={String(reviewRecord.image_url)} alt={String(provenance.imageCaption || reviewRecord.title || "Ảnh tổng quan nghi lễ")} style={{ display: "block", width: "100%", maxHeight: 280, objectFit: "contain", borderRadius: 10, background: "var(--admin-surface-muted)" }} />
+                            {Boolean(provenance.imageCaption) && <figcaption className="admin-muted">{String(provenance.imageCaption)}</figcaption>}
+                          </figure>
+                        )}
+                        <dl className="admin-record-details">
+                          {items.map((it, idx) => (
+                            <div key={idx}>
+                              <dt>{it.label}</dt>
+                              <dd>
+                                {it.isUrl && it.value.startsWith("https://") ? (
+                                  <a href={it.value} target="_blank" rel="noreferrer" className="table-source-link">
+                                    <ExternalLink size={12} /> {it.value}
+                                  </a>
+                                ) : (
+                                  it.value
+                                )}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                        </>
+                      );
+                    })()}
+                    {isGroupAuthoredRitual(reviewRecord) && <p className="admin-muted">Hướng dẫn nguyên bản không cần URL ngoài; kiểm tra người biên soạn, phạm vi áp dụng, checklist và căn cứ quyền thực tế.</p>}
+                  </div>
+                )}
+
+                {(reviewSection === "culture" || reviewSection === "xam" ||
+                  reviewSection === "rituals" ||
+                  reviewSection === "prayers") &&
+                  reviewField === "verified" &&
+                  reviewValue && (
+                    <div className="admin-review-form-fields">
+                      {reviewSection === "culture" && (
+                        <div className="admin-form-row">
+                          <label htmlFor="admin-usage-rights">
+                            Căn cứ quyền nội dung <span aria-hidden="true">*</span>
+                          </label>
+                          <select
+                            id="admin-usage-rights"
+                            value={usageRights}
+                            onChange={(event) => setUsageRights(event.target.value as typeof usageRights)}
+                          >
+                            <option value="unknown">Chưa xác minh quyền sử dụng</option>
+                            {isGroupAuthoredCulture(reviewRecord) && (
+                              <option value="group-authored">Nội dung nguyên bản do nhóm biên soạn</option>
+                            )}
+                            <option value="confirmed">Đã có văn bản ủy quyền / giấy phép</option>
+                            <option value="public-domain">Nội dung thuộc phạm vi công cộng (Public Domain)</option>
+                            <option value="permission-required">Cần bổ sung văn bản cho phép</option>
+                          </select>
+                        </div>
+                      )}
+                      {(reviewSection === "culture" || reviewSection === "rituals") && Boolean(reviewRecord.image_url) && (
+                        <label className="admin-review-rights-box">
+                          <input
+                            type="checkbox"
+                            style={{ width: "18px", height: "18px", marginTop: "2px", accentColor: "var(--admin-gold)" }}
+                            checked={imageRightsConfirmed}
+                            onChange={(event) => setImageRightsConfirmed(event.target.checked)}
+                          />
+                          <div className="admin-review-rights-copy">
+                            <strong>Xác nhận hồ sơ quyền ảnh riêng</strong>
+                            <span>Tôi đã kiểm tra chú thích, ghi công, URL trang nguồn và căn cứ quyền ảnh; xác nhận này tách biệt với quyền nội dung.</span>
+                          </div>
+                        </label>
+                      )}
+                      {(reviewSection === "prayers" || (reviewSection === "rituals" && !isGroupAuthoredRitual(reviewRecord))) && (
+                        <>
+                          <div className="admin-form-row">
+                            <label htmlFor="admin-source-url">
+                              URL nguồn tham chiếu HTTPS <span aria-hidden="true">*</span>
+                            </label>
+                            <input
+                              id="admin-source-url"
+                              type="url"
+                              required
+                              value={sourceUrl}
+                              onChange={(event) => setSourceUrl(event.target.value)}
+                              placeholder="https://dlib.vn/..."
+                            />
+                          </div>
+                          <div className="admin-form-row">
+                            <label htmlFor="admin-source-locator">
+                              Trang / Mục trích dẫn <span aria-hidden="true">*</span>
+                            </label>
+                            <input
+                              id="admin-source-locator"
+                              required
+                              minLength={2}
+                              maxLength={500}
+                              value={sourceLocator}
+                              onChange={(event) => setSourceLocator(event.target.value)}
+                              placeholder="Trang, mục, quyển, số hiệu văn bản…"
+                            />
+                          </div>
+                          <div className="admin-form-row">
+                            <label htmlFor="admin-usage-rights">
+                              Căn cứ quyền sử dụng <span aria-hidden="true">*</span>
+                            </label>
+                            <select
+                              id="admin-usage-rights"
+                              value={usageRights}
+                              onChange={(event) => setUsageRights(event.target.value as typeof usageRights)}
+                            >
+                              <option value="unknown">Chưa xác minh</option>
+                              <option value="confirmed">Đã có văn bản ủy quyền</option>
+                              <option value="public-domain">Thuộc phạm vi công cộng (Public Domain)</option>
+                              <option value="permission-required">Cần bổ sung văn bản cho phép</option>
+                            </select>
+                          </div>
+                        </>
+                      )}
+                      <label className="admin-review-rights-box">
+                        <input
+                          type="checkbox"
+                          style={{ width: "18px", height: "18px", marginTop: "2px", accentColor: "var(--admin-gold)" }}
+                          checked={rightsConfirmed}
+                          onChange={(event) => setRightsConfirmed(event.target.checked)}
+                        />
+                        <div className="admin-review-rights-copy">
+                          <strong>{reviewSection === "culture" ? "Xác nhận căn cứ quyền nội dung" : "Xác nhận đối chiếu tư liệu"}</strong>
+                          <span>{reviewSection === "culture" ? "Tôi xác nhận căn cứ quyền đã chọn phù hợp với loại nội dung và hồ sơ biên soạn." : "Tôi xác nhận đã đối chiếu tư liệu nguồn tham khảo và kiểm tra bản quyền hợp lệ."}</span>
+                        </div>
+                      </label>
+                    </div>
+                  )}
+
+                <div className="admin-form-row">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                    <label htmlFor="admin-review-note">
+                      Ghi chú thẩm định <span aria-hidden="true">*</span>
+                    </label>
+                    <span className={`admin-note-counter ${reviewNote.trim().length >= 8 ? "is-valid" : ""}`}>
+                      {reviewNote.trim().length < 8 ? `Tối thiểu 8 ký tự (còn ${8 - reviewNote.trim().length})` : "✓ Đạt yêu cầu"}
+                    </span>
+                  </div>
+                  <textarea
+                    id="admin-review-note"
+                    required
+                    minLength={8}
+                    maxLength={500}
+                    rows={3}
+                    value={reviewNote}
+                    onChange={(event) => setReviewNote(event.target.value)}
+                    placeholder="Nêu rõ nguồn tài liệu, ấn bản đối chiếu và căn cứ duyệt (ví dụ: Đã đối chiếu hồ sơ di sản UNESCO, nội dung đạt chuẩn)…"
+                  />
+                </div>
+
+                {reviewSubmitBlockMessage(
+                  reviewSection,
+                  reviewRecord,
+                  reviewField,
+                  reviewValue,
+                  reviewNote,
+                  rightsConfirmed,
+                  usageRights,
+                  sourceUrl,
+                  sourceLocator,
+                  imageRightsConfirmed,
+                ) && (
+                  <p className="admin-review-validation" role="status">
+                    {reviewSubmitBlockMessage(
+                      reviewSection,
+                      reviewRecord,
+                      reviewField,
+                      reviewValue,
+                      reviewNote,
+                      rightsConfirmed,
+                      usageRights,
+                      sourceUrl,
+                      sourceLocator,
+                      imageRightsConfirmed,
+                    )}
+                  </p>
+                )}
+
+                </div>
+                <div className="admin-review-actions">
+                  <button
+                    className="admin-secondary-button"
+                    type="button"
+                    onClick={closeReview}
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    className="admin-primary-button"
+                    type="submit"
+                    disabled={
+                      savingReview ||
+                      reviewNote.trim().length < 8 ||
+                      ((reviewSection === "culture" || reviewSection === "xam" ||
+                        reviewSection === "rituals" || reviewSection === "prayers") &&
+                        reviewField === "verified" &&
+                        reviewValue &&
+                        (reviewProvenanceIsIncomplete(
+                            reviewSection,
+                            reviewRecord,
+                            rightsConfirmed,
+                            usageRights,
+                            sourceUrl,
+                            sourceLocator,
+                            imageRightsConfirmed,
+                          ) ||
+                          (reviewSection === "culture" && getCultureApprovalIssues(reviewRecord).length > 0)))
+                    }
+                  >
+                    {savingReview
+                      ? "Đang ghi nhận…"
+                      : reviewField === "verified"
+                       ? (reviewValue ? "Duyệt nội dung" : "Thu hồi duyệt để chỉnh sửa")
+                      : (reviewValue ? "Công khai" : "Ẩn nội dung")}
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
 
           <footer className="admin-footer">
@@ -2121,34 +2173,27 @@ function OverviewPanel({
   const contentComparisonData = [
     {
       name: "Kho văn hóa",
-      verified:
-        overview.content.activeArticles -
-        overview.content.articlesAwaitingReview,
+      verified: overview.content.activeArticles,
       unverified: overview.content.articlesAwaitingReview,
     },
     {
       name: "Lịch sự kiện",
-      verified:
-        overview.content.activeCalendarEvents -
-        overview.content.calendarEventsAwaitingReview,
+      verified: overview.content.activeCalendarEvents,
       unverified: overview.content.calendarEventsAwaitingReview,
     },
     {
       name: "Xin xăm",
-      verified:
-        overview.content.activeXamLots - overview.content.xamLotsAwaitingReview,
+      verified: overview.content.activeXamLots,
       unverified: overview.content.xamLotsAwaitingReview,
     },
     {
       name: "Nghi lễ",
-      verified:
-        overview.content.activeRituals - overview.content.ritualsAwaitingReview,
+      verified: overview.content.activeRituals,
       unverified: overview.content.ritualsAwaitingReview,
     },
     {
       name: "Văn khấn",
-      verified:
-        overview.content.activePrayers - overview.content.prayersAwaitingReview,
+      verified: overview.content.activePrayers,
       unverified: overview.content.prayersAwaitingReview,
     },
   ];
@@ -2420,8 +2465,24 @@ function RecordList({
     section === "xam" ||
     section === "rituals" ||
     section === "prayers";
-  const requiresExistingSource =
-    section === "culture" || section === "calendar" || section === "xam";
+  const rowNeedsExternalSource = (row: AdminRecord) => {
+    if (section === "calendar") return true;
+    if (section === "xam") {
+      const metadata =
+        row.editorial_metadata && typeof row.editorial_metadata === "object"
+          ? (row.editorial_metadata as Record<string, unknown>)
+          : {};
+      return metadata.systemId !== "TLTL_ORIGINAL_100_V1";
+    }
+    if (section === "culture") {
+      const provenance = getArticleProvenance(row);
+      const hasBibliography =
+        typeof provenance.bibliography === "string" &&
+        provenance.bibliography.trim().length > 0;
+      return !isGroupAuthoredCulture(row) && !hasBibliography;
+    }
+    return false;
+  };
 
   // RENDER DẠNG BẢNG DOANH NGHIỆP (TABLE VIEW)
   if (viewMode === "table") {
@@ -2646,11 +2707,11 @@ function RecordList({
                           type="button"
                           className={`admin-mini-action-btn ${editorialActions.has("revoke_approval") ? "unverify" : "verify"}`}
                           disabled={
-                            editorialActions.has("approve") && requiresExistingSource && !source
+                            editorialActions.has("approve") && rowNeedsExternalSource(row) && !source
                           }
                           onClick={() => onReview(row, "verified")}
                           title={
-                            editorialActions.has("approve") && requiresExistingSource && !source
+                            editorialActions.has("approve") && rowNeedsExternalSource(row) && !source
                               ? "Cần có URL nguồn HTTPS hợp lệ trước khi duyệt"
                               : editorialActions.has("revoke_approval")
                                 ? "Thu hồi duyệt để gỡ nội dung khỏi công khai và đưa về bản nháp"
@@ -2886,7 +2947,7 @@ function RecordList({
                     <ExternalLink size={12} /> Mở nguồn tham khảo
                   </a>
                 ) : (
-                  requiresExistingSource && (
+                  rowNeedsExternalSource(row) && (
                     <span className="card-source-missing">
                       <AlertCircle size={12} /> Chưa có URL nguồn HTTPS
                     </span>
@@ -2911,10 +2972,10 @@ function RecordList({
                 <button
                   type="button"
                   className={`card-action-btn ${editorialActions.has("revoke_approval") ? "btn-unverify" : "btn-verify"}`}
-                  disabled={editorialActions.has("approve") && requiresExistingSource && !source}
+                  disabled={editorialActions.has("approve") && rowNeedsExternalSource(row) && !source}
                   onClick={() => onReview(row, "verified")}
                   title={
-                    editorialActions.has("approve") && requiresExistingSource && !source
+                    editorialActions.has("approve") && rowNeedsExternalSource(row) && !source
                       ? "Cần có URL nguồn HTTPS hợp lệ trước khi duyệt"
                       : editorialActions.has("revoke_approval")
                         ? "Thu hồi duyệt để gỡ nội dung khỏi công khai và đưa về bản nháp"

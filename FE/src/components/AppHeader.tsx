@@ -165,6 +165,24 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       >
         Sảnh Chùa 3D
       </a>
+      {mobile && user && (
+        <>
+          <button
+            type="button"
+            className={`nav-link text-left ${currentScreen === "account" ? "is-active" : ""}`}
+            onClick={() => goTo("account")}
+          >
+            Góc của tôi
+          </button>
+          <button
+            type="button"
+            className={`nav-link text-left ${currentScreen === "settings" ? "is-active" : ""}`}
+            onClick={() => goTo("settings")}
+          >
+            Cài đặt
+          </button>
+        </>
+      )}
       {mobile && !user && (
         <Button
           variant="default"
@@ -228,7 +246,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             className="icon-control"
             onClick={onToggleDark}
             aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
-            title={dark ? "Chuyển sang Màu Be (Ban Ngày)" : "Chuyển sang Màu Đỏ (Ban Đêm)"}
+            title={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
           >
             {dark ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
           </button>

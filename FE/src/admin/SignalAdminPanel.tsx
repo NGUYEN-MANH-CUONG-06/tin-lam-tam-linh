@@ -993,12 +993,21 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
           </button>
           <button
             type="button"
-            className={`admin-signal-tab is-approved ${status === "APPROVED" || status === "HIDDEN" ? "is-active" : ""}`}
+            className={`admin-signal-tab is-approved ${status === "APPROVED" ? "is-active" : ""}`}
             onClick={() => { setStatus("APPROVED"); setPage(1); }}
           >
             <span className="tab-dot dot-approved" />
-            <span>Đã duyệt · ẩn</span>
-            <span className="admin-signal-tab-badge">{(statusCounts.APPROVED || 0) + (statusCounts.HIDDEN || 0)}</span>
+            <span>Đã duyệt</span>
+            <span className="admin-signal-tab-badge">{statusCounts.APPROVED || 0}</span>
+          </button>
+          <button
+            type="button"
+            className={`admin-signal-tab is-hidden ${status === "HIDDEN" ? "is-active" : ""}`}
+            onClick={() => { setStatus("HIDDEN"); setPage(1); }}
+          >
+            <span className="tab-dot dot-hidden" />
+            <span>Đã ẩn</span>
+            <span className="admin-signal-tab-badge">{statusCounts.HIDDEN || 0}</span>
           </button>
           <button
             type="button"

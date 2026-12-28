@@ -76,6 +76,7 @@ const groups: Record<Props["area"], { title: string; links: SidebarLink[] }[]> =
     { title: "CHIÊM NGHIỆM DÂN GIAN", links: [
       { label: "Xin keo âm dương", screen: "xinkeo", icon: Compass },
       { label: "Xin xăm", screen: "xinxam", icon: ScrollText },
+      { label: "Chiêm nghiệm theo năm", screen: "horoscope", icon: Sparkles },
       { label: "Xem tử vi", screen: "astrology", icon: Sparkles },
     ] },
     { title: "GIA TIÊN & TƯỞNG NHỚ", links: [

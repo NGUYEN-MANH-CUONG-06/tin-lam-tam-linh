@@ -103,7 +103,7 @@ const EventDetailContent: React.FC<EventDetailScreenProps> = ({
         typeLabel: String(item.typeLabel || "Sự kiện văn hóa"),
         region: String(item.region || "Việt Nam"),
         shortDesc: String(item.shortDesc || ""),
-        lunarDate: `Âm lịch: ${lunar.lunarDay}/${lunar.lunarMonth}${lunar.isLeapMonth ? " nhuận" : ""}`,
+        lunarDate: `${lunar.lunarDay}/${lunar.lunarMonth}${lunar.isLeapMonth ? " nhuận" : ""}`,
         verifiedSource: item.verified === true ? String(item.source || "") : undefined,
       });
     }).catch(() => {
@@ -205,10 +205,10 @@ const EventDetailContent: React.FC<EventDetailScreenProps> = ({
     const icsContent = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//Thich Cung Kieng//Lich Van Hoa Viet//VI",
+      "PRODID:-//Tin Lam Tam Linh//Lich Van Hoa Viet//VI",
       "CALSCALE:GREGORIAN",
       "BEGIN:VEVENT",
-      `UID:${event.id}-${dateStr}@thichcungkieng.com`,
+      `UID:${event.id}-${dateStr}@tinlamtamlinh.vn`,
       `DTSTAMP:${dateStr}T000000Z`,
       `DTSTART;VALUE=DATE:${dateStr}`,
       `DTEND;VALUE=DATE:${dateStr}`,
@@ -221,12 +221,14 @@ const EventDetailContent: React.FC<EventDetailScreenProps> = ({
     ].join("\r\n");
 
     const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
+    const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = window.URL.createObjectURL(blob);
+    link.href = url;
     link.setAttribute("download", `${event.id}.ics`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
   };
 
   // Contextual Bridge CTA
@@ -281,7 +283,7 @@ const EventDetailContent: React.FC<EventDetailScreenProps> = ({
       title: "Góc Tĩnh tâm & Chiêm nghiệm Đạo hiếu mùa thu",
       desc: "Dành vài phút thưởng thức chén trà ấm, hồi tưởng nếp xưa và gửi trao lời chúc trường thọ tới người thân yêu.",
       actionLabel: "Về Trang chủ hôm nay",
-      btnStyle: "bg-accent hover:bg-accent/90 text-white",
+      btnStyle: "bg-action hover:bg-action-hover text-on-action",
       icon: <Flower2 className="w-4 h-4" />,
       action: onGoToHome,
     };
@@ -824,7 +826,7 @@ const EventDetailContent: React.FC<EventDetailScreenProps> = ({
           <Button
             variant="default"
             onClick={onGoToHome}
-            className="rounded-xl bg-accent text-white text-xs font-semibold gap-2 shadow-xs cursor-pointer"
+            className="rounded-xl bg-action text-on-action hover:bg-action-hover text-xs font-semibold gap-2 shadow-xs cursor-pointer"
           >
             <span>Về trang chủ Hôm nay</span>
             <ArrowRight className="w-4 h-4" />

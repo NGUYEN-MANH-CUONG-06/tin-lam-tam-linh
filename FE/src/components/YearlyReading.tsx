@@ -103,15 +103,15 @@ export function YearlyReading({
       <details className="mb-4 rounded-xl border border-line p-3">
         <summary className="cursor-pointer text-sm font-semibold">AI gửi và lưu dữ liệu nào?</summary>
         <div className="mt-2 space-y-2 text-sm leading-relaxed text-muted">
-          <p>Khi bạn xác nhận đồng ý và tạo nội dung, máy chủ gửi ngày sinh đã nhập và năm đã chọn tới Google Gemini để viết các mục chiêm nghiệm. Check-in, ghi chú và lịch sử cá nhân không được đính kèm.</p>
-          <p>Máy chủ lưu ngày/năm yêu cầu, trạng thái và kết quả trong lịch sử tài khoản. Nếu Gemini lỗi, trạng thái yêu cầu cũng được giữ để áp dụng giới hạn lượt. Có thể xóa lịch sử này cùng dữ liệu cá nhân trong Cài đặt → xóa dữ liệu cá nhân.</p>
-          <p>Đây là nội dung gợi ý để tự suy ngẫm, không phải lá số được tính toán, chẩn đoán hay dự đoán chắc chắn. Gemini có thể không khả dụng; khi đó không tạo được kết quả mới.</p>
+          <p>Khi bạn xác nhận đồng ý và tạo nội dung, máy chủ gửi ngày sinh đã nhập và năm đã chọn tới Google Gemini (hoặc nhà cung cấp AI dự phòng khi dịch vụ chính gián đoạn) để viết các mục chiêm nghiệm. Check-in, ghi chú và lịch sử cá nhân không được đính kèm.</p>
+          <p>Máy chủ lưu ngày/năm yêu cầu, trạng thái và kết quả trong lịch sử tài khoản. Nếu dịch vụ AI lỗi, trạng thái yêu cầu cũng được giữ để áp dụng giới hạn lượt. Có thể xóa lịch sử này cùng dữ liệu cá nhân trong Cài đặt → xóa dữ liệu cá nhân.</p>
+          <p>Đây là nội dung gợi ý để tự suy ngẫm, không phải lá số được tính toán, chẩn đoán hay dự đoán chắc chắn. Dịch vụ AI có thể tạm thời không khả dụng; khi đó không tạo được kết quả mới.</p>
         </div>
       </details>
       <form onSubmit={(event) => void generate(event)} className="space-y-4">
         <label className="block">Ngày sinh<input className="ml-3 rounded-lg border border-line bg-surface p-2" type="date" required value={birthDate} onChange={(e) => setBirthDate(e.target.value)} /></label>
         <label className="block">Năm muốn chiêm nghiệm<input className="ml-3 rounded-lg border border-line bg-surface p-2" type="number" min={2000} max={2100} required value={year} onChange={(e) => setYear(Number(e.target.value))} /></label>
-        {<label className="flex gap-2 text-sm"><input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} />Tôi đồng ý gửi ngày sinh và năm lựa chọn tới dịch vụ Gemini để tạo diễn giải, và lưu kết quả vào tài khoản.</label>}
+        {<label className="flex gap-2 text-sm"><input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} />Tôi đồng ý gửi ngày sinh và năm lựa chọn tới dịch vụ AI (Google Gemini hoặc nhà cung cấp dự phòng) để tạo diễn giải, và lưu kết quả vào tài khoản.</label>}
         <div className="flex gap-3">
           <button
             disabled={
@@ -120,7 +120,7 @@ export function YearlyReading({
               (!consent) ||
               !canGenerate
             }
-            className="rounded-xl bg-accent px-4 py-3 text-white disabled:opacity-50"
+            className="rounded-xl bg-action px-4 py-3 text-on-action hover:bg-action-hover disabled:opacity-50"
           >
             {busy ? "Đang tạo diễn giải…" : "Tạo diễn giải"}
           </button>

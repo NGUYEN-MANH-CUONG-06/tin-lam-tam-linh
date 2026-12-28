@@ -582,7 +582,7 @@ export function MembershipCheckout({
                     type="button"
                     disabled={busy || (orderBlocksCheckout && !canResumeOrder)}
                     onClick={() => void checkout()}
-                    className="mt-4 min-h-11 rounded-xl bg-accent px-5 py-3 font-semibold text-white disabled:opacity-50"
+                    className="mt-4 min-h-11 rounded-xl bg-action px-5 py-3 font-semibold text-on-action hover:bg-action-hover disabled:opacity-50"
                   >
                     {busy
                       ? "Đang mở thanh toán…"

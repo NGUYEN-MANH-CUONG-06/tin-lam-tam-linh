@@ -16,7 +16,7 @@ import {
 import { bindAnalyticsAccount, setProductAnalyticsConsent } from "./data/productAnalytics";
 import { readPrivateJson, writePrivateJson } from "./lib/privateStorage";
 import { useLunarSync } from "./hooks/useLunarSync";
-import { apiRequest, ApiError, beginSessionTransition, getSessionGeneration, isSessionCurrent } from "./lib/api";
+import { apiRequest, ApiError, beginSessionTransition, getSessionGeneration, isSessionCurrent, setAccessToken } from "./lib/api";
 import { createPreferenceClock, type NotificationKey } from "./lib/preferenceClock";
 import { clearPersonalStorage } from "./lib/clearPersonalStorage";
 import { getMoodContentUnavailableMessage } from "./data/moodAvailability";
@@ -24,6 +24,8 @@ import { AppHeader, NavScreen } from "./components/AppHeader";
 import { AppSectionSidebar } from "./components/AppSectionSidebar";
 import { AppFooter } from "./components/AppFooter";
 import { ScreenFocus } from "./components/ScreenFocus";
+import { NetworkStatusBanner } from "./components/NetworkStatusBanner";
+import { PageSkeleton } from "./components/PageSkeleton";
 import { SavedSignalDialog } from "./components/SavedSignalDialog";
 import { toast, ToastContainer } from "./components/ui/Toast";
 import { LogoutConfirmDialog } from "./components/LogoutConfirmDialog";
@@ -1393,6 +1395,7 @@ export default function App() {
           "login",
           "register",
           "forgot",
+          "reset-password",
           "xinkeo",
           "good-days",
           "horoscope",
@@ -3035,6 +3038,7 @@ export default function App() {
             "xinkeo",
             "sanctuary",
             "ancestor-altar",
+            "horoscope",
             "astrology",
           ].includes(screen)
         ? "experience"
@@ -3086,6 +3090,9 @@ export default function App() {
     <div
       className={`app-shell ${dark ? "dark" : ""} ${["login", "register", "forgot", "reset-password"].includes(screen) ? "lg:h-screen lg:max-h-screen lg:overflow-hidden" : ""}`}
     >
+      <a href="#main-content" className="skip-to-content">
+        Chuyển đến nội dung chính
+      </a>
       {/* Universal Header - ẩn trên các màn Auth (login, register, forgot, reset-password) */}
       {!isLoginImmersive && !["login", "register", "forgot", "reset-password"].includes(screen) && (
         <AppHeader
@@ -3099,10 +3106,12 @@ export default function App() {
           onLogout={handleRequestLogout}
         />
       )}
+      <NetworkStatusBanner />
 
       {/* Screen Router */}
       <div
-        className={`app-screen-outlet ${["login", "register", "forgot"].includes(screen) ? "flex-1 min-h-0 lg:overflow-hidden" : ""}`}
+        id="main-content"
+        className={`app-screen-outlet ${["login", "register", "forgot", "reset-password"].includes(screen) ? "flex-1 min-h-0 lg:overflow-hidden" : ""}`}
       >
         <div
           className={
@@ -3122,16 +3131,7 @@ export default function App() {
             />
           )}
           <div className={sidebarArea ? "app-area-layout__content" : undefined}>
-            <Suspense
-              fallback={
-                <div
-                  className="page-container max-w-7xl text-sm text-muted"
-                  role="status"
-                >
-                  Đang mở nội dung…
-                </div>
-              }
-            >
+            <Suspense fallback={<PageSkeleton />}>
               <ScreenFocus key={screen}>
                 {screen === "about" && <AboutScreen onNavigate={navigateTo} />}
 
@@ -3229,7 +3229,7 @@ export default function App() {
                     </p>
                     <button
                       type="button"
-                      className="mt-5 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white"
+                      className="mt-5 rounded-xl bg-action px-5 py-3 text-sm font-semibold text-on-action hover:bg-action-hover"
                       onClick={() => navigateTo("mood")}
                     >
                       Gửi check-in mới
@@ -3252,7 +3252,7 @@ export default function App() {
                       "Đang tải bản ghi đã lưu từ máy chủ…" && (
                       <button
                         type="button"
-                        className="mt-5 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white"
+                        className="mt-5 rounded-xl bg-action px-5 py-3 text-sm font-semibold text-on-action hover:bg-action-hover"
                         onClick={handleCloseSavedSignal}
                       >
                         Quay lại
@@ -3669,7 +3669,7 @@ export default function App() {
                     </p>
                     <button
                       type="button"
-                      className="mt-5 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white"
+                      className="mt-5 rounded-xl bg-action px-5 py-3 text-sm font-semibold text-on-action hover:bg-action-hover"
                       onClick={() => navigateTo("mood")}
                     >
                       Gửi check-in
@@ -3688,7 +3688,7 @@ export default function App() {
                       </details>
                       <div className="flex flex-wrap gap-3">
                         {guestIssue.retry && <button type="button" onClick={retryGuest} disabled={guestIssue.busy}
-                          className="min-h-11 rounded-xl bg-accent px-4 text-white disabled:opacity-60">
+                          className="min-h-11 rounded-xl bg-action px-4 text-on-action hover:bg-action-hover disabled:opacity-60">
                           {guestIssue.busy ? "Đang lưu…" : "Thử lưu lại"}
                         </button>}
                         <button type="button" disabled={guestIssue.busy} className="min-h-11 px-3"
@@ -3713,7 +3713,7 @@ export default function App() {
 
                           <button
                             type="button"
-                            className="mt-5 min-h-11 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white"
+                            className="mt-5 min-h-11 rounded-xl bg-action px-5 py-3 text-sm font-semibold text-on-action hover:bg-action-hover"
                             onClick={() => {
                               setCornerLoadState({
                                 email: currentUser?.email ?? null,
@@ -3878,6 +3878,39 @@ export default function App() {
                         return "local";
                       }
                     }}
+                    onDeleteAccount={async (payload) => {
+                      if (!currentUser) return { ok: false, error: "Bạn chưa đăng nhập." };
+                      const email = currentUser.email;
+                      try {
+                        await apiRequest("/users/me", {
+                          method: "DELETE",
+                          body: JSON.stringify(payload),
+                        });
+                      } catch (err) {
+                        return {
+                          ok: false,
+                          error:
+                            err instanceof Error
+                              ? err.message
+                              : "Không thể xóa tài khoản lúc này.",
+                        };
+                      }
+                      beginSessionTransition();
+                      setAccessToken(null);
+                      try {
+                        setProductAnalyticsConsent(false);
+                        clearPersonalStorage(email);
+                      } catch {
+                        // Browser storage cleanup is best-effort after server deletion succeeds.
+                      }
+                      clearStoredUser();
+                      window.dispatchEvent(new CustomEvent("tltl:local-session", { detail: "logout" }));
+                      finishLogout(
+                        { serverRevoked: true, pushDetached: true },
+                        "Tài khoản và toàn bộ dữ liệu liên quan đã được xóa vĩnh viễn.",
+                      );
+                      return { ok: true };
+                    }}
                   />
                 )}
               </ScreenFocus>
@@ -3886,8 +3919,8 @@ export default function App() {
         </div>
       </div>
 
-      {/* Universal Footer - Ẩn trên các màn Auth (login, register, forgot) */}
-      {!["login", "register", "forgot"].includes(screen) && (
+      {/* Universal Footer - Ẩn trên các màn Auth (login, register, forgot, reset-password) */}
+      {!["login", "register", "forgot", "reset-password"].includes(screen) && (
         <AppFooter onNavigate={navigateTo} />
       )}
 

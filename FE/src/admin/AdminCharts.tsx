@@ -380,9 +380,9 @@ export function ContentStatusBarChart({
       <div className="admin-barchart-list">
         {categories.map((cat) => {
           const total = cat.verified + cat.unverified;
-          const pctVerified = Math.round((cat.verified / total) * 100);
-          const pctUnverified = 100 - pctVerified;
-          const barWidthPercent = (total / maxTotal) * 100;
+          const pctVerified = total === 0 ? 0 : Math.round((cat.verified / total) * 100);
+          const pctUnverified = total === 0 ? 0 : 100 - pctVerified;
+          const barWidthPercent = maxTotal > 0 ? (total / maxTotal) * 100 : 0;
 
           return (
             <div className="admin-bar-row" key={cat.name}>

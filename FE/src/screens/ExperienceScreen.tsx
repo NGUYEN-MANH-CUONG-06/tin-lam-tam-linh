@@ -112,12 +112,12 @@ export const ExperienceScreen: React.FC<ExperienceScreenProps> = ({
           id: "xinxam",
           title: "Xin xăm văn hóa truyền thống",
           description:
-            "Xin xăm Quan Âm hoặc Quan Thánh theo nghi thức cổ truyền, đón nhận quẻ thơ đối chiếu nguồn cội.",
+            "Trải nghiệm gieo quẻ xăm mang tính chiêm nghiệm văn hóa, hiển thị các thẻ đã được biên tập và thẩm định.",
           label: "Bắt đầu xin xăm",
           icon: ScrollText,
           image: "/images/temple_bac_bo.jpg",
           badge: "Phổ biến nhất",
-          tag: "Quan Âm · Quan Thánh",
+          tag: "Chiêm nghiệm văn hóa",
           onClick: onGoToXinXam,
         },
         {

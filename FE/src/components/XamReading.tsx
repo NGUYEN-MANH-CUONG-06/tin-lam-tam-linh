@@ -9,23 +9,36 @@ export function XamReading(props: Props) {
   return <ReadingPanel key={JSON.stringify([props.generation, props.drawId, props.topic, props.question])} {...props} />;
 }
 
-type KeoProps = { sessionId: string; throwId: string; generation: number };
+type KeoProps = { sessionId: string; throwId: string; generation: number; initialReading?: unknown };
 
 export function KeoReading(props: KeoProps) {
-  if (!import.meta.env.DEV || !canReadDraw(false, true, props.sessionId) ||
-      !canReadDraw(false, true, props.throwId)) return null;
+  const readingAiEnabled = import.meta.env.VITE_READING_AI_ENABLED === "true";
+  if (
+    !canReadDraw(import.meta.env.PROD, true, props.sessionId, readingAiEnabled) ||
+    !canReadDraw(import.meta.env.PROD, true, props.throwId, readingAiEnabled)
+  ) return null;
   return <ReadingPanel key={JSON.stringify([props.generation, props.sessionId, props.throwId])} {...props} />;
 }
 
 function ReadingPanel(props: Props | KeoProps) {
   const { generation } = props;
   const keo = "throwId" in props;
+  const initialData = keo ? props.initialReading : undefined;
   const pending = useRef<AbortController | null>(null);
   const [slow, setSlow] = useState(false);
-  const [limited, setLimited] = useState(false);
+  const [limited, setLimited] = useState(
+    () => (initialData as { status?: string } | null | undefined)?.status === "INSUFFICIENT_EVIDENCE",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReturnType<typeof readingError>>();
-  const [reading, setReading] = useState<ReturnType<typeof parseReading>>();
+  const [reading, setReading] = useState<ReturnType<typeof parseReading> | undefined>(() => {
+    if (!initialData) return undefined;
+    try {
+      return parseReading(initialData, keo ? "KEO" : "XAM");
+    } catch {
+      return undefined;
+    }
+  });
   useEffect(() => () => {
     pending.current?.abort();
     pending.current = null;
@@ -95,7 +108,7 @@ function ReadingPanel(props: Props | KeoProps) {
       ))}
       {!reading && (!error || error.retry) && (
         <button type="button" disabled={busy} onClick={request}
-          className="min-h-11 rounded-full bg-action px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          className="min-h-11 rounded-full bg-action px-5 py-2 text-sm font-semibold text-on-action hover:bg-action-hover cursor-pointer disabled:opacity-60">
           {busy ? "Đang xử lý…" : error ? "Thử lại luận giải" : "Yêu cầu AI luận giải"}
         </button>
       )}

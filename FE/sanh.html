@@ -11,7 +11,7 @@
   <meta property="og:title" content="Sảnh Chánh Điện 3D · Tin Lắm Tâm Linh">
   <meta property="og:description" content="Không gian chùa Việt 3D thanh tịnh ngay trên trình duyệt: dâng hương, thỉnh chuông, gõ mõ, cầu nguyện và xin xăm linh ứng.">
   <meta property="og:image" content="/images/temple_bac_bo.jpg">
-  <link rel="icon" type="image/png" href="/app-icon.png">
+  <link rel="icon" type="image/png" href="/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@500;600;700&display=swap" rel="stylesheet">
@@ -93,6 +93,10 @@
           <span class="temple-menu-chevron" aria-hidden="true"></span>
         </summary>
         <nav class="temple-menu-panel" aria-label="Điều hướng nhanh">
+          <div id="sanhAccountBox" class="menu-account-card">
+            <a href="/login">Đăng nhập để đồng bộ vật phẩm</a>
+          </div>
+          <div class="menu-divider" role="separator"></div>
           <p class="menu-section-label">Di chuyển nhanh</p>
           <button type="button" data-teleport="hall">
             <span>Vào thẳng Chính Điện</span>
@@ -110,6 +114,10 @@
             <span>Nhạc thiền &amp; gió trúc</span>
             <span id="ambientBadge" class="menu-badge">Đang bật</span>
           </button>
+          <button id="perfModeToggleBtn" type="button">
+            <span>Chế độ đồ họa</span>
+            <span id="perfModeBadge" class="menu-badge">Tiêu chuẩn</span>
+          </button>
 
           <div class="menu-divider" role="separator"></div>
           <p class="menu-section-label">Nghi thức &amp; Ứng dụng</p>
@@ -121,6 +129,9 @@
           <a href="/good-days">Lịch Âm &amp; Ngày Lành</a>
 
           <div class="menu-divider" role="separator"></div>
+          <button id="openControlsBtn" type="button">
+            <span>Hướng dẫn điều khiển</span>
+          </button>
           <button id="openCreditsBtn" type="button">
             <span>Nguồn tư liệu 3D</span>
           </button>
@@ -193,6 +204,17 @@
     </div>
     <p id="hint" role="status" aria-live="polite">Đang mở sảnh chánh điện…</p>
   </footer>
+
+  <dialog id="controlsDialog" class="credits-dialog" aria-labelledby="controlsTitle">
+    <h2 id="controlsTitle">Hướng dẫn điều khiển</h2>
+    <ul>
+      <li><strong>Di chuyển:</strong> Bấm/chạm vào lối đi hoặc dùng phím <code>W A S D</code> / phím mũi tên.</li>
+      <li><strong>Xoay góc nhìn:</strong> Kéo chuột hoặc vuốt trên màn hình; nhấn phím <code>R</code> để đặt lại góc nhìn.</li>
+      <li><strong>Hành lễ:</strong> Tiến lại gần hoặc chạm trực tiếp vào khay hương, lư hương chính, đại hồng chung, mõ gỗ, ống xăm hoặc bồ đoàn để ngồi/cầu nguyện/lạy.</li>
+      <li><strong>Máy yếu / điện thoại cũ:</strong> Mở mục <em>Không gian → Chế độ đồ họa</em> để bật chế độ <em>Mượt máy yếu</em> (tắt khử răng cưa, giảm hạt bụi và độ phân giải đổ bóng).</li>
+    </ul>
+    <button id="closeControlsBtn" type="button" class="credits-close-btn">Đã hiểu</button>
+  </dialog>
 
   <dialog id="creditsDialog" class="credits-dialog" aria-labelledby="creditsTitle">
     <h2 id="creditsTitle">Nguồn tư liệu &amp; Mô hình 3D</h2>

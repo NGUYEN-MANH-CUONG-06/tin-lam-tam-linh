@@ -25,7 +25,8 @@
     "data:original-xam:import:dry-run": "node scripts/import-original-xam.js",
     "data:original-xam:report": "node scripts/build-original-xam-review-report.js",
     "test:original-xam:offline": "node --test --test-concurrency=1 tests/original-xam-catalog.unit.test.js tests/original-xam-gemini.unit.test.js tests/original-xam-publication.unit.test.js tests/original-xam-routing.unit.test.js",
-    "data:backfill-private": "node scripts/backfill-private-data.js"
+    "data:backfill-private": "node scripts/backfill-private-data.js",
+    "check:production": "node scripts/production-preflight.js"
   },
   "keywords": [
     "express",

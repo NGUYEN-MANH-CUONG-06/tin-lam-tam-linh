@@ -38,8 +38,11 @@ async function setEditorialAccess(id, role, actorId) {
       throw new ApiError(422, "Không thể thay đổi quyền của tài khoản Admin tại đây.");
     }
     if (before.role === role) return before;
+    if (role === ROLE.EDITOR && before.status !== "ACTIVE") {
+      throw new ApiError(422, "Chỉ có thể cấp quyền cho tài khoản đang hoạt động.");
+    }
     const result = await tx.users.updateMany({
-      where: { id, role: before.role },
+      where: { id, role: before.role, ...(role === ROLE.EDITOR ? { status: "ACTIVE" } : {}) },
       data: { role, updated_at: new Date() },
     });
     if (!result.count) throw new ApiError(409, "Quyền tài khoản vừa được cập nhật. Tải lại danh sách rồi thử lại.");

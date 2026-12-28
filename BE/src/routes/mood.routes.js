@@ -9,7 +9,7 @@ const actionSchema = z.object({ actionDone: z.boolean() });
 const saveSignalSchema = require("../validators/mood.validator").savedSignalSchema.extend({ signalId: z.string().trim().min(1) });
 
 const router = express.Router();
-router.post("/analyze-signal", validate(analyzeSignalSchema), controller.analyzeSignal);
+router.post("/analyze-signal", authenticate.optionalAuthenticate, validate(analyzeSignalSchema), controller.analyzeSignal);
 router.use(authenticate);
 router.use((_req,res,next)=>{res.set("Cache-Control","private, no-store");next()});
 router.post("/save-signal", validate(saveSignalSchema), controller.saveSignal);

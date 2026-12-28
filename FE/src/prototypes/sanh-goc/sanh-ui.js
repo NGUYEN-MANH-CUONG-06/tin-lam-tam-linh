@@ -1,10 +1,13 @@
 import { createTempleAudio } from './temple-audio.js';
+import { syncSanhAccount } from './sanh-account-sync.js';
 
 if ('serviceWorker' in navigator && import.meta.env?.DEV) {
   void navigator.serviceWorker.getRegistrations().then((registrations) =>
     Promise.all(registrations.map((registration) => registration.unregister())),
   );
 }
+
+const PERF_MODE_STORAGE_KEY = 'tltl-sanh-perf-mode-v1';
 
 const loader = document.getElementById('templeLoader');
 const loaderBar = document.getElementById('loaderBar');
@@ -22,14 +25,92 @@ const soundOnIcon = document.getElementById('soundOnIcon');
 const soundOffIcon = document.getElementById('soundOffIcon');
 const ambientToggleBtn = document.getElementById('ambientToggleBtn');
 const ambientBadge = document.getElementById('ambientBadge');
+const perfModeToggleBtn = document.getElementById('perfModeToggleBtn');
+const perfModeBadge = document.getElementById('perfModeBadge');
+const accountBox = document.getElementById('sanhAccountBox');
 
 const navMenu = document.getElementById('templeNavMenu');
 const creditsDialog = document.getElementById('creditsDialog');
 const openCreditsBtn = document.getElementById('openCreditsBtn');
 const closeCreditsBtn = document.getElementById('closeCreditsBtn');
+const controlsDialog = document.getElementById('controlsDialog');
+const openControlsBtn = document.getElementById('openControlsBtn');
+const closeControlsBtn = document.getElementById('closeControlsBtn');
 
 const audio = createTempleAudio();
 let fortuneHideTimer = 0;
+
+function readPerfMode() {
+  try {
+    return localStorage.getItem(PERF_MODE_STORAGE_KEY) === 'saver' ? 'saver' : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function syncPerfModeControl() {
+  const mode = readPerfMode();
+  if (perfModeBadge) {
+    perfModeBadge.textContent = mode === 'saver' ? 'Mượt máy yếu' : 'Tiêu chuẩn';
+  }
+  if (perfModeToggleBtn) {
+    perfModeToggleBtn.setAttribute('aria-pressed', String(mode === 'saver'));
+  }
+}
+
+syncPerfModeControl();
+
+if (perfModeToggleBtn) {
+  perfModeToggleBtn.addEventListener('click', () => {
+    const next = readPerfMode() === 'saver' ? 'auto' : 'saver';
+    try {
+      localStorage.setItem(PERF_MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures in restricted browsing modes.
+    }
+    syncPerfModeControl();
+    window.location.reload();
+  });
+}
+
+function renderAccountBox(result) {
+  if (!accountBox) return;
+  accountBox.replaceChildren();
+
+  if (!result?.authenticated || !result.user) {
+    const link = document.createElement('a');
+    link.href = '/login';
+    link.textContent = 'Đăng nhập để đồng bộ vật phẩm';
+    accountBox.appendChild(link);
+    return;
+  }
+
+  const nameEl = document.createElement('strong');
+  nameEl.textContent = result.user.name || result.user.email || 'Thành viên';
+  accountBox.appendChild(nameEl);
+
+  const badges = result.inventory?.badges || [];
+  if (badges.length > 0) {
+    const list = document.createElement('div');
+    list.className = 'menu-inventory-list';
+    for (const badge of badges.slice(0, 5)) {
+      const pill = document.createElement('span');
+      pill.className = 'menu-inventory-pill';
+      pill.textContent = badge.label;
+      list.appendChild(pill);
+    }
+    accountBox.appendChild(list);
+  } else {
+    const emptyEl = document.createElement('span');
+    emptyEl.textContent = 'Chưa có vật phẩm trong kho.';
+    accountBox.appendChild(emptyEl);
+  }
+
+  const shopLink = document.createElement('a');
+  shopLink.href = '/membership';
+  shopLink.textContent = 'Kho vật phẩm & Hội viên →';
+  accountBox.appendChild(shopLink);
+}
 
 function syncAudioControls() {
   const muted = audio.isMuted();
@@ -109,35 +190,39 @@ document.querySelectorAll('[data-teleport]').forEach((btn) => {
   });
 });
 
-// Hộp thoại ghi nhận nguồn mô hình 3D (CC-BY / CC0)
-if (openCreditsBtn && creditsDialog) {
-  openCreditsBtn.addEventListener('click', () => {
-    if (navMenu) navMenu.open = false;
-    if (typeof creditsDialog.showModal === 'function') {
-      creditsDialog.showModal();
-    } else {
-      creditsDialog.setAttribute('open', '');
-    }
-  });
+function wireModalDialog(openBtn, closeBtn, dialog) {
+  if (openBtn && dialog) {
+    openBtn.addEventListener('click', () => {
+      if (navMenu) navMenu.open = false;
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+    });
+  }
+
+  if (closeBtn && dialog) {
+    closeBtn.addEventListener('click', () => {
+      if (typeof dialog.close === 'function') {
+        dialog.close();
+      } else {
+        dialog.removeAttribute('open');
+      }
+    });
+  }
+
+  if (dialog) {
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) {
+        dialog.close?.();
+      }
+    });
+  }
 }
 
-if (closeCreditsBtn && creditsDialog) {
-  closeCreditsBtn.addEventListener('click', () => {
-    if (typeof creditsDialog.close === 'function') {
-      creditsDialog.close();
-    } else {
-      creditsDialog.removeAttribute('open');
-    }
-  });
-}
-
-if (creditsDialog) {
-  creditsDialog.addEventListener('click', (event) => {
-    if (event.target === creditsDialog) {
-      creditsDialog.close?.();
-    }
-  });
-}
+wireModalDialog(openCreditsBtn, closeCreditsBtn, creditsDialog);
+wireModalDialog(openControlsBtn, closeControlsBtn, controlsDialog);
 
 // Tiến trình khởi tạo & trạng thái WebGL
 let loaderHideTimer;
@@ -172,6 +257,7 @@ window.addEventListener('temple:3d-ready', () => {
   clearTimeout(loaderHideTimer);
   if (incenseBtn) incenseBtn.disabled = false;
   if (loaderBar) loaderBar.style.width = '100%';
+  audio.markSceneReady?.();
   audio.unlock();
   if (loader) {
     loader.classList.add('is-ready');
@@ -179,10 +265,26 @@ window.addEventListener('temple:3d-ready', () => {
       loader.hidden = true;
     }, 460);
   }
+  void syncSanhAccount().then((result) => {
+    renderAccountBox(result);
+    if (result?.authenticated && result.user) {
+      window.dispatchEvent(new CustomEvent('temple:account-synced', {
+        detail: {
+          email: result.user.email,
+          name: result.user.name,
+        }
+      }));
+    }
+  });
 });
 
-window.addEventListener('temple:3d-unavailable', () => {
-  showBootFailure('Thiết bị hoặc trình duyệt hiện chưa mở được không gian 3D. Bạn có thể tải lại hoặc dùng giao diện Web nhanh.');
+window.addEventListener('temple:3d-unavailable', (event) => {
+  const isContextLost = event?.detail?.reason === 'context-lost';
+  showBootFailure(
+    isContextLost
+      ? 'Trình duyệt tạm thu hồi bộ nhớ đồ họa 3D. Nhấn “Thử tải lại 3D” hoặc bật Chế độ mượt máy yếu trong menu Không gian.'
+      : 'Thiết bị hoặc trình duyệt hiện chưa mở được không gian 3D. Bạn có thể tải lại hoặc dùng giao diện Web nhanh.'
+  );
 });
 
 // Ẩn/hiện nút "Vào thẳng Chính Điện" tùy theo vùng đứng của khách

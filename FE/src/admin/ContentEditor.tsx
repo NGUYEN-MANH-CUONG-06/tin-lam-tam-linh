@@ -1518,9 +1518,9 @@ export function ContentEditor({
           body: JSON.stringify(payload),
         },
       );
+      if (typeof savedRecord.updated_at === "string") setExpectedUpdatedAt(savedRecord.updated_at);
       if (kind === "prayers") {
         recovery.clear();
-        if (typeof savedRecord.updated_at === "string") setExpectedUpdatedAt(savedRecord.updated_at);
       }
       if (submitForReview) {
         toast.success(

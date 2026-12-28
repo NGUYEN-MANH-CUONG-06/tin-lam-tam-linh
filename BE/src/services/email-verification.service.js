@@ -50,6 +50,17 @@ function createEmailVerificationService({ prisma, userRepository, emailService, 
     ensureDeliveryConfigured();
     const user = await userRepository.findByEmail(email);
     if (user && !user.email_verified_at && [ACCOUNT_STATUS.ACTIVE, ACCOUNT_STATUS.PENDING_EMAIL_VERIFICATION].includes(user.status)) {
+      const currentTime = now();
+      const recent = await prisma.email_verification_tokens.findFirst({
+        where: {
+          user_id: user.id,
+          used_at: null,
+          expires_at: { gt: currentTime },
+          created_at: { gt: new Date(currentTime.getTime() - 60_000) },
+        },
+        select: { id: true },
+      });
+      if (recent) return { requestReceived: true };
       await issue(user);
     }
     return { requestReceived: true };
@@ -57,7 +68,7 @@ function createEmailVerificationService({ prisma, userRepository, emailService, 
 
   async function verify(email, code) {
     const user = await userRepository.findByEmail(email);
-    if (!user) throw invalidCode();
+    if (!user || user.status === ACCOUNT_STATUS.BANNED) throw invalidCode();
 
     const currentTime = now();
     const token = await prisma.email_verification_tokens.findFirst({
@@ -71,9 +82,9 @@ function createEmailVerificationService({ prisma, userRepository, emailService, 
     if (storedHash.length !== expectedHash.length || !timingSafeEqual(storedHash, expectedHash)) {
       const nextAttempt = token.attempt_count + 1;
       await prisma.email_verification_tokens.updateMany({
-        where: { id: token.id, used_at: null, expires_at: { gt: currentTime }, attempt_count: { lt: 5 } },
+        where: { id: token.id, used_at: null, expires_at: { gt: currentTime }, attempt_count: token.attempt_count },
         data: {
-          attempt_count: { increment: 1 },
+          attempt_count: nextAttempt,
           ...(nextAttempt >= 5 ? { used_at: currentTime } : {}),
         },
       });

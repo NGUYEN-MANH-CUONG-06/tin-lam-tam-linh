@@ -1,36 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { NavScreen } from "./AppHeader";
 import { DailyProverb, loadDailyProverb } from "../data/contentService";
-import { apiRequest } from "../lib/api";
-import {
-  Sparkles,
-  ArrowRight,
-  Compass,
-  Crown,
-  Flower2,
-  ScrollText,
-  BookOpen,
-  ShieldCheck,
-  ArrowUp,
-} from "lucide-react";
+import { ArrowUp } from "lucide-react";
 
 interface AppFooterProps {
   onNavigate?: (screen: NavScreen) => void;
   showMembershipBanner?: boolean;
-}
-
-interface FooterMembershipStatus {
-  plans: Array<{
-    term: "monthly" | "yearly";
-    name: string;
-    price: number;
-    months: number;
-  }>;
-  salesEnabled: boolean;
-  checkoutAvailable: boolean;
-  paymentEnvironment: "sandbox" | "production";
-  subscription: { started_at: string; expires_at: string } | null;
-  aiUsage: { successfulUsed: number; inProgress: number; successfulRemaining: number; successfulLimit: number; attemptsUsed: number; attemptsRemaining: number; providerAttemptLimit: number; nextUsableAt: string | null };
 }
 
 export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
@@ -38,7 +13,7 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     let active = true;
-    
+
     loadDailyProverb()
       .then((result) => {
         if (active) setDailyProverb(result);
@@ -49,10 +24,16 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
     };
   }, []);
 
-  const goTo = (screen: NavScreen) => {
+  const goTo = (screen: NavScreen, hash?: string) => {
     if (onNavigate) {
       onNavigate(screen);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (hash) {
+        window.setTimeout(() => {
+          document.getElementById(hash)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 120);
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     }
   };
 
@@ -63,7 +44,6 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
   return (
     <footer className="site-footer border-t border-line bg-surface/50 py-10 px-4 mt-12" role="contentinfo">
       <div className="max-w-2xl mx-auto flex flex-col items-center text-center">
-        {/* Brand matching Header style */}
         <div className="flex items-center gap-2.5 mb-1.5">
           <span className="brand-mark w-7 h-8 shrink-0">
             <img src="/logo.png" alt="" className="w-full h-full object-contain" />
@@ -82,7 +62,6 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
           Nền tảng chiêm nghiệm và lưu truyền nét đẹp văn hóa tín ngưỡng truyền thống trong không gian số.
         </p>
 
-        {/* Proverb pill */}
         {dailyProverb && (
           <div className="mb-5 px-4 py-1.5 rounded-full bg-accent/5 border border-accent/20 inline-flex items-center gap-2">
             <span className="text-[12px] font-serif italic text-accent">
@@ -91,7 +70,6 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
           </div>
         )}
 
-        {/* Deep Utility Links (Khác biệt hoàn toàn với Header) */}
         <nav className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-muted mb-5" aria-label="Điều hướng chân trang">
           <button
             type="button"
@@ -100,15 +78,38 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
           >
             Về chúng tôi &amp; Nguồn tư liệu
           </button>
-          <span className="text-line select-none">·</span>
+          <span className="text-line select-none" aria-hidden="true">·</span>
           <button
             type="button"
-            onClick={() => goTo("about")}
+            onClick={() => goTo("about", "privacy-policy")}
             className="hover:text-accent transition-colors"
           >
-            Nguyên tắc nội dung
+            Quyền riêng tư
           </button>
-          <span className="text-line select-none">·</span>
+          <span className="text-line select-none" aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => goTo("about", "terms-of-use")}
+            className="hover:text-accent transition-colors"
+          >
+            Điều khoản
+          </button>
+          <span className="text-line select-none" aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => goTo("membership")}
+            className="hover:text-accent transition-colors"
+          >
+            Gói hội viên
+          </button>
+          <span className="text-line select-none" aria-hidden="true">·</span>
+          <a
+            href="/sanh"
+            className="hover:text-accent transition-colors"
+          >
+            Sảnh Chùa 3D
+          </a>
+          <span className="text-line select-none" aria-hidden="true">·</span>
           <button
             type="button"
             onClick={scrollToTop}
@@ -116,11 +117,10 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
             aria-label="Cuộn lên đầu trang"
           >
             <span>Lên đầu trang</span>
-            <ArrowUp className="w-3 h-3 transition-transform group-hover:-translate-y-0.5" />
+            <ArrowUp className="w-3 h-3 transition-transform group-hover:-translate-y-0.5" aria-hidden="true" />
           </button>
         </nav>
 
-        {/* Lower copyright */}
         <p className="text-[11px] text-muted/70 leading-normal">
           © {new Date().getFullYear()} Tin Lắm Tâm Linh. Thông tin chiêm nghiệm mang tính tham khảo &amp; bảo tồn di sản văn hóa dân gian.
         </p>
@@ -128,4 +128,3 @@ export const AppFooter: React.FC<AppFooterProps> = ({ onNavigate }) => {
     </footer>
   );
 };
-

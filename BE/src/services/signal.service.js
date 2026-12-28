@@ -127,7 +127,7 @@ async function listSignals({ mood, limit, contextKey = "general" }) {
   return rows.map(toPublicSignal);
 }
 
-async function analyzeForMood({ mood, contextKey = "general", signalId, excludeSignalId }) {
+async function analyzeForMood({ mood, contextKey = "general", signalId, excludeSignalId, allowAi = true }) {
   const row = signalId
     ? await signalRepository.findActiveByIdOrSource(signalId)
     : excludeSignalId
@@ -137,7 +137,9 @@ async function analyzeForMood({ mood, contextKey = "general", signalId, excludeS
   if (row.mood !== toDbMood(mood) || (row.context_key || "general") !== contextKey) {
     throw new ApiError(422, "Signal does not match the selected mood and context");
   }
-  const enriched = await aiService.enrichSignal(toPublicSignal(row), { mood, contextKey });
+  const publicSignal = toPublicSignal(row);
+  if (!allowAi) return { signal: publicSignal, aiUsed: false };
+  const enriched = await aiService.enrichSignal(publicSignal, { mood, contextKey });
   return { signal: enriched.signal, aiUsed: enriched.aiUsed };
 }
 

@@ -5,17 +5,22 @@ function isConfigured() {
   return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
 }
 
-async function sendPasswordResetCodeEmail(email, code) {
-  if (!isConfigured()) return false;
-  const transporter = nodemailer.createTransport({
+function createTransporter() {
+  return nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_PORT === 465,
+    requireTLS: env.SMTP_PORT !== 465,
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
     connectionTimeout: 10000,
     greetingTimeout: 10000,
     socketTimeout: 15000,
   });
+}
+
+async function sendPasswordResetCodeEmail(email, code) {
+  if (!isConfigured()) return false;
+  const transporter = createTransporter();
   await transporter.sendMail({
     from: env.SMTP_FROM_EMAIL || env.SMTP_USER,
     to: email,
@@ -28,15 +33,7 @@ async function sendPasswordResetCodeEmail(email, code) {
 
 async function sendEmailVerificationCodeEmail(email, code) {
   if (!isConfigured()) return false;
-  const transporter = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    secure: env.SMTP_PORT === 465,
-    auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-  });
+  const transporter = createTransporter();
   await transporter.sendMail({
     from: env.SMTP_FROM_EMAIL || env.SMTP_USER,
     to: email,

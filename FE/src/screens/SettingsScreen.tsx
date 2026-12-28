@@ -48,6 +48,11 @@ interface SettingsScreenProps {
   onSecurityComplete: (changed: boolean) => void;
   onLogout?: () => void;
   onClearPersonalContent: (localOnly: boolean) => Promise<ClearResult>;
+  onDeleteAccount?: (payload: {
+    confirmEmail: string;
+    confirmText: "XOA TAI KHOAN";
+    password?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
@@ -65,6 +70,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onSecurityComplete,
   onLogout,
   onClearPersonalContent,
+  onDeleteAccount,
 }) => {
   const analyticsConsent = React.useSyncExternalStore(subscribeAnalytics, hasProductAnalyticsConsent, () => false);
   const [analyticsError, setAnalyticsError] = useState("");
@@ -105,6 +111,49 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [dataClearedNotice, setDataClearedNotice] = useState(false);
   const [clearDataError, setClearDataError] = useState("");
+
+  // Modal confirm permanent account deletion
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState("");
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState("");
+
+  const closeDeleteAccountDialog = () => {
+    if (deletingAccount) return;
+    setShowDeleteAccount(false);
+    setDeleteAccountError("");
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (deletingAccount || !onDeleteAccount) return;
+    if (!deleteAcknowledged || deleteConfirmText.trim() !== "XOA TAI KHOAN") {
+      setDeleteAccountError("Vui lòng nhập đúng “XOA TAI KHOAN” và xác nhận đồng ý.");
+      return;
+    }
+    setDeletingAccount(true);
+    setDeleteAccountError("");
+    try {
+      const result = await onDeleteAccount({
+        confirmEmail: deleteEmail.trim(),
+        confirmText: "XOA TAI KHOAN",
+        ...(deletePassword ? { password: deletePassword } : {}),
+      });
+      if (!result.ok) {
+        setDeleteAccountError(result.error || "Không thể xóa tài khoản. Vui lòng thử lại.");
+        return;
+      }
+      setShowDeleteAccount(false);
+    } catch (err) {
+      setDeleteAccountError(
+        err instanceof Error ? err.message : "Không thể xóa tài khoản. Vui lòng thử lại.",
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
 
 
@@ -524,8 +573,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 </div>
 
                 <p className="mt-3 text-sm text-muted leading-relaxed">
-                  Sở thích được lưu theo tài khoản. Việc cá nhân hóa
-                  nội dung sẽ được bổ sung ở phase nội dung.
+                  Sở thích được lưu đồng bộ theo tài khoản để phục vụ gợi ý trải nghiệm phù hợp hơn.
                 </p>
               </fieldset>
             </Card>
@@ -667,6 +715,25 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{localOnly ? "Dọn tiếp bộ nhớ trình duyệt" : "Xóa nội dung cá nhân"}</span>
                 </Button>
+
+                {onDeleteAccount && user?.email && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setDeleteEmail("");
+                      setDeleteConfirmText("");
+                      setDeletePassword("");
+                      setDeleteAcknowledged(false);
+                      setDeleteAccountError("");
+                      setShowDeleteAccount(true);
+                    }}
+                    className="w-full sm:w-auto text-xs rounded-xl border-danger/40 text-danger hover:bg-danger-soft gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Xóa vĩnh viễn tài khoản</span>
+                  </Button>
+                )}
               </div>
             </Card>
 
@@ -775,6 +842,122 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 className="min-h-11 px-2 text-sm bg-danger-action text-white hover:bg-danger-action-hover"
               >
                 {clearing ? (localOnly ? "Đang dọn…" : "Đang xóa…") : localOnly ? "Dọn tiếp" : "Xác nhận xóa"}
+              </Button>
+            </div>
+          </AppDialog>
+        )}
+
+        {/* Modal: Xác nhận xóa vĩnh viễn tài khoản */}
+        {showDeleteAccount && (
+          <AppDialog
+            labelledBy="delete-account-title"
+            onClose={closeDeleteAccountDialog}
+            className="max-w-md"
+          >
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-panel border border-danger/30 bg-danger-soft text-danger">
+              <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+            </div>
+
+            <h3
+              id="delete-account-title"
+              className="mb-2 text-center font-display text-xl font-bold text-ink"
+            >
+              Xóa vĩnh viễn tài khoản
+            </h3>
+
+            <p className="mb-4 text-sm leading-relaxed text-muted">
+              Hành động này không thể hoàn tác. Tài khoản <strong className="text-ink [overflow-wrap:anywhere]">{user?.email}</strong>, toàn bộ nội dung đã lưu, quyền hội viên và vật phẩm trong kho sẽ bị xóa vĩnh viễn.
+            </p>
+
+            <div className="space-y-3 text-sm">
+              <label className="block">
+                <span className="mb-1 block font-medium text-ink">Nhập lại email tài khoản</span>
+                <input
+                  type="email"
+                  value={deleteEmail}
+                  disabled={deletingAccount}
+                  onChange={(e) => setDeleteEmail(e.target.value)}
+                  placeholder={user?.email || "email@example.com"}
+                  className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2 text-ink"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block font-medium text-ink">
+                  Gõ đúng <code className="font-mono font-semibold text-danger">XOA TAI KHOAN</code>
+                </span>
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  disabled={deletingAccount}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="XOA TAI KHOAN"
+                  className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2 text-ink"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block font-medium text-ink">
+                  Mật khẩu hiện tại <span className="font-normal text-muted">(để trống nếu đăng nhập bằng Google)</span>
+                </span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  disabled={deletingAccount}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2 text-ink"
+                />
+              </label>
+
+              <label className="flex min-h-11 items-start gap-3 text-xs leading-relaxed text-ink">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-5 w-5 shrink-0"
+                  checked={deleteAcknowledged}
+                  disabled={deletingAccount}
+                  onChange={(e) => setDeleteAcknowledged(e.target.checked)}
+                />
+                <span>Tôi hiểu rõ tài khoản, dữ liệu cá nhân, gói hội viên và vật phẩm sẽ bị xóa vĩnh viễn và không thể khôi phục.</span>
+              </label>
+            </div>
+
+            {deleteAccountError && (
+              <p
+                role="alert"
+                className="mt-4 rounded-panel border border-danger/25 bg-danger-soft p-3 text-sm text-danger"
+              >
+                {deleteAccountError}
+              </p>
+            )}
+
+            <div className="mt-5 grid grid-cols-[2fr_3fr] gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                disabled={deletingAccount}
+                onClick={closeDeleteAccountDialog}
+                className="min-h-11 px-2 text-sm"
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                size="lg"
+                disabled={
+                  deletingAccount ||
+                  !deleteAcknowledged ||
+                  deleteConfirmText.trim() !== "XOA TAI KHOAN" ||
+                  !deleteEmail.trim()
+                }
+                aria-busy={deletingAccount}
+                onClick={() => void handleConfirmDeleteAccount()}
+                className="min-h-11 px-2 text-sm bg-danger-action text-white hover:bg-danger-action-hover"
+              >
+                {deletingAccount ? "Đang xóa…" : "Xóa vĩnh viễn"}
               </Button>
             </div>
           </AppDialog>

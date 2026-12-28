@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { NavScreen } from "../components/AppHeader";
 import { AboutSourcesSection } from "../components/AboutSourcesSection";
+import { LegalDocumentsSection } from "../components/LegalDocumentsSection";
 
 type AboutScreenProps = {
   onNavigate: (screen: NavScreen) => void;
@@ -69,7 +70,7 @@ const EXPLORATIONS: ExplorationItem[] = [
   {
     title: "Xin Xăm & Xin Keo Âm Dương",
     badge: "Chiêm nghiệm cổ truyền",
-    description: "Mô phỏng phép xin keo dân gian cùng 100 quẻ Quan Âm và Quan Thánh nguyên tác, đối chiếu chữ Hán và ý nghĩa nhân văn.",
+    description: "Mô phỏng phép xin keo dân gian cùng thư viện quẻ xăm chiêm nghiệm văn hóa theo từng đợt biên tập và thẩm định.",
     screen: "xinxam",
     icon: Compass,
     accentClass: "from-blue-500/15 to-indigo-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20",
@@ -97,7 +98,7 @@ const CORE_PILLARS = [
     badge: "Lễ bạc lòng thành",
     icon: Heart,
     description:
-      "Kế thừa triết lý ngàn đời của người Việt: Sự hiếu kính tổ tiên và lòng hướng thiện quý giá hơn vạn mâm cao cỗ đầy. Dự án đề cao lối sống thanh tịnh, giản dị, tri ân nguồn cội và không thương mại hóa tâm linh.",
+      "Kế thừa triết lý ngàn đời của người Việt: Sự hiếu kính tổ tiên và lòng hướng thiện quý giá hơn vạn mâm cao cỗ đầy. Dự án đề cao lối sống thanh tịnh, giản dị, tri ân nguồn cội và minh bạch về các gói dịch vụ tùy chọn.",
   },
   {
     title: "Nhịp Cầu Công Nghệ",
@@ -110,9 +111,9 @@ const CORE_PILLARS = [
 
 const VALUE_STATS = [
   { value: "3 Miền", label: "Kiến trúc thờ tự & Bản sắc văn hóa", icon: MapPin },
-  { value: "100 Quẻ", label: "Quan Âm & Quan Thánh khảo dị cổ bản", icon: Scroll },
+  { value: "Quẻ Xăm", label: "Thư viện chiêm nghiệm văn hóa đang kiểm duyệt", icon: Scroll },
   { value: "24 Tiết khí", label: "Thuật toán thiên văn chuẩn UTC+7", icon: SunMedium },
-  { value: "100%", label: "Phi thương mại hóa & Hướng thiện", icon: ShieldCheck },
+  { value: "Minh bạch", label: "Hướng thiện & rõ ràng quyền lợi miễn phí / trả phí", icon: ShieldCheck },
 ];
 
 export const AboutScreen: React.FC<AboutScreenProps> = ({ onNavigate }) => (
@@ -316,6 +317,9 @@ export const AboutScreen: React.FC<AboutScreenProps> = ({ onNavigate }) => (
 
       {/* ACADEMIC & CULTURAL CITATIONS */}
       <AboutSourcesSection />
+
+      {/* PRIVACY POLICY & TERMS OF USE */}
+      <LegalDocumentsSection />
 
       {/* OUTRO CALL TO ACTION BANNER */}
       <section className="relative overflow-hidden rounded-3xl border border-amber-600/30 bg-gradient-to-r from-amber-700/10 via-surface to-red-700/10 p-8 sm:p-12 text-center shadow-md">

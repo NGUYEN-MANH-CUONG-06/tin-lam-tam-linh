@@ -39,6 +39,9 @@ async function processOne(db,row,env,send){
       data:{claimed_until:new Date(Date.now()+120000)}});
     if(!lock.count)return;
     const result=await deliver(db,id,sub.id,env,send);
+    if(result==="expired"){
+      await db.push_subscriptions.deleteMany?.({where:{id:sub.id,user_id}}).catch(()=>{});
+    }
     devices[sub.id]=outcome(last,result);
     const saved=await db.notifications.updateMany({where,data:{data:{...data,pushV1:{devices}}}});
     if(!saved.count)return;

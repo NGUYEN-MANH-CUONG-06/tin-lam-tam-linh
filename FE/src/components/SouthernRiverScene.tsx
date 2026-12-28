@@ -919,7 +919,7 @@ export function SouthernRiverScene({
       },
       undefined,
       () => {
-        setError("ChÆ°a táº£i Ä‘Æ°á»£c mÃ´ hÃ¬nh thuyá»n. HÃ£y táº£i láº¡i trang Ä‘á»ƒ thá»­ láº¡i.");
+        setError("Chưa tải được mô hình thuyền. Hãy tải lại trang để thử lại.");
         boatAssetSettled = true;
         updateSceneReady();
       },
@@ -1755,7 +1755,7 @@ export function SouthernRiverScene({
       },
       undefined,
       () => {
-        setError("ChÆ°a táº£i Ä‘Æ°á»£c mÃ´ hÃ¬nh hoa sen. HÃ£y táº£i láº¡i trang Ä‘á»ƒ thá»­ láº¡i.");
+        setError("Chưa tải được mô hình hoa sen. Hãy tải lại trang để thử lại.");
         lotusAssetSettled = true;
         updateSceneReady();
       },

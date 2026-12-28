@@ -22,6 +22,7 @@ import {
 import { Button } from "@/src/components/ui/button";
 import { Badge } from "@/src/components/ui/badge";
 import { Textarea } from "@/src/components/ui/textarea";
+import { SceneErrorBoundary } from "../components/SceneErrorBoundary";
 import { useJadeDecoration } from "../hooks/useJadeDecoration";
 import {
   JadeDecorationControl,
@@ -396,26 +397,28 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
             className="lg:col-span-7 xl:col-span-8 w-full flex flex-col lg:sticky lg:top-3 z-10"
           >
             <div className="h-[380px] sm:h-[440px] lg:h-[510px] xl:h-[540px] w-full">
-              <Suspense
-                fallback={
-                  <div
-                    role="status"
-                    className="rounded-2xl border border-line bg-surface p-12 text-center shadow-xs flex flex-col items-center justify-center h-full min-h-[360px]"
-                  >
-                    <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-amber-600 border-t-transparent" />
-                    <p className="text-sm font-medium text-stone-600 dark:text-stone-300">
-                      Đang chuẩn bị không gian bàn thờ gia tiên…
-                    </p>
-                  </div>
-                }
-              >
-                <SanctuaryScene
-                  decorations={activeSceneDecorations}
-                  triggerIncense={incenseTrigger}
-                  musicPlaying={musicPlaying}
-                  onToggleMusic={toggleMusic}
-                />
-              </Suspense>
+              <SceneErrorBoundary title="Không gian bàn thờ 3D tạm gián đoạn">
+                <Suspense
+                  fallback={
+                    <div
+                      role="status"
+                      className="rounded-2xl border border-line bg-surface p-12 text-center shadow-xs flex flex-col items-center justify-center h-full min-h-[360px]"
+                    >
+                      <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-amber-600 border-t-transparent" />
+                      <p className="text-sm font-medium text-stone-600 dark:text-stone-300">
+                        Đang chuẩn bị không gian bàn thờ gia tiên…
+                      </p>
+                    </div>
+                  }
+                >
+                  <SanctuaryScene
+                    decorations={activeSceneDecorations}
+                    triggerIncense={incenseTrigger}
+                    musicPlaying={musicPlaying}
+                    onToggleMusic={toggleMusic}
+                  />
+                </Suspense>
+              </SceneErrorBoundary>
             </div>
           </section>
 

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { castDemoKeo } from "../src/data/xinKeoAlgorithm.mjs";
+import { getXinKeoOutcomeCatalog } from "../src/data/xinKeoOutcomeCatalog.ts";
 
 test("demo xin keo resolves the four independent side combinations", () => {
   const sequence = (...bits) => {
@@ -36,5 +37,23 @@ test("demo xin keo simulation follows the two-fair-side model", () => {
   assert.ok(counts.sacred / sampleCount > 0.48 && counts.sacred / sampleCount < 0.52);
   assert.ok(counts.laughing / sampleCount > 0.23 && counts.laughing / sampleCount < 0.27);
   assert.ok(counts.negative / sampleCount > 0.23 && counts.negative / sampleCount < 0.27);
+});
+
+test("getXinKeoOutcomeCatalog returns all three canonical outcomes", () => {
+  const outcomes = getXinKeoOutcomeCatalog();
+  assert.equal(outcomes.length, 3);
+  assert.deepEqual(
+    outcomes.map((item) => item.result),
+    ["YES", "UNCLEAR", "NO"],
+  );
+  assert.deepEqual(
+    outcomes.map((item) => item.type),
+    ["nhat-am-nhat-duong", "nhi-duong", "nhi-am"],
+  );
+  for (const outcome of outcomes) {
+    assert.ok(outcome.title.trim().length > 0);
+    assert.ok(outcome.meaning.trim().length > 0);
+    assert.ok(outcome.guidance.trim().length > 0);
+  }
 });
 

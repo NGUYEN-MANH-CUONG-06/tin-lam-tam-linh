@@ -1429,7 +1429,12 @@ export const XinXamScreen: React.FC<XinXamScreenProps> = ({
                 )}
 
                 {currentDrawId && !currentResult.aiExplanation?.content?.trim() &&
-                  canReadDraw(import.meta.env.PROD, isLoggedIn, currentDrawId) &&
+                  canReadDraw(
+                    import.meta.env.PROD,
+                    isLoggedIn,
+                    currentDrawId,
+                    import.meta.env.VITE_READING_AI_ENABLED === "true",
+                  ) &&
                   isSessionCurrent(readingSession) && (
                     <XamReading key={currentDrawId} generation={readingSession} drawId={currentDrawId}
                       topic={currentResult.topic} question={currentResult.reflectionQuestion} />

@@ -29,13 +29,17 @@ function buildCoverage(rows) {
 }
 
 async function list({ q, page, status, mood, contextKey }, client = prisma, actorId = null) {
+  let countWhere = buildWhere({ q, mood, contextKey });
   let where = buildWhere({ q, status, mood, contextKey });
+  let authoredIds = null;
   if (actorId) {
     const authored = await client.admin_audit_logs.findMany({
       where: { actor_id: actorId, target_type: TARGET, action: { in: ["CONTENT_CREATED", "CONTENT_EDITED"] } },
       distinct: ["target_id"], select: { target_id: true },
     });
-    where = { AND: [where, { id: { in: authored.map((row) => row.target_id) } }] };
+    authoredIds = authored.map((row) => row.target_id);
+    countWhere = { AND: [countWhere, { id: { in: authoredIds } }] };
+    where = { AND: [where, { id: { in: authoredIds } }] };
   }
   const [items, total, statuses, allSignals] = await Promise.all([
     client.signals.findMany({
@@ -46,8 +50,8 @@ async function list({ q, page, status, mood, contextKey }, client = prisma, acto
       include: { reviewer: { select: { full_name: true } } },
     }),
     client.signals.count({ where }),
-    client.signals.groupBy({ by: ["editorial_status"], where, _count: { _all: true } }),
-    client.signals.findMany({ where: actorId ? { id: where.AND[1].id } : {}, select: {
+    client.signals.groupBy({ by: ["editorial_status"], where: countWhere, _count: { _all: true } }),
+    client.signals.findMany({ where: authoredIds ? { id: { in: authoredIds } } : {}, select: {
       id: true, source: true, mood: true, context_key: true, title: true,
       category: true, advice: true, region: true, content: true, active: true,
       editorial_status: true, reviewed_by: true, reviewed_at: true,

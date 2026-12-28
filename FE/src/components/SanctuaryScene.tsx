@@ -48,6 +48,10 @@ function playIncenseBellSound() {
     osc2.connect(gain);
     gain.connect(ctx.destination);
 
+    osc1.onended = () => {
+      void ctx.close().catch(() => {});
+    };
+
     osc1.start(now);
     osc2.start(now);
     osc1.stop(now + 2.9);
@@ -248,7 +252,7 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
     let woodMaterialForFallback: THREE.MeshPhysicalMaterial | null = null;
     let doorMaterialForFallback: THREE.MeshPhysicalMaterial | null = null;
     const woodTexture = textureLoader.load(
-      "/textures/altar-walnut-v1.png",
+      "/textures/altar-walnut-v1-q94.webp",
       undefined,
       undefined,
       () => {

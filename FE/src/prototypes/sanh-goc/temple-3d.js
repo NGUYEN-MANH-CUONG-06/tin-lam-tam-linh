@@ -1,7 +1,8 @@
 ﻿import { createRockLod, selectRockRange } from './rock-lod.js';
 import { disposeThreeObjectTree, disposeThreeSceneResources } from './three-resource-utils.js';
 import { getFootPlantingPose, getFootPlantingStep, getHumanFootPose, getHumanUpperPose, getRitualPoseState, getGiftReactionBlend } from './three-gait-utils.js';
-import { getTempleRenderProfile } from './temple-render-quality.js';
+import { getTempleRenderProfile, createAdaptiveQualityGovernor } from './temple-render-quality.js';
+import { getScopedAppearanceKey } from './sanh-account-sync.js';
 
 function reportBootProgress(percent, stage) {
   window.dispatchEvent(new CustomEvent('temple:boot-progress', {
@@ -143,16 +144,31 @@ async function boot() {
     import('three'),
     import('three/addons/utils/BufferGeometryUtils.js')
   ]);
+  let performanceMode = 'auto';
+  try {
+    if (localStorage.getItem('tltl-sanh-perf-mode-v1') === 'saver') {
+      performanceMode = 'saver';
+    }
+  } catch {
+    // Restricted storage falls back to automatic tier selection.
+  }
   const renderProfile = getTempleRenderProfile({
     devicePixelRatio: window.devicePixelRatio || 1,
     deviceMemory: navigator.deviceMemory,
-    hardwareConcurrency: navigator.hardwareConcurrency
+    hardwareConcurrency: navigator.hardwareConcurrency,
+    performanceMode
   });
   const renderer = new THREE.WebGLRenderer({
-    canvas, alpha: false, antialias: true, powerPreference: 'high-performance'
+    canvas,
+    alpha: false,
+    antialias: renderProfile.antialias !== false,
+    powerPreference: 'high-performance'
   });
   renderer.setPixelRatio(renderProfile.pixelRatio);
   renderer.setSize(innerWidth, innerHeight, false);
+  const adaptiveGovernor = createAdaptiveQualityGovernor({
+    initialPixelRatio: renderProfile.pixelRatio
+  });
   renderer.setClearColor(0x160904, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -12488,7 +12504,9 @@ async function boot() {
 
   const dustGeometry = new THREE.BufferGeometry();
 
-  const dustCount = 220;
+  const dustCount = renderProfile.dustCount ?? 220;
+  const dustUpdateStride = renderProfile.dustUpdateStride ?? 1;
+  let dustFrameCounter = 0;
 
   const dustPositions = new Float32Array(dustCount * 3);
   const dustOrigins = new Float32Array(dustCount * 3);
@@ -12824,6 +12842,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
   // ===== TỦ ĐỒ NHÂN VẬT =====
 
   const appearanceKey = 'tltl-avatar-v1';
+  let activeAppearanceKey = appearanceKey;
   const hairChoices = ['long', 'short', 'bun'];
   const robePalettes = {
     male: [
@@ -13126,13 +13145,42 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     appearance = { ...draftAppearance };
 
     try {
-      localStorage.setItem(appearanceKey, JSON.stringify(appearance));
+      localStorage.setItem(activeAppearanceKey, JSON.stringify(appearance));
     } catch (error) {
       console.warn('[Temple3D] Diện mạo được dùng trong phiên này.', error);
     }
 
     closeWardrobe();
   };
+
+  function onAccountSynced(event) {
+    const email = event?.detail?.email;
+    const nextKey = getScopedAppearanceKey(email);
+    activeAppearanceKey = nextKey;
+    if (isDressing || guestOffering || activeSeat) return;
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(nextKey) || 'null');
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+        const nextLook = { ...appearance };
+        if (saved.model === 'male' || saved.model === 'original') {
+          nextLook.model = saved.model;
+        }
+        if (hairChoices.includes(saved.hair)) {
+          nextLook.hair = saved.hair;
+        }
+        if (colorChoices.includes(saved.color)) {
+          nextLook.color = saved.color;
+        }
+        fitLookToModel(nextLook);
+        appearance = nextLook;
+        applyAppearance(appearance);
+      }
+    } catch (error) {
+      console.warn('[Temple3D] Không thể đồng bộ diện mạo theo tài khoản:', error);
+    }
+  }
+  window.addEventListener('temple:account-synced', onAccountSynced);
 
   cancelAppearanceBtn.onclick = () => {
     applyAppearance(appearance);
@@ -16010,28 +16058,31 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     // Chuyển động ánh nắng buổi sáng
     rayTime.value = dustTime;
 
-    for (let i = 0; i < dustCount; i++) {
-      const j = i * 3;
+    dustFrameCounter += 1;
+    if (dustFrameCounter % dustUpdateStride === 0) {
+      for (let i = 0; i < dustCount; i++) {
+        const j = i * 3;
 
-      const phase = dustPhases[i];
-      const speed = dustSpeeds[i];
-      const t = dustTime * speed;
+        const phase = dustPhases[i];
+        const speed = dustSpeeds[i];
+        const t = dustTime * speed;
 
-      dustPositions[j] =
-        dustOrigins[j] +
-        Math.sin(t + phase) * 0.25 +
-        Math.cos(t * 0.43 + phase) * 0.12;
+        dustPositions[j] =
+          dustOrigins[j] +
+          Math.sin(t + phase) * 0.25 +
+          Math.cos(t * 0.43 + phase) * 0.12;
 
-      dustPositions[j + 1] =
-        dustOrigins[j + 1] +
-        Math.sin(t * 0.67 + phase) * 0.32;
+        dustPositions[j + 1] =
+          dustOrigins[j + 1] +
+          Math.sin(t * 0.67 + phase) * 0.32;
 
-      dustPositions[j + 2] =
-        dustOrigins[j + 2] +
-        Math.cos(t * 0.72 + phase) * 0.19;
+        dustPositions[j + 2] =
+          dustOrigins[j + 2] +
+          Math.cos(t * 0.72 + phase) * 0.19;
+      }
+
+      dustGeometry.attributes.position.needsUpdate = true;
     }
-
-    dustGeometry.attributes.position.needsUpdate = true;
 
     for (let i = effects.length - 1; i >= 0; i--) {
       const effect = effects[i]; effect.elapsed += dt;
@@ -16056,6 +16107,11 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     ));
     if (refreshShadow) renderer.shadowMap.needsUpdate = true;
     if (statsEnabled && (refreshShadow || renderer.shadowMap.needsUpdate)) shadowRefreshes++;
+    const adapt = adaptiveGovernor.recordFrame(now);
+    if (adapt.changed) {
+      renderer.setPixelRatio(adapt.pixelRatio);
+      renderer.setSize(innerWidth, innerHeight, false);
+    }
     renderer.render(scene, camera);
     if (statsEnabled) measuredFrames++;
     if (statsEnabled && now - lastStatsAt >= 5000) {
@@ -16091,6 +16147,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     lastFrame = lastStatsAt = measuredFrames = shadowRefreshes = 0;
+    adaptiveGovernor.reset();
     shadowDue = createShadowClock(balancedShadows);
     onWindowBlur();
   }
@@ -16103,6 +16160,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     window.removeEventListener('temple:gift-action', onTempleGiftAction);
     window.removeEventListener('temple:gift-reaction', onTempleGiftReaction);
     window.removeEventListener('temple:teleport', onTeleportEvent);
+    window.removeEventListener('temple:account-synced', onAccountSynced);
     window.removeEventListener('keydown', onEscapeWardrobeKeyDown);
     window.removeEventListener('keydown', onWalkKeyDown);
     window.removeEventListener('keyup', onWalkKeyUp);
@@ -16130,6 +16188,12 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
       world.remove(effect.object);
       disposeThreeObjectTree(effect.object);
     }
+    for (const entry of avatarCache.values()) {
+      if (entry && entry !== guestBody && entry.root) {
+        disposeThreeSceneResources(entry.root);
+      }
+    }
+    avatarCache.clear();
     gardenView?.dispose();
     disposeThreeSceneResources(scene);
     renderer.dispose();
@@ -16153,7 +16217,9 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     canvas.hidden = true;
     stage.classList.remove('temple-3d-mode');
     window.__TEMPLE_3D_READY__ = false;
-    window.dispatchEvent(new Event('temple:3d-unavailable'));
+    window.dispatchEvent(new CustomEvent('temple:3d-unavailable', {
+      detail: { reason: 'context-lost' }
+    }));
   });
   window.addEventListener('pagehide', event => {
     pagePaused = true;
