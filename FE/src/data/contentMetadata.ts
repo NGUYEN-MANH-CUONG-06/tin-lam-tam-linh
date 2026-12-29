@@ -37,7 +37,7 @@ export interface ContentMetadata {
 
   // Chỉ xác nhận quyền sử dụng khi hồ sơ quyền đã được đối chiếu.
   usageRights?: {
-    status: "confirmed" | "public-domain" | "permission-required" | "unknown";
+    status: "confirmed" | "public-domain" | "group-authored" | "permission-required" | "unknown";
     note: string;
   };
 

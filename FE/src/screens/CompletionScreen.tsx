@@ -119,7 +119,7 @@ export const CompletionScreen: React.FC<CompletionScreenProps> = ({
               <p className="m-0 mt-1.5">{signal.poem.line2}”</p>
             </blockquote>
 
-            {signal.poem.subtext && (
+            {signal.poem.subtext && !/bản nháp|draft|mẫu biên tập/i.test(signal.poem.subtext) && (
               <p className="mt-3 text-xs sm:text-sm text-muted/80 italic m-0">
                 {signal.poem.subtext}
               </p>

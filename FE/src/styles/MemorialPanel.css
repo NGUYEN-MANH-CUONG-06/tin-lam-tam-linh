@@ -1,68 +1,390 @@
-.mem{--wine:#93212b;--gold:#b8925050;padding:clamp(16px,3vw,25px);font-size:14px;overflow-wrap:anywhere}
-.dark .mem{--wine:#ffa69d;color-scheme:dark}
-.mem h2,.mem h3{font-size:20px;font-weight:700;line-height:1.35}
-.mem h2,.mem button,.mem-actions,.mem-row,.mem .mem-check{display:flex;align-items:center;gap:9px}
-.mem h2 svg,.mem b,.mem summary,.mem [role=alert],.mem .mem-error{color:var(--wine)}
-.mem-row{justify-content:space-between;flex-wrap:wrap;gap:14px}
-.mem-row>div{min-width:0}
-.mem p,.mem details{font-size:13px;line-height:1.6;opacity:.84;margin:5px 0}
-.mem button,.mem .mem-check{border:1px solid var(--gold);border-radius:11px;padding:9px 14px;min-height:44px;cursor:pointer;justify-content:center;font-weight:600}
-.mem button:hover,.mem button[aria-pressed=true]{outline:1px solid var(--wine);color:var(--wine);background:#bc823316}
-.mem button.mem-main{background:linear-gradient(130deg,#a72c2b,#831a23);color:white}
-.mem button:disabled{opacity:.6;cursor:wait}
-.mem article,.mem-foot{margin-top:15px;border-top:1px solid var(--gold);padding-top:15px}
-.mem .mem-foot button{border:0;color:var(--wine);padding:4px}
-.mem dialog{position:fixed;inset:0;margin:auto;width:min(490px,calc(100vw - 24px));max-height:92dvh;border-radius:22px;border:1px solid var(--gold);padding:0;overscroll-behavior:contain}
-.mem dialog::backdrop{background:#20141099}
-body:has(.mem dialog[open]){overflow:hidden}
-.mem form{padding:clamp(14px,3vw,24px)}
-.mem fieldset{display:grid;gap:12px;margin:12px 0;min-width:0}
-.mem label{font-weight:600;display:block;min-width:0}
-.mem input:not([type=checkbox]),.mem textarea,.mem select{display:block;width:100%;min-width:0;box-sizing:border-box;font-size:16px;font-weight:400;border:1px solid var(--gold);background:#b8925009;border-radius:10px;padding:8px;margin-top:4px;min-height:44px}
-.mem .mem-check{justify-content:start;font-size:13px;padding:7px}
-.mem input[type=checkbox]{accent-color:#941e27;flex:none;width:16px;height:16px}
-.mem-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.mem form>.mem-actions{position:sticky;bottom:0;background:inherit;padding:9px 0;justify-content:end}
-.mem form{background:inherit}
-.mem summary{cursor:pointer}
-@media(max-width:540px){.mem button.mem-main,.mem article .mem-actions,.mem article button{flex:1}.mem>.mem-row:first-child .mem-main{flex-basis:100%}.mem .mem-foot{gap:0}.mem .mem-foot p{flex:1}.mem h2{font-size:18px}}
-.mem dialog form{display:flex;flex-direction:column;max-height:90dvh;gap:8px;overflow:auto}
-.mem dialog fieldset{display:flex;flex-direction:column;overflow-y:auto;min-height:0;margin:0 -5px;padding:4px 5px 12px;scroll-padding:8px}
-.mem dialog fieldset>*{flex:none}
-.mem dialog form>.mem-actions{position:static;padding:0}
-.mem dialog form>.mem-row{flex-wrap:nowrap}
-.mem dialog [role=alert]{color:var(--wine);opacity:1}
-@media(max-height:470px){.mem dialog fieldset{overflow:visible;flex:none}}
-.mem .mem-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px;margin:0 -4px}
-.mem dialog .mem-scroll fieldset{overflow:visible;margin:0;padding:0}
-.mem dialog form>.mem-actions{border-top:1px solid var(--gold);padding-top:10px}
-@media(max-height:470px){.mem .mem-scroll{overflow:visible;flex:none}}
+.mem {
+  --wine: var(--ui-accent);
+  --gold: var(--ui-line);
+  --mem-hover: color-mix(in srgb, var(--ui-gold) 12%, transparent);
+  padding: clamp(18px, 3vw, 26px);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dark .mem {
+  color-scheme: dark;
+}
+.mem h2,
+.mem h3 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.mem h2,
+.mem button,
+.mem-actions,
+.mem-row,
+.mem .mem-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.mem h2 svg,
+.mem b,
+.mem summary,
+.mem [role="alert"],
+.mem .mem-error {
+  color: var(--wine);
+}
+.mem-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.mem-row > div {
+  min-width: 0;
+}
+.mem p,
+.mem details {
+  font-size: 13px;
+  line-height: 1.6;
+  opacity: 0.88;
+  margin: 5px 0;
+}
+.mem button,
+.mem .mem-check {
+  border: 1px solid var(--gold);
+  border-radius: 11px;
+  padding: 9px 14px;
+  min-height: 44px;
+  cursor: pointer;
+  justify-content: center;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.mem button:hover,
+.mem button[aria-pressed="true"] {
+  outline: 1px solid var(--wine);
+  color: var(--wine);
+  background: var(--mem-hover);
+}
+.mem button.mem-main {
+  background: var(--ui-action);
+  border-color: var(--ui-action);
+  color: #fffaf5;
+}
+.mem button.mem-main:hover {
+  background: var(--ui-action-hover);
+  border-color: var(--ui-action-hover);
+  color: #fffaf5;
+  outline: none;
+}
+.mem button.mem-danger {
+  background: var(--ui-danger-action);
+  border-color: var(--ui-danger-action);
+  color: #fffaf5;
+}
+.mem button.mem-danger:hover {
+  background: var(--ui-danger-action-hover);
+  border-color: var(--ui-danger-action-hover);
+  color: #fffaf5;
+  outline: none;
+}
+.mem button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.mem article,
+.mem-foot {
+  margin-top: 15px;
+  border-top: 1px solid var(--gold);
+  padding-top: 15px;
+}
+.mem .mem-foot button {
+  border: 0;
+  color: var(--wine);
+  padding: 4px;
+}
+.mem dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(490px, calc(100vw - 24px));
+  max-height: 92dvh;
+  border-radius: 22px;
+  border: 1px solid var(--gold);
+  padding: 0;
+  overscroll-behavior: contain;
+}
+.mem dialog::backdrop {
+  background: rgba(21, 18, 20, 0.62);
+  backdrop-filter: blur(2px);
+}
+body:has(.mem dialog[open]) {
+  overflow: hidden;
+}
+.mem form {
+  padding: clamp(14px, 3vw, 24px);
+}
+.mem fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  min-width: 0;
+}
+.mem label {
+  font-weight: 600;
+  display: block;
+  min-width: 0;
+}
+.mem input:not([type="checkbox"]),
+.mem textarea,
+.mem select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 16px;
+  font-weight: 400;
+  border: 1px solid var(--gold);
+  background: var(--ui-surface-soft);
+  border-radius: 10px;
+  padding: 8px;
+  margin-top: 4px;
+  min-height: 44px;
+}
+.mem .mem-check {
+  justify-content: start;
+  font-size: 13px;
+  padding: 7px;
+}
+.mem input[type="checkbox"] {
+  accent-color: var(--ui-action);
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.mem-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.mem form > .mem-actions {
+  position: sticky;
+  bottom: 0;
+  background: inherit;
+  padding: 9px 0;
+  justify-content: end;
+}
+.mem form {
+  background: inherit;
+}
+.mem summary {
+  cursor: pointer;
+}
+@media (max-width: 540px) {
+  .mem button.mem-main,
+  .mem article .mem-actions,
+  .mem article button {
+    flex: 1;
+  }
+  .mem > .mem-row:first-child .mem-main {
+    flex-basis: 100%;
+  }
+  .mem .mem-foot {
+    gap: 0;
+  }
+  .mem .mem-foot p {
+    flex: 1;
+  }
+  .mem h2 {
+    font-size: 18px;
+  }
+}
+.mem dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: 90dvh;
+  gap: 8px;
+  overflow: auto;
+}
+.mem dialog fieldset {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0 -5px;
+  padding: 4px 5px 12px;
+  scroll-padding: 8px;
+}
+.mem dialog fieldset > * {
+  flex: none;
+}
+.mem dialog form > .mem-actions {
+  position: static;
+  padding: 0;
+}
+.mem dialog form > .mem-row {
+  flex-wrap: nowrap;
+}
+.mem dialog [role="alert"] {
+  color: var(--ui-danger);
+  opacity: 1;
+}
+@media (max-height: 470px) {
+  .mem dialog fieldset {
+    overflow: visible;
+    flex: none;
+  }
+}
+.mem .mem-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  margin: 0 -4px;
+}
+.mem dialog .mem-scroll fieldset {
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+}
+.mem dialog form > .mem-actions {
+  border-top: 1px solid var(--gold);
+  padding-top: 10px;
+}
+@media (max-height: 470px) {
+  .mem .mem-scroll {
+    overflow: visible;
+    flex: none;
+  }
+}
 
-.mem .mem-success:not(:empty){color:#246341;margin-top:10px;font-weight:600}
-.dark .mem .mem-success{color:#92dfb5}
-.mem .mem-notice{margin:0;padding:9px 12px;border-radius:10px;background:#b892501c;opacity:1;line-height:1.45}
-.mem-group{display:flex;flex-direction:column;gap:12px;min-width:0}
-.mem-time{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
-.mem-time select{text-align:center}
-.mem-group [role=group]{font-weight:600}
-.mem .mem-empty{margin-top:16px;padding:16px;border:1px dashed var(--gold);border-radius:16px}
-.mem .mem-next{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0;font-variant-numeric:tabular-nums}
-.mem .mem-next b{padding:4px 10px;border-radius:12px;background:#bc823319}
-.mem article>div:first-child{flex:1 1 260px;max-width:100%}
-.mem article .mem-note{white-space:pre-wrap}
-.mem article summary{cursor:pointer;padding:10px 0}
-.mem .mem-foot button{min-width:72px}
-@media(max-width:540px){
- .mem article.mem-row{align-items:stretch;flex-direction:column;gap:6px}
- .mem article.mem-row>div{flex:0 0 auto;width:100%}
- .mem article button{min-width:0}
- .mem .mem-foot p{min-width:0}
+.mem .mem-success:not(:empty) {
+  color: var(--ui-success);
+  margin-top: 10px;
+  font-weight: 600;
 }
-@media(min-width:800px){
- .mem dialog[data-editor=true]{width:min(820px,calc(100vw - 48px))}
- .mem dialog .mem-scroll fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
- .mem-group+.mem-group{padding-left:22px;border-left:1px solid var(--gold)}
+.mem .mem-notice {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--ui-gold-soft);
+  color: var(--ui-ink);
+  opacity: 1;
+  line-height: 1.45;
 }
-@media(max-height:550px){
- .mem dialog .mem-scroll{overflow:visible;flex:none}
+.mem .mem-discard-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ui-danger) 35%, var(--ui-line));
+  background: var(--ui-danger-soft);
+  color: var(--ui-ink);
+}
+.mem .mem-discard-confirm p {
+  margin: 0;
+  flex: 1 1 200px;
+  color: var(--ui-ink);
+  font-weight: 600;
+  opacity: 1;
+}
+.mem .mem-discard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mem .mem-discard-actions button {
+  min-height: 2.25rem;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.mem-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.mem-time {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.mem-time select {
+  text-align: center;
+}
+.mem-group [role="group"] {
+  font-weight: 600;
+}
+.mem .mem-empty {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px dashed var(--gold);
+  border-radius: 16px;
+}
+.mem .mem-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.mem .mem-next b {
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+.mem article > div:first-child {
+  flex: 1 1 260px;
+  max-width: 100%;
+}
+.mem article .mem-note {
+  white-space: pre-wrap;
+}
+.mem article summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.mem .mem-foot button {
+  min-width: 72px;
+}
+@media (max-width: 540px) {
+  .mem article.mem-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mem article.mem-row > div {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .mem article button {
+    min-width: 0;
+  }
+  .mem .mem-foot p {
+    min-width: 0;
+  }
+}
+@media (min-width: 800px) {
+  .mem dialog[data-editor="true"] {
+    width: min(820px, calc(100vw - 48px));
+  }
+  .mem dialog .mem-scroll fieldset {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .mem-group + .mem-group {
+    padding-left: 22px;
+    border-left: 1px solid var(--gold);
+  }
+}
+@media (max-height: 550px) {
+  .mem dialog .mem-scroll {
+    overflow: visible;
+    flex: none;
+  }
 }

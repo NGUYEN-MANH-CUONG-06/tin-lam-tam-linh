@@ -6,33 +6,42 @@ import React, {
   useRef,
   useState,
 } from "react";
+import "../styles/AncestorAltarScreen.css";
 import {
-  ArrowLeft,
-  CheckCircle2,
-  Landmark,
-  Send,
-  Sparkles,
-  RotateCcw,
-  Clock,
-  ShieldCheck,
-  Heart,
   AlertCircle,
-  HelpCircle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Heart,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
 } from "lucide-react";
-import { Button } from "@/src/components/ui/button";
-import { Badge } from "@/src/components/ui/badge";
-import { Textarea } from "@/src/components/ui/textarea";
 import { SceneErrorBoundary } from "../components/SceneErrorBoundary";
+import { SchoolSupportNotice } from "../components/SchoolSupportNotice";
 import { useJadeDecoration } from "../hooks/useJadeDecoration";
 import {
   JadeDecorationControl,
   MAIN_OFFERING_CATALOG,
-  DECORATION_CATALOG,
   type OfferingCardItem,
 } from "../components/JadeDecorationControl";
 import type { DecorationId } from "../components/createDigitalDecoration";
+import {
+  ANCESTOR_TRIBUTE_SUGGESTIONS,
+  formatAltarOfferingSummary,
+  formatAltarShareText,
+  mergeRecentAltarPrayers,
+  type AltarDisplayPrayer,
+  type SavedAltarWish,
+} from "../data/ancestorAltarData";
 
 const ALL_OFFERINGS: OfferingCardItem[] = [...MAIN_OFFERING_CATALOG];
+const OFFERING_NAME_BY_CODE: Record<string, string> = Object.fromEntries(
+  ALL_OFFERINGS.map((item) => [item.code, item.name]),
+);
 
 const SanctuaryScene = lazy(() =>
   import("../components/SanctuaryScene").then((module) => ({
@@ -43,6 +52,9 @@ const SanctuaryScene = lazy(() =>
 interface AncestorAltarScreenProps {
   currentUserEmail?: string;
   onBack: () => void;
+  onGoToMembership?: () => void;
+  onGoToDiary?: () => void;
+  savedTributes?: ReadonlyArray<SavedAltarWish>;
   isLoggedIn: boolean;
   onSaveTribute: (content: string, requestId: string) => boolean | Promise<boolean>;
   initialCodes?: string[];
@@ -52,13 +64,6 @@ interface AncestorAltarScreenProps {
   onDraftChange?: (content: string | null, codes: string[], requestId?: string) => void;
 }
 
-interface SubmittedPrayer {
-  id: string;
-  content: string;
-  offeringName: string;
-  submittedAt: Date;
-}
-
 const sceneIds: Record<string, DecorationId | null> = {
   BOILED_CHICKEN: "boiled-chicken",
   STICKY_RICE: "sticky-rice",
@@ -66,28 +71,12 @@ const sceneIds: Record<string, DecorationId | null> = {
   FRUIT_PLATE: "fruit-plate",
 };
 
-const TRIBUTE_SUGGESTIONS = [
-  {
-    label: "Nhớ ông bà",
-    text: "Con kính nhớ công ơn dưỡng dục sinh thành của ông bà tổ tiên. Nguyện sống trọn đạo, gìn giữ nếp nhà thảo thơm.",
-  },
-  {
-    label: "Gia đình bình an",
-    text: "Cúi xin tiên tổ chở che cho gia đạo thuận hòa, trong ấm ngoài êm, mẹ cha mạnh khỏe, cháu con an vui.",
-  },
-  {
-    label: "Một lời cảm ơn",
-    text: "Hôm nay lòng con lắng lại, thành tâm gửi nén tâm nhang tri ân cội nguồn đã cho con hình hài và cuộc sống hôm nay.",
-  },
-  {
-    label: "Mùa thi & Vượt khó",
-    text: "Con cúi xin ông bà tổ tiên độ trì cho con vững tâm bền chí, trí tuệ hanh thông, vượt qua kỳ thi và thử thách sắp tới.",
-  },
-];
-
 export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
   currentUserEmail,
   onBack,
+  onGoToMembership,
+  onGoToDiary,
+  savedTributes = [],
   isLoggedIn,
   onSaveTribute,
   initialContent = "",
@@ -102,6 +91,20 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
   const [resumedSave] = useState(() => pendingSaveResult);
   const [isSubmitting, setIsSubmitting] = useState(Boolean(resumedSave));
   const [slowSubmission, setSlowSubmission] = useState(false);
+  const [confirmingClearTribute, setConfirmingClearTribute] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">(
+    "idle",
+  );
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!isSubmitting) {
       setSlowSubmission(false);
@@ -110,11 +113,13 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
     const timer = window.setTimeout(() => setSlowSubmission(true), 5000);
     return () => window.clearTimeout(timer);
   }, [isSubmitting]);
+
   const [saveError, setSaveError] = useState("");
   const [itemError, setItemError] = useState("");
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [incenseTrigger, setIncenseTrigger] = useState(0);
-  const [recentPrayers, setRecentPrayers] = useState<SubmittedPrayer[]>([]);
+  const [sessionPrayers, setSessionPrayers] = useState<AltarDisplayPrayer[]>([]);
+  const [submittedAt, setSubmittedAt] = useState<Date | null>(null);
   const [pendingSuggestion, setPendingSuggestion] = useState<string | null>(
     null,
   );
@@ -123,42 +128,82 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
   const jadeDecoration = useJadeDecoration(currentUserEmail);
   const offeringLock = useRef(false);
   const altarActive = useRef(false);
+  const equippedHydratedRef = useRef(false);
+
   React.useLayoutEffect(() => {
     altarActive.current = true;
-    return () => { altarActive.current = false; };
+    return () => {
+      altarActive.current = false;
+    };
   }, []);
 
-  // Danh sách các mã lễ vật đang được chọn xem trước trên bàn thờ 3D (mặc định trống thanh tịnh khi mới vào)
-  const [selectedCodes, setSelectedCodes] = useState<string[]>(() => initialCodes);
-  const tributeAttempt = useRef(initialRequestId
-    ? { text: initialContent.trim(), id: initialRequestId } : null);
+  // Danh sách lễ vật đang chọn xem trước trên bàn thờ 3D (0 món = bàn thờ thanh tịnh)
+  const [selectedCodes, setSelectedCodes] = useState<string[]>(
+    () => initialCodes,
+  );
+  const [placedCodes, setPlacedCodes] = useState<string[]>([]);
+  const tributeAttempt = useRef(
+    initialRequestId
+      ? { text: initialContent.trim(), id: initialRequestId }
+      : null,
+  );
   const inventoryStarted = useRef(false);
+
+  // Tự đồng bộ trạng thái đĩa gà luộc đã bày từ BE khi mở màn
+  useEffect(() => {
+    if (
+      !equippedHydratedRef.current &&
+      initialCodes.length === 0 &&
+      jadeDecoration.selected === "BOILED_CHICKEN"
+    ) {
+      equippedHydratedRef.current = true;
+      setSelectedCodes((old) =>
+        old.includes("BOILED_CHICKEN") ? old : [...old, "BOILED_CHICKEN"],
+      );
+      setPlacedCodes((old) =>
+        old.includes("BOILED_CHICKEN") ? old : [...old, "BOILED_CHICKEN"],
+      );
+    }
+  }, [initialCodes.length, jadeDecoration.selected]);
+
+  // Gỡ đĩa gà luộc nếu kho không còn vật phẩm sau khi tải xong từ BE
   useEffect(() => {
     if (jadeDecoration.loading) inventoryStarted.current = true;
-    if (inventoryStarted.current && !jadeDecoration.loading && !jadeDecoration.error &&
-        !jadeDecoration.items.some(item => item.code === "BOILED_CHICKEN" && item.quantity > 0)) {
-      setSelectedCodes(old => old.includes("BOILED_CHICKEN")
-        ? old.filter(code => code !== "BOILED_CHICKEN") : old);
+    if (
+      inventoryStarted.current &&
+      !jadeDecoration.loading &&
+      !jadeDecoration.error &&
+      !jadeDecoration.items.some(
+        (item) => item.code === "BOILED_CHICKEN" && item.quantity > 0,
+      )
+    ) {
+      setSelectedCodes((old) =>
+        old.includes("BOILED_CHICKEN")
+          ? old.filter((code) => code !== "BOILED_CHICKEN")
+          : old,
+      );
+      setPlacedCodes((old) =>
+        old.includes("BOILED_CHICKEN")
+          ? old.filter((code) => code !== "BOILED_CHICKEN")
+          : old,
+      );
     }
   }, [jadeDecoration.items, jadeDecoration.loading, jadeDecoration.error]);
 
-  // Danh sách các mã lễ vật đã được dâng lễ thành công
-  const [placedCodes, setPlacedCodes] = useState<string[]>([]);
-
-  // Bật/tắt chọn từng lễ vật (Multi-select)
   const handleToggleCode = (code: string) => {
     setSelectedCodes((prev) =>
       prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
     );
   };
 
-  // Làm mới bàn thờ về thanh tịnh
   const handleClearAltar = () => {
     setSelectedCodes([]);
     setPlacedCodes([]);
+    if (isLoggedIn && jadeDecoration.selected === "BOILED_CHICKEN") {
+      void jadeDecoration.change("");
+    }
   };
 
-  // Map các mã đang chọn sang DecorationId cho Three.js scene
   const activeSceneDecorations: DecorationId[] = useMemo(() => {
     const ids: DecorationId[] = [];
     for (const code of new Set([...placedCodes, ...selectedCodes])) {
@@ -174,42 +219,17 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
       onDraftChange?.(null, []);
       return;
     }
-    if (tributeAttempt.current?.text !== tribute.trim()) tributeAttempt.current = null;
+    if (tributeAttempt.current?.text !== tribute.trim()) {
+      tributeAttempt.current = null;
+    }
     onDraftChange?.(tribute, selectedCodes, tributeAttempt.current?.id);
   }, [tribute, submitted, selectedCodes, onDraftChange]);
 
-  // Audio background manager
+  // Chỉ phát nhạc nền khi người dùng chủ động bấm nút "Bật nhạc"
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
-
-    let disposed = false;
-    audio.volume = 0.2;
-
-    const playBackgroundMusic = async () => {
-      try {
-        await audio.play();
-        if (!disposed) setMusicPlaying(true);
-      } catch {
-        if (!disposed) setMusicPlaying(false);
-      }
-    };
-
-    void playBackgroundMusic();
-
-    const resumeOnGesture = (event: Event) => {
-      const target = event.target;
-      if (target instanceof Element && target.closest("[data-audio-toggle]")) {
-        return;
-      }
-      if (audio.paused) void playBackgroundMusic();
-    };
-    document.addEventListener("pointerdown", resumeOnGesture, { once: true });
-
     return () => {
-      disposed = true;
-      document.removeEventListener("pointerdown", resumeOnGesture);
-      audio.pause();
+      audio?.pause();
     };
   }, []);
 
@@ -224,6 +244,7 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
     }
 
     try {
+      audio.volume = 0.25;
       await audio.play();
       setMusicPlaying(true);
     } catch {
@@ -231,9 +252,9 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
     }
   };
 
-  // Quick suggestion handler with safe confirmation when content exists
   const handleApplySuggestion = (text: string) => {
     if (isSubmitting) return;
+    setConfirmingClearTribute(false);
     const current = tribute.trim();
     if (current && current !== text) {
       setPendingSuggestion(text);
@@ -256,74 +277,124 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
     }
   };
 
-  const completeTribute = React.useCallback((cleanContent: string, codes: string[]) => {
+  const completeTribute = React.useCallback(
+    (cleanContent: string, codes: string[]) => {
+      const now = new Date();
       setSubmitted(true);
-      // Ghi nhận toàn bộ các món đang chọn thành Đã bày
-      setPlacedCodes(old => Array.from(new Set([...old, ...codes])));
+      setSubmittedAt(now);
+      setConfirmingClearTribute(false);
+      if (codes.length > 0) {
+        setPlacedCodes((old) => Array.from(new Set([...old, ...codes])));
+      }
       // Kích hoạt thắp hương lòng & chuông ngân 3D
       setIncenseTrigger((prev) => prev + 1);
 
-      const offeringNames = codes
-        .map((code) => ALL_OFFERINGS.find((o) => o.code === code)?.name)
-        .filter(Boolean)
-        .join(", ");
+      const offeringLabel = formatAltarOfferingSummary(
+        codes,
+        OFFERING_NAME_BY_CODE,
+      );
+      const timeLabel = now.toLocaleTimeString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
 
-      setRecentPrayers((prayers) => [
+      setSessionPrayers((prayers) => [
         {
           id: crypto.randomUUID(),
           content: cleanContent,
-          offeringName: offeringNames || "Lễ vật gia tiên",
-          submittedAt: new Date(),
+          offeringLabel,
+          timeLabel,
+          persisted: isLoggedIn,
         },
         ...prayers,
       ]);
-  }, []);
+    },
+    [isLoggedIn],
+  );
 
-  const originalTribute = useRef({ text: initialContent.trim(), codes: initialCodes });
+  const originalTribute = useRef({
+    text: initialContent.trim(),
+    codes: initialCodes,
+  });
   useEffect(() => {
     if (!resumedSave) return;
     let active = true;
     const finish = (saved: boolean) => {
       if (!active || !altarActive.current) return;
       setIsSubmitting(false);
-      if (saved) completeTribute(originalTribute.current.text, originalTribute.current.codes);
-      else setSaveError("Chưa xác nhận được lời tri ân. Bạn có thể kiểm tra Góc của tôi hoặc thử lại.");
+      if (saved) {
+        completeTribute(
+          originalTribute.current.text,
+          originalTribute.current.codes,
+        );
+      } else {
+        setSaveError(
+          "Chưa xác nhận được lời tri ân. Bạn có thể kiểm tra Góc của tôi hoặc thử lại.",
+        );
+      }
     };
     void resumedSave.then(finish, () => finish(false));
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [resumedSave, completeTribute]);
 
-  // Complete offering and tribute submission
   const handleCompleteOffering = async () => {
     const cleanContent = tribute.trim();
-    if (!cleanContent || isSubmitting || offeringLock.current || pendingSuggestion ||
-        jadeDecoration.busy || jadeDecoration.loading || selectedCodes.length === 0) return;
+    if (
+      !cleanContent ||
+      isSubmitting ||
+      offeringLock.current ||
+      pendingSuggestion ||
+      jadeDecoration.busy ||
+      jadeDecoration.loading
+    ) {
+      return;
+    }
 
     offeringLock.current = true;
     setIsSubmitting(true);
+    setConfirmingClearTribute(false);
     setSaveError("");
     setItemError("");
     try {
       if (selectedCodes.includes("BOILED_CHICKEN")) {
-        const owned = jadeDecoration.items.some(item => item.code === "BOILED_CHICKEN" && item.quantity > 0);
+        const owned = jadeDecoration.items.some(
+          (item) => item.code === "BOILED_CHICKEN" && item.quantity > 0,
+        );
         if (!owned || !(await jadeDecoration.change("BOILED_CHICKEN"))) {
-          if (altarActive.current) setItemError("Chưa xác nhận được đĩa gà. Hãy kiểm tra kho hoặc bỏ chọn món này. Lời tri ân chưa được gửi.");
+          if (altarActive.current) {
+            setItemError(
+              "Chưa xác nhận được đĩa gà. Hãy kiểm tra kho hoặc bỏ chọn món này. Lời tri ân chưa được gửi.",
+            );
+          }
           return;
         }
       }
       if (!altarActive.current) return;
-      const attempt = tributeAttempt.current ?? { text: cleanContent, id: crypto.randomUUID() };
+      const attempt = tributeAttempt.current ?? {
+        text: cleanContent,
+        id: crypto.randomUUID(),
+      };
       tributeAttempt.current = attempt;
       onDraftChange?.(tribute, selectedCodes, attempt.id);
       const saved = await onSaveTribute(cleanContent, attempt.id);
       if (!altarActive.current) return;
       if (saved !== true) {
-        if (isLoggedIn) setSaveError("Chưa xác nhận được lời tri ân. Nội dung vẫn được giữ trên màn hình này.");
+        if (isLoggedIn) {
+          setSaveError(
+            "Chưa xác nhận được lời tri ân. Nội dung vẫn được giữ trên màn hình này.",
+          );
+        }
         return;
       }
       completeTribute(cleanContent, selectedCodes);
     } catch {
-      if (altarActive.current) setSaveError("Nghi thức chưa hoàn tất. Hãy kiểm tra kết nối và thử lại.");
+      if (altarActive.current) {
+        setSaveError(
+          "Nghi thức chưa hoàn tất. Hãy kiểm tra kết nối và thử lại.",
+        );
+      }
     } finally {
       offeringLock.current = false;
       if (altarActive.current) setIsSubmitting(false);
@@ -332,69 +403,103 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
 
   const handleResetForNewTribute = () => {
     setSubmitted(false);
+    setSubmittedAt(null);
     setTribute("");
     setSaveError("");
     setItemError("");
+    setConfirmingClearTribute(false);
   };
 
-  const placedOfferingObjects = ALL_OFFERINGS.filter((o) =>
-    placedCodes.includes(o.code),
+  const currentOfferingSummary = formatAltarOfferingSummary(
+    placedCodes.length > 0 ? placedCodes : selectedCodes,
+    OFFERING_NAME_BY_CODE,
   );
-  const currentOfferingName =
-    placedOfferingObjects.length > 0
-      ? placedOfferingObjects.map((o) => o.name).join(", ")
-      : selectedCodes.length > 0
-        ? selectedCodes
-            .map((c) => ALL_OFFERINGS.find((o) => o.code === c)?.name)
-            .filter(Boolean)
-            .join(", ")
-        : "Chưa bày lễ vật";
+
+  const handleCopyTribute = async () => {
+    if (!tribute.trim()) return;
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(
+        formatAltarShareText({
+          content: tribute,
+          offeringLabel: currentOfferingSummary,
+        }),
+      );
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("error");
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyStatus("idle");
+      copyTimerRef.current = null;
+    }, 2400);
+  };
+
+  const mergedPrayers = useMemo(
+    () => mergeRecentAltarPrayers(sessionPrayers, savedTributes, 5),
+    [sessionPrayers, savedTributes],
+  );
 
   return (
     <div className="screen-shell">
-      {/* Background audio element */}
-      <audio ref={audioRef} src="/audio/somnium.mp3" loop preload="auto" />
+      <audio ref={audioRef} src="/audio/somnium.mp3" loop preload="none" />
 
-      <main className="page-container max-w-7xl mx-auto px-4 sm:px-6 py-2 sm:py-3">
-        {/* Compact Header: Nav & Title */}
-        <header className="mb-2.5 sm:mb-3">
-          <div className="flex items-center justify-between gap-3 text-xs mb-1 text-stone-600 dark:text-stone-400">
+      <main className="page-container max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4">
+        {/* Breadcrumb & Real Status Pill */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-muted">
+          <nav aria-label="Đường dẫn" className="flex items-center gap-2">
             <button
+              type="button"
               onClick={onBack}
-              className="inline-flex cursor-pointer items-center gap-1.5 font-medium transition-colors hover:text-accent"
+              className="hover:text-accent cursor-pointer transition-colors"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Về Trải nghiệm</span>
+              Trải nghiệm
             </button>
-            <Badge
-              variant="outline"
-              className="border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300"
-            >
-              Nếp nhà Việt · Cội nguồn tâm linh
-            </Badge>
-          </div>
+            <span aria-hidden="true">/</span>
+            <span className="text-accent font-semibold">
+              Không gian gia tiên
+            </span>
+          </nav>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <div>
-              <h1
-                tabIndex={-1}
-                className="font-display text-2xl sm:text-3xl font-bold text-ink outline-none tracking-tight"
-              >
-                Không gian gia tiên
-              </h1>
-              <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 mt-0.5">
-                Một khoảng lặng để hướng về nguồn cội và gửi lời biết ơn.
-              </p>
-            </div>
+          <div className="inline-flex items-center gap-2 self-start sm:self-auto rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink tabular-nums">
+            <span
+              className="w-1.5 h-1.5 rounded-full bg-accent"
+              aria-hidden="true"
+            />
+            <span>
+              {selectedCodes.length > 0
+                ? `Đang chọn ${selectedCodes.length}/${ALL_OFFERINGS.length} lễ vật`
+                : "Bàn thờ thanh tịnh"}
+            </span>
           </div>
+        </div>
+
+        {/* Page Header */}
+        <header className="space-y-1">
+          <h1
+            tabIndex={-1}
+            className="altar-page-title font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink"
+          >
+            Không gian gia tiên
+          </h1>
+          <p className="text-sm text-muted leading-relaxed">
+            Một khoảng lặng để thắp nén tâm hương, hướng về nguồn cội và gửi lời
+            biết ơn.
+          </p>
         </header>
 
-        {/* Desktop 2-column layout (~60–65% left 3D, ~35–40% right action panel) */}
+        {/* Desktop 2-column layout: 3D Altar (left) | Offering & Tribute (right) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-          {/* CỘT TRÁI: 3D Altar Scene (lg:col-span-7 xl:col-span-8, sticky on desktop) */}
+          {/* Left Column: 3D Altar Scene */}
           <section
             aria-label="Cảnh bàn thờ 3D tương tác"
-            className="lg:col-span-7 xl:col-span-8 w-full flex flex-col lg:sticky lg:top-3 z-10"
+            className="lg:col-span-7 xl:col-span-8 w-full flex flex-col lg:sticky lg:top-20 z-10"
           >
             <div className="h-[380px] sm:h-[440px] lg:h-[510px] xl:h-[540px] w-full">
               <SceneErrorBoundary title="Không gian bàn thờ 3D tạm gián đoạn">
@@ -402,10 +507,10 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                   fallback={
                     <div
                       role="status"
-                      className="rounded-2xl border border-line bg-surface p-12 text-center shadow-xs flex flex-col items-center justify-center h-full min-h-[360px]"
+                      className="altar-panel flex h-full min-h-[360px] flex-col items-center justify-center p-10 text-center"
                     >
-                      <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-amber-600 border-t-transparent" />
-                      <p className="text-sm font-medium text-stone-600 dark:text-stone-300">
+                      <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                      <p className="text-sm font-medium text-muted">
                         Đang chuẩn bị không gian bàn thờ gia tiên…
                       </p>
                     </div>
@@ -422,88 +527,98 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
             </div>
           </section>
 
-          {/* CỘT PHẢI: Bảng thao tác 3 bước (lg:col-span-5 xl:col-span-4) */}
+          {/* Right Column: Optional Offerings + Tribute Form */}
           <section
             aria-label="Bảng thao tác dâng lễ gia tiên"
-            className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3 w-full"
+            className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3.5 w-full"
           >
-            {/* 1. CHỌN LỄ VẬT (Hỗ trợ chọn nhiều món, gà, xôi, dưa hấu, trái cây) */}
             <JadeDecorationControl
-              state={{ ...jadeDecoration, busy: jadeDecoration.busy || isSubmitting }}
+              state={{
+                ...jadeDecoration,
+                busy: jadeDecoration.busy || isSubmitting,
+              }}
               selectedCodes={selectedCodes}
               onToggleCode={handleToggleCode}
               placedCodes={placedCodes}
               onClearPlaced={handleClearAltar}
+              isLoggedIn={isLoggedIn}
+              onGoToShop={onGoToMembership}
             />
 
-            {/* 2. VIẾT LỜI TRI ÂN HOẶC THẺ TÓM TẮT THÀNH CÔNG */}
             {!submitted ? (
-              <div className="rounded-2xl border border-line bg-surface p-3.5 sm:p-4 shadow-xs space-y-2.5">
-                <div className="flex items-center justify-between border-b border-line/60 pb-2">
+              <div className="altar-panel space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-line/70 pb-2">
                   <label
                     htmlFor="tribute-input"
-                    className="text-xs sm:text-sm font-bold tracking-wide text-ink font-serif flex items-center gap-1.5"
+                    className="flex items-center gap-1.5 font-display text-sm font-semibold text-ink"
                   >
-                    <Heart className="w-3.5 h-3.5 text-accent" />
-                    <span>2. Lời tri ân của bạn</span>
+                    <Heart
+                      className="w-4 h-4 text-accent"
+                      aria-hidden="true"
+                    />
+                    <span>Lời tri ân của bạn</span>
                   </label>
-                  <span id="tribute-count" className="text-xs tabular-nums text-muted">
-                    {tribute.length} / 1000 ký tự
+                  <span
+                    id="tribute-count"
+                    className="text-xs tabular-nums text-muted"
+                  >
+                    {tribute.length}/1000
                   </span>
                 </div>
 
-                {/* 3 Quick Suggestions */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-medium text-muted">
-                      Lời gợi ý
-                    </span>
-                    <span className="text-[10px] text-stone-400">
-                      Chọn để viết nhanh
-                    </span>
-                  </div>
+                {/* Quick Suggestions */}
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-medium text-muted">
+                    Gợi ý viết nhanh
+                  </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {TRIBUTE_SUGGESTIONS.map((sugg) => (
+                    {ANCESTOR_TRIBUTE_SUGGESTIONS.map((sugg) => (
                       <button
                         key={sugg.label}
                         type="button"
                         disabled={isSubmitting}
                         onClick={() => handleApplySuggestion(sugg.text)}
-                        className="min-h-11 rounded-full border border-line bg-surface-soft hover:bg-surface hover:border-amber-600/40 px-3 py-2 text-sm font-medium text-ink transition-colors cursor-pointer disabled:opacity-60"
+                        className="altar-suggestion-chip"
                       >
                         {sugg.label}
                       </button>
                     ))}
                   </div>
 
-                  {/* Confirmation prompt when overwriting custom text */}
                   {pendingSuggestion && (
                     <div
                       role="alert"
-                      className="mt-2 p-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-950 dark:text-amber-200 flex flex-col gap-1.5 animate-fadeIn"
+                      className="mt-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200 space-y-2"
                     >
-                      <div className="flex items-start gap-1.5">
-                        <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                        <span>
-                          Bạn có muốn thay lời đang viết bằng lời gợi ý này?
-                          <span className="mt-2 block text-sm leading-relaxed">“{pendingSuggestion}”</span>
-                        </span>
+                      <div className="flex items-start gap-2">
+                        <AlertCircle
+                          className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <div className="space-y-1">
+                          <p className="font-medium">
+                            Bạn có muốn thay lời đang viết bằng lời gợi ý này?
+                          </p>
+                          <p className="text-sm leading-relaxed italic">
+                            “{pendingSuggestion}”
+                          </p>
+                        </div>
                       </div>
-                      <div className="flex flex-wrap justify-end gap-2 pt-1 [&>button]:min-h-11">
+                      <div className="flex flex-wrap justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => {
                             setPendingSuggestion(null);
                             tributeInput.current?.focus();
                           }}
-                          className="px-2 py-0.5 text-xs rounded-lg border border-line bg-surface text-stone-600 hover:text-ink cursor-pointer"
+                          className="tltl-btn-secondary min-h-9 px-3 text-xs"
                         >
                           Giữ lời đang viết
                         </button>
                         <button
                           type="button"
                           onClick={confirmApplySuggestion}
-                          className="px-2 py-0.5 text-xs rounded-lg font-semibold bg-amber-700 text-white hover:bg-amber-800 cursor-pointer"
+                          className="tltl-btn-primary min-h-9 px-3 text-xs"
                         >
                           Dùng lời gợi ý
                         </button>
@@ -512,8 +627,7 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                   )}
                 </div>
 
-                {/* Textarea input */}
-                <Textarea
+                <textarea
                   id="tribute-input"
                   ref={tributeInput}
                   readOnly={isSubmitting}
@@ -524,36 +638,78 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                     setSaveError("");
                     setItemError("");
                     setPendingSuggestion(null);
+                    setConfirmingClearTribute(false);
                   }}
                   aria-label="Lời tri ân của bạn"
                   maxLength={1000}
                   placeholder="Viết điều bạn muốn gửi đến ông bà, tổ tiên…"
-                  className="min-h-20 sm:min-h-22 rounded-xl border border-line bg-surface-soft/60 p-2.5 text-xs sm:text-sm leading-relaxed text-ink placeholder:text-stone-400 focus:border-amber-600 focus:bg-surface focus:ring-2 focus:ring-amber-500/20"
+                  className="altar-textarea"
                 />
 
                 {tribute.trim() && !isSubmitting && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                    <span>Bản nháp chỉ được giữ khi chuyển trang trong ứng dụng. Tải lại sẽ mất nội dung.</span>
-                    <button type="button" className="min-h-11 font-semibold text-accent underline"
-                      onClick={() => {
-                        if (offeringLock.current || !window.confirm("Xóa lời tri ân đang viết? Lễ vật đã chọn vẫn được giữ.")) return;
-                        setTribute("");
-                        setPendingSuggestion(null);
-                        setSaveError("");
-                        tributeInput.current?.focus();
-                      }}>
-                      Xóa lời đang viết
-                    </button>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                      <span>Bản nháp giữ tạm khi chuyển màn trong ứng dụng.</span>
+                      {!confirmingClearTribute && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingClearTribute(true)}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-full px-2 font-medium text-muted hover:text-accent hover:bg-accent/5 cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Xóa nội dung</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {confirmingClearTribute && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-accent/30 bg-accent/5 p-3 text-xs text-ink space-y-2"
+                      >
+                        <p>
+                          Xóa lời tri ân đang viết? Lễ vật đã chọn vẫn được giữ
+                          nguyên.
+                        </p>
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingClearTribute(false)}
+                            className="tltl-btn-secondary min-h-9 px-3 text-xs"
+                          >
+                            Giữ lời đang viết
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (offeringLock.current) return;
+                              setTribute("");
+                              setPendingSuggestion(null);
+                              setConfirmingClearTribute(false);
+                              setSaveError("");
+                              tributeInput.current?.focus();
+                            }}
+                            className="tltl-btn-primary min-h-9 px-3 text-xs"
+                          >
+                            Xác nhận xóa
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Error announcements */}
+                <SchoolSupportNotice text={tribute} />
+
                 {saveError && (
                   <p
                     role="alert"
-                    className="text-xs text-danger font-medium flex items-center gap-1.5"
+                    className="flex items-center gap-1.5 text-xs font-medium text-danger"
                   >
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <AlertCircle
+                      className="w-3.5 h-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
                     <span>{saveError}</span>
                   </p>
                 )}
@@ -561,164 +717,214 @@ export const AncestorAltarScreen: React.FC<AncestorAltarScreenProps> = ({
                 {itemError && (
                   <p
                     role="alert"
-                    className="text-xs text-amber-700 dark:text-amber-300 font-medium flex items-center gap-1.5"
+                    className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300"
                   >
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <AlertCircle
+                      className="w-3.5 h-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
                     <span>{itemError}</span>
                   </p>
                 )}
 
-                {/* Action button: Dâng lễ và gửi lời tri ân */}
-                <p id="tribute-next-step" role="status" className="text-sm leading-relaxed text-muted">
-                  {isSubmitting && slowSubmission ? "Đang chờ máy chủ xác nhận. Bạn không cần bấm gửi lại."
-                    : isSubmitting ? "Đang thực hiện nghi thức, bạn vui lòng chờ."
-                    : pendingSuggestion ? "Hãy chọn giữ lời đang viết hoặc dùng lời gợi ý."
-                    : jadeDecoration.loading || jadeDecoration.busy ? "Đang cập nhật lễ vật…"
-                    : !selectedCodes.length && !tribute.trim() ? "Chọn lễ vật và viết lời tri ân để tiếp tục."
-                    : !selectedCodes.length ? "Chọn ít nhất một lễ vật để tiếp tục."
-                    : !tribute.trim() ? "Viết lời tri ân hoặc chọn một lời gợi ý để tiếp tục."
-                    : "Bạn có thể đọc lại lời tri ân trước khi dâng lễ."}
+                <p
+                  id="tribute-next-step"
+                  role="status"
+                  className="text-xs leading-relaxed text-muted"
+                >
+                  {isSubmitting && slowSubmission
+                    ? "Đang chờ máy chủ xác nhận. Bạn không cần bấm gửi lại."
+                    : isSubmitting
+                      ? "Đang thực hiện nghi thức, bạn vui lòng chờ."
+                      : pendingSuggestion
+                        ? "Hãy chọn giữ lời đang viết hoặc dùng lời gợi ý."
+                        : jadeDecoration.loading || jadeDecoration.busy
+                          ? "Đang cập nhật lễ vật…"
+                          : !tribute.trim()
+                            ? "Viết lời tri ân hoặc chọn gợi ý phía trên để bắt đầu. Lễ vật 3D là phần chọn thêm tự nguyện."
+                            : selectedCodes.length > 0
+                              ? `Sẵn sàng thắp hương cùng ${selectedCodes.length} lễ vật đã chọn.`
+                              : "Sẵn sàng thắp nén tâm hương thanh tịnh và gửi lời tri ân."}
                 </p>
-                <div className="pt-0.5">
-                  <Button
-                    type="button"
-                    onClick={handleCompleteOffering}
-                    aria-describedby="tribute-next-step"
-                    aria-busy={isSubmitting}
-                    disabled={
-                      !tribute.trim() ||
-                      Boolean(pendingSuggestion) ||
-                      isSubmitting ||
-                      jadeDecoration.loading || jadeDecoration.busy ||
-                      selectedCodes.length === 0
-                    }
-                    className="w-full min-h-11 cursor-pointer gap-2 rounded-xl px-5 font-bold text-xs sm:text-sm tracking-wide shadow-md transition-all active:scale-[0.98] bg-gradient-to-r from-red-900 via-amber-800 to-red-900 text-white hover:from-red-800 hover:to-amber-700 shadow-amber-950/25 border border-amber-500/40 hover:border-amber-300 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                        <span>Đang dâng lễ &amp; gửi lời tri ân…</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-4 w-4 text-amber-200" />
-                        <span>{isLoggedIn ? "Dâng lễ và gửi lời tri ân" : "Đăng nhập để lưu lời tri ân"}</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCompleteOffering()}
+                  aria-describedby="tribute-next-step"
+                  aria-busy={isSubmitting}
+                  disabled={
+                    !tribute.trim() ||
+                    Boolean(pendingSuggestion) ||
+                    isSubmitting ||
+                    jadeDecoration.loading ||
+                    jadeDecoration.busy
+                  }
+                  className="tltl-btn-primary w-full min-h-12 text-sm disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                      <span>Đang dâng lễ & gửi lời tri ân…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        {isLoggedIn
+                          ? selectedCodes.length > 0
+                            ? "Dâng lễ và gửi lời tri ân"
+                            : "Thắp hương & gửi lời tri ân"
+                          : "Đăng nhập để lưu lời tri ân"}
+                      </span>
+                    </>
+                  )}
+                </button>
               </div>
             ) : (
-              /* THẺ TÓM TẮT HOÀN TẤT TRẢI NGHIỆM (Tribute Summary Card) */
-              <div className="rounded-2xl border border-amber-600/35 bg-gradient-to-b from-amber-500/[0.08] to-amber-500/[0.03] p-5 shadow-xs space-y-4 animate-fadeIn">
-                <div className="flex items-center gap-2.5 border-b border-amber-600/20 pb-3">
-                  <div className="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+              <div className="altar-summary-card space-y-4">
+                <div className="flex items-center gap-2.5 border-b border-line pb-3">
+                  <div className="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                    <CheckCircle2
+                      className="w-5 h-5 text-emerald-600 dark:text-emerald-400"
+                      aria-hidden="true"
+                    />
                   </div>
                   <div>
-                    <h3 className="font-serif font-bold text-sm text-ink">
-                      Đã kính dâng lễ &amp; gửi tâm nguyện
-                    </h3>
-                    <p className="text-[11px] text-muted">
-                      Hương thơm đã tỏa, lòng thành đã thấu
+                    <h2 className="font-display font-semibold text-base text-ink">
+                      Đã thắp hương & gửi lời tri ân
+                    </h2>
+                    <p className="text-xs text-muted">
+                      Hương thơm đã tỏa, lòng thành đã gửi trao
                     </p>
                   </div>
                 </div>
 
-                {/* Offering Placed Info */}
-                <div className="bg-surface/80 rounded-xl p-3 border border-line text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-muted">
-                      Lễ vật trên bàn thờ:
-                    </span>
-                    <Badge
-                      variant="outline"
-                      className="border-amber-500/30 text-amber-800 dark:text-amber-200 bg-amber-500/10 text-[10px]"
-                    >
-                      {currentOfferingName}
-                    </Badge>
-                  </div>
+                <div className="rounded-xl border border-line bg-surface/80 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted">Nghi lễ:</span>
+                  <span className="font-semibold text-ink">
+                    {currentOfferingSummary}
+                  </span>
                 </div>
 
-                {/* Tribute Text Quote */}
-                <div className="bg-surface/90 rounded-xl p-3.5 border border-amber-500/20 space-y-2">
-                  <span className="text-[10px] font-semibold tracking-wider text-muted uppercase font-serif">
-                    Tâm thư tri ân
-                  </span>
-                  <p className="text-xs sm:text-sm text-ink leading-relaxed font-serif italic whitespace-pre-wrap">
+                <div className="rounded-xl border border-line bg-surface/90 p-3.5 space-y-2">
+                  <p className="text-sm text-ink leading-relaxed font-serif italic whitespace-pre-wrap [overflow-wrap:anywhere]">
                     “{tribute}”
                   </p>
-                  <div className="flex items-center justify-between pt-1 border-t border-line/40 text-[10px] text-muted">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-stone-400" />
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/60 text-[11px] text-muted">
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Clock className="w-3 h-3" aria-hidden="true" />
                       <span>
-                        {new Date().toLocaleTimeString("vi-VN", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                        {(submittedAt ?? new Date()).toLocaleTimeString(
+                          "vi-VN",
+                          {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          },
+                        )}
                       </span>
                     </span>
-                    <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
-                      <ShieldCheck className="w-3 h-3" />
+                    <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
                         {isLoggedIn
                           ? "Đã lưu vào tài khoản"
-                          : "Đã lưu trong trình duyệt"}
+                          : "Ghi nhận trong phiên này"}
                       </span>
                     </span>
                   </div>
                 </div>
 
-                {/* CTA to submit another tribute */}
-                <div className="pt-1 flex justify-end">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleResetForNewTribute}
-                    className="w-full text-xs font-semibold border-amber-600/30 text-accent hover:bg-accent/5 cursor-pointer flex items-center justify-center gap-1.5 min-h-10 rounded-xl"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Gửi lời tri ân khác</span>
-                  </Button>
+                <div className="flex flex-col gap-2">
+                  {isLoggedIn && onGoToDiary && (
+                    <button
+                      type="button"
+                      onClick={onGoToDiary}
+                      className="tltl-btn-primary w-full min-h-11 text-sm"
+                    >
+                      <span>Xem trong Góc của tôi</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyTribute()}
+                      className="tltl-btn-secondary min-h-10 text-xs"
+                    >
+                      {copyStatus === "copied" ? (
+                        <Check
+                          className="w-3.5 h-3.5 text-emerald-600"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {copyStatus === "copied"
+                          ? "Đã chép lời tri ân"
+                          : copyStatus === "error"
+                            ? "Không chép được"
+                            : "Chép lời tri ân"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleResetForNewTribute}
+                      className="tltl-btn-secondary min-h-10 text-xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Gửi lời khác</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
           </section>
         </div>
 
-        {/* Danh sách lời nguyện vừa gửi gần đây */}
-        {recentPrayers.length > 0 && (
-          <section aria-labelledby="recent-prayers-title" className="mt-8 mb-6">
-            <div className="mb-3 flex items-center gap-2">
-              <Clock
-                className="h-4 w-4 text-amber-700 dark:text-amber-400"
-                aria-hidden="true"
-              />
-              <h2
-                id="recent-prayers-title"
-                className="font-display text-sm font-bold text-ink"
-              >
-                Tâm nguyện vừa gửi trong phiên
-              </h2>
-            </div>
-            <ul className="space-y-2.5">
-              {recentPrayers.map((prayer) => (
-                <li
-                  key={prayer.id}
-                  className="rounded-xl border border-line bg-surface/80 p-3.5 text-xs text-ink space-y-1.5"
+        {/* Recent Tributes (Merged Session + Saved Account Wishes) */}
+        {mergedPrayers.length > 0 && (
+          <section
+            aria-labelledby="recent-prayers-title"
+            className="altar-panel space-y-3.5 mt-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-accent" aria-hidden="true" />
+                <h2
+                  id="recent-prayers-title"
+                  className="font-display text-base font-semibold text-ink"
                 >
-                  <div className="flex items-center justify-between text-[11px] text-muted">
-                    <span className="font-semibold text-accent">
-                      {prayer.offeringName}
+                  Lời tri ân gần đây
+                </h2>
+              </div>
+
+              {isLoggedIn && onGoToDiary && (
+                <button
+                  type="button"
+                  onClick={onGoToDiary}
+                  className="tltl-btn-ghost h-auto min-h-0 px-0 py-1 text-xs font-semibold text-accent"
+                >
+                  <span>Xem tất cả trong Góc của tôi</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {mergedPrayers.map((prayer) => (
+                <li key={prayer.id} className="altar-history-item space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                    <span className="font-semibold text-accent truncate">
+                      {prayer.offeringLabel}
                     </span>
-                    <span>
-                      {prayer.submittedAt.toLocaleTimeString("vi-VN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                    <span className="shrink-0 tabular-nums">
+                      {prayer.timeLabel}
                     </span>
                   </div>
-                  <p className="whitespace-pre-wrap leading-relaxed font-serif italic text-stone-800 dark:text-stone-200">
+                  <p className="whitespace-pre-wrap text-xs sm:text-sm leading-relaxed font-serif italic text-ink/90">
                     “{prayer.content}”
                   </p>
                 </li>

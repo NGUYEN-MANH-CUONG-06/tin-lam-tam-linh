@@ -44,3 +44,17 @@
 @media (prefers-reduced-motion: reduce) {
   .tltl-reading, .tltl-wait { animation: none !important; transition: none !important; }
 }
+
+.xinxam-zen-active {
+  background: radial-gradient(circle at 50% 0%, rgba(217, 179, 120, 0.08), transparent 62%);
+}
+
+.dark .xinxam-zen-active {
+  background: radial-gradient(circle at 50% 0%, rgba(217, 179, 120, 0.06), rgba(14, 10, 8, 0.45) 68%);
+}
+
+.xinxam-zen-container {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: clamp(0.5rem, 2vw, 1.5rem);
+}

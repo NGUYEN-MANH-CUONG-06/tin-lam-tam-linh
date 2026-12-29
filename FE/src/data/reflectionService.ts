@@ -212,7 +212,15 @@ export interface XinKeoSession {
   id: string;
   question: string;
   drawId: string | null;
+  finalResult?: string | null;
+  createdAt?: string;
   throws: XinKeoCast[];
+}
+
+export function loadXinKeoSessions(): Promise<XinKeoSession[]> {
+  return apiRequest<{ items: XinKeoSession[] }>(
+    "/reflections/xin-keo/sessions",
+  ).then((result) => (Array.isArray(result?.items) ? result.items : []));
 }
 
 export function loadXinKeoSession(

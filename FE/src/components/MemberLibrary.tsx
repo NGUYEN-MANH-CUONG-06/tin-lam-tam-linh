@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiRequest } from "../lib/api";
+
 type Entry = {
   slug: string;
   title: string;
@@ -23,8 +24,10 @@ type Article = Entry & {
 
 export function MemberLibrary({
   email,
+  onLogin,
 }: {
   email?: string;
+  onLogin?: () => void;
 }) {
   const [items, setItems] = useState<Entry[]>([]);
   const [article, setArticle] = useState<Article | null>(null);
@@ -46,8 +49,6 @@ export function MemberLibrary({
     setNextOffset(null);
     openVersion.current += 1;
 
-    
-
     if (!email) {
       setLoading(false);
       return;
@@ -61,17 +62,15 @@ export function MemberLibrary({
     }>(`/membership/library?offset=${offset}`)
       .then((result) => {
         if (!active) return;
-
         setItems(result.items);
         setNextOffset(result.nextOffset);
       })
       .catch((reason) => {
         if (!active) return;
-
         setError(
           reason instanceof ApiError && reason.status === 403
             ? "Thư viện dành cho hội viên Tâm An đang hoạt động."
-            : "Chưa tải được thư viện. Bạn hãy thử lại."
+            : "Chưa tải được thư viện. Bạn hãy thử lại.",
         );
       })
       .finally(() => {
@@ -91,11 +90,9 @@ export function MemberLibrary({
     setError("");
     setArticle(null);
 
-    
-
     try {
       const result = await apiRequest<Article>(
-        `/membership/library/${encodeURIComponent(slug)}`
+        `/membership/library/${encodeURIComponent(slug)}`,
       );
 
       if (version === openVersion.current) {
@@ -103,11 +100,8 @@ export function MemberLibrary({
       }
     } catch (reason) {
       if (version !== openVersion.current) return;
-
       setError(
-        reason instanceof Error
-          ? reason.message
-          : "Chưa mở được bài."
+        reason instanceof Error ? reason.message : "Chưa mở được bài.",
       );
     } finally {
       if (version === openVersion.current) {
@@ -117,36 +111,54 @@ export function MemberLibrary({
   };
 
   const buttonClass =
-    "min-h-11 rounded-xl border border-line px-4 py-2 text-sm disabled:opacity-50";
+    "min-h-10 rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent transition-colors disabled:opacity-50 cursor-pointer";
 
   return (
     <section
-      className="my-8 rounded-3xl border border-line bg-surface p-6"
+      className="rounded-3xl border border-line bg-surface p-5 sm:p-6 shadow-xs space-y-4"
       aria-labelledby="member-library-title"
     >
       <h2
         id="member-library-title"
-        className="text-xl font-semibold text-ink"
+        className="font-display text-xl font-bold text-ink"
       >
         Thư viện hội viên
       </h2>
 
       {!email && (
-        <p className="mt-3 text-sm text-muted">
-          Đăng nhập để kiểm tra quyền truy cập thư viện.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/20 bg-accent-soft/50 px-4 py-3">
+          <p className="text-sm text-ink">
+            Đăng nhập để kiểm tra quyền truy cập thư viện hội viên Tâm An.
+          </p>
+          {onLogin && (
+            <button
+              type="button"
+              onClick={onLogin}
+              className="min-h-10 rounded-xl bg-action px-4 py-2 text-xs font-semibold text-on-action hover:bg-action-hover transition-colors cursor-pointer"
+            >
+              Đăng nhập để kiểm tra quyền truy cập
+            </button>
+          )}
+        </div>
       )}
 
       {(loading || opening) && (
-        <p role="status" className="mt-3 text-sm text-muted">
-          {loading ? "Đang tải thư viện…" : "Đang mở bài…"}
-        </p>
+        <div
+          role="status"
+          aria-label={loading ? "Đang tải thư viện" : "Đang mở bài"}
+          className="space-y-2.5 animate-pulse"
+        >
+          <div className="h-14 rounded-2xl bg-surface-soft/75" />
+          <div className="h-14 rounded-2xl bg-surface-soft/60" />
+        </div>
       )}
 
       {error && (
-        <div role="alert" className="mt-3 space-y-3">
+        <div
+          role="alert"
+          className="rounded-2xl border border-line bg-surface-soft/60 p-4 space-y-3"
+        >
           <p className="text-sm text-muted">{error}</p>
-
           <button
             type="button"
             disabled={loading || opening}
@@ -159,80 +171,82 @@ export function MemberLibrary({
       )}
 
       {email && !loading && !error && items.length === 0 && (
-        <p className="mt-3 text-sm text-muted">
+        <div className="rounded-2xl border border-dashed border-line bg-surface-soft/40 p-5 text-center text-sm text-muted">
           Chưa có bài hội viên được xuất bản.
-        </p>
+        </div>
       )}
 
-      <ul className="mt-4 space-y-4">
-        {items.map((item) => (
-          <li key={item.slug}>
+      {items.length > 0 && (
+        <ul className="grid gap-3 md:grid-cols-2">
+          {items.map((item) => (
+            <li
+              key={item.slug}
+              className="rounded-2xl border border-line bg-surface-soft/40 p-4 hover:border-accent/40 transition-colors"
+            >
+              <button
+                type="button"
+                disabled={loading || opening}
+                className="w-full text-left font-display font-bold text-ink hover:text-accent transition-colors disabled:opacity-50 cursor-pointer !min-h-0"
+                onClick={() => void open(item.slug)}
+              >
+                {item.title}
+              </button>
+              {item.excerpt && (
+                <p className="mt-1.5 text-xs text-muted leading-relaxed">
+                  {item.excerpt}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {(offset > 0 || nextOffset !== null) && (
+        <div className="flex gap-3">
+          {offset > 0 && (
             <button
               type="button"
               disabled={loading || opening}
-              className="min-h-11 text-left font-semibold text-ink disabled:opacity-50"
-              onClick={() => void open(item.slug)}
+              className={buttonClass}
+              onClick={() => setOffset((value) => Math.max(0, value - 20))}
             >
-              {item.title}
+              Trang trước
             </button>
+          )}
 
-            {item.excerpt && (
-              <p className="text-sm text-muted">
-                {item.excerpt}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-4 flex gap-3">
-        {offset > 0 && (
-          <button
-            type="button"
-            disabled={loading || opening}
-            className={buttonClass}
-            onClick={() =>
-              setOffset((value) => Math.max(0, value - 20))
-            }
-          >
-            Trang trước
-          </button>
-        )}
-
-        {nextOffset !== null && (
-          <button
-            type="button"
-            disabled={loading || opening}
-            className={buttonClass}
-            onClick={() => setOffset(nextOffset)}
-          >
-            Trang sau
-          </button>
-        )}
-      </div>
+          {nextOffset !== null && (
+            <button
+              type="button"
+              disabled={loading || opening}
+              className={buttonClass}
+              onClick={() => setOffset(nextOffset)}
+            >
+              Trang sau
+            </button>
+          )}
+        </div>
+      )}
 
       {article && (
-        <article className="mt-6 space-y-4 border-t border-line pt-6">
-          <h3 className="text-xl font-semibold text-ink">
+        <article className="mt-4 space-y-4 rounded-2xl border border-gold/25 bg-surface-soft/45 p-5 sm:p-6">
+          <h3 className="font-display text-xl font-bold text-ink">
             {article.title}
           </h3>
 
           {article.sections.map((section, index) => (
-            <section key={index}>
+            <section key={index} className="space-y-1.5">
               {(section.heading || section.title) && (
-                <h4 className="mb-2 font-semibold">
+                <h4 className="font-semibold text-ink">
                   {section.heading || section.title}
                 </h4>
               )}
-
-              <p className="whitespace-pre-wrap leading-relaxed">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink/90">
                 {Array.isArray(section.body)
                   ? section.body.join("\n\n")
                   : section.body}
               </p>
             </section>
           ))}
-
         </article>
       )}
     </section>

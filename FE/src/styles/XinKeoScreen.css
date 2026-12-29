@@ -1,0 +1,230 @@
+/* ==========================================================================
+   TIN LẮM TÂM LINH — XIN KEO ÂM DƯƠNG (ĐỒNG BỘ DESIGN SYSTEM MÀN 1–6)
+   ========================================================================== */
+
+.xinkeo-page-title:focus,
+.xinkeo-page-title:focus-visible {
+  outline: none;
+}
+
+/* 1. KHUNG NỘI DUNG & Ô NHẬP */
+.xinkeo-panel {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 28%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+  padding: clamp(1.15rem, 2.5vw, 1.65rem);
+}
+
+.xinkeo-textarea {
+  width: 100%;
+  resize: vertical;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 38%, var(--ui-surface));
+  padding: 0.875rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.xinkeo-textarea::placeholder {
+  color: color-mix(in srgb, var(--ui-muted) 78%, transparent);
+}
+
+.xinkeo-textarea:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  background: var(--ui-surface);
+}
+
+.xinkeo-textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+/* 2. CHỦ ĐỀ: THÀNH VIÊN & XEM TRƯỚC CHO KHÁCH */
+.xinkeo-topic-card {
+  display: flex;
+  min-height: 3.5rem;
+  min-width: 0;
+  cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.75rem 0.85rem;
+  text-align: left;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.xinkeo-topic-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+}
+
+.xinkeo-topic-card:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.xinkeo-topic-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.xinkeo-topic-card--active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  color: var(--ui-accent);
+  box-shadow: 0 8px 20px -14px rgba(143, 32, 43, 0.25);
+}
+
+.xinkeo-topic-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--ui-line) 92%, var(--ui-gold));
+  background: color-mix(in srgb, var(--ui-surface-soft) 48%, var(--ui-surface));
+  padding: 0.72rem 0.85rem;
+  color: var(--ui-ink);
+}
+
+/* 3. KHAY GIEO KEO ÂM DƯƠNG */
+.xinkeo-altar-tray {
+  position: relative;
+  overflow: visible;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 36%, var(--ui-line));
+  background:
+    radial-gradient(circle at 50% 38%, rgba(217, 165, 71, 0.16) 0%, rgba(143, 32, 43, 0.05) 48%, transparent 78%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ui-surface-soft) 80%, var(--ui-surface)) 0%, var(--ui-surface) 100%);
+  padding: clamp(0.9rem, 2.4vw, 1.75rem) clamp(0.65rem, 2vw, 1.5rem);
+  text-align: center;
+  transition: border-color 300ms ease, box-shadow 300ms ease;
+}
+
+.xinkeo-altar-tray--casting {
+  border-color: color-mix(in srgb, var(--ui-gold) 78%, var(--ui-accent));
+  box-shadow: 0 18px 36px -22px rgba(180, 120, 40, 0.36);
+}
+
+.xinkeo-mat {
+  position: relative;
+  margin-inline: auto;
+  max-width: 32rem;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 18%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-surface) 92%, transparent);
+  box-shadow: inset 0 2px 14px rgba(32, 18, 11, 0.06);
+  padding: clamp(1rem, 2.5vw, 1.75rem);
+}
+
+.dark .xinkeo-mat {
+  border-color: color-mix(in srgb, var(--ui-gold) 24%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-surface) 88%, #0d0a09);
+  box-shadow: inset 0 2px 18px rgba(0, 0, 0, 0.38);
+}
+
+/* 4. KẾT QUẢ & TRIỆN SON (TƯƠNG PHẢN CHUẨN LIGHT / DARK) */
+.xinkeo-result-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 44%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 16px 38px -24px rgba(32, 18, 11, 0.28);
+  padding: clamp(1.15rem, 3vw, 2rem);
+}
+
+.xinkeo-seal-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  transform: rotate(1.5deg);
+  border-radius: 12px;
+  border: 2px solid rgba(153, 27, 27, 0.72);
+  background: rgba(153, 27, 27, 0.06);
+  color: #991b1b;
+  padding: 0.25rem;
+}
+
+.xinkeo-seal-stamp-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 8px;
+  border: 1px dashed rgba(153, 27, 27, 0.46);
+  padding: 0.22rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.dark .xinkeo-seal-stamp {
+  border-color: rgba(252, 165, 165, 0.55);
+  background: rgba(127, 29, 29, 0.38);
+  color: #fde68a;
+}
+
+.dark .xinkeo-seal-stamp-inner {
+  border-color: rgba(253, 230, 138, 0.38);
+}
+
+/* 5. THAM KHẢO 3 THẾ KEO & LỊCH SỬ PHIÊN GẦN ĐÂY */
+.xinkeo-catalog-card {
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 32%, var(--ui-surface));
+  padding: 1.15rem;
+}
+
+.xinkeo-history-card {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 0.4rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.9rem 1rem;
+  text-align: left;
+  color: var(--ui-ink);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.xinkeo-history-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  box-shadow: 0 10px 22px -18px rgba(32, 18, 11, 0.28);
+}
+
+.xinkeo-history-card:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.xinkeo-history-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.xinkeo-history-card--active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 8%, var(--ui-surface));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xinkeo-topic-card,
+  .xinkeo-textarea,
+  .xinkeo-altar-tray,
+  .xinkeo-history-card {
+    transition: none;
+  }
+}

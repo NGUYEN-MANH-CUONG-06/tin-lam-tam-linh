@@ -4,8 +4,10 @@ import {
   Activity,
   AlertCircle,
   ArrowDownRight,
+  ArrowUpDown,
   ArrowUpRight,
   Bell,
+  BookmarkCheck,
   BookOpenText,
   CalendarDays,
   Check,
@@ -23,13 +25,17 @@ import {
   EyeOff,
   FileCheck2,
   Filter,
+  Flame,
   Gift,
   Globe,
   Handshake,
+  Image as ImageIcon,
   LayoutDashboard,
   LayoutGrid,
   LibraryBig,
+  Link2,
   List,
+  ListChecks,
   Lock,
   LogOut,
   Mail,
@@ -37,6 +43,7 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  ScrollText,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -55,22 +62,88 @@ import {
 import {
   loadAdminList,
   loadAdminOverview,
+  loadAdminRevenueSummary,
   reviewAdminRecord,
   type AdminOverview,
   type AdminPage,
   type AdminRecord,
+  type AdminRevenueSummary,
 } from "../data/adminService";
+import {
+  countOpenCommerceAlerts,
+  formatActivationRate,
+  formatUpdatedClock,
+  formatVnd,
+  sumOverviewPendingReviews,
+} from "./adminOverviewHelpers";
 import { ContentEditor, type Kind } from "./ContentEditor";
 import { ContentDetailModal } from "./ContentDetailModal";
-import { getContentCardCategory, getContentCardStatus } from "./contentCardPresentation";
+import {
+  formatContentResultRange,
+  getContentCardCategory,
+  getContentCardStatus,
+  getContentFilterLabel,
+  getPublicVisibilityStatus,
+} from "./contentCardPresentation";
+import {
+  countCalendarSystems,
+  filterAndSortCalendarRows,
+  formatCalendarDateBadge,
+  getCalendarRegionFilterLabel,
+  getCalendarSystemFilterLabel,
+  normalizeCalendarRegion,
+  type CalendarRegionFilter,
+  type CalendarSortMode,
+  type CalendarSystemFilter,
+} from "./calendarAdminHelpers";
+import {
+  classifyXamFortune,
+  countXamCatalogGroups,
+  filterAndSortXamRows,
+  formatXamCategoryLabel,
+  formatXamCollectionLabel,
+  formatXamStickLabel,
+  getXamCatalogFilterLabel,
+  getXamFortuneTierLabel,
+  isOriginalXamRow,
+  type XamCatalogFilter,
+  type XamFortuneTier,
+  type XamSortMode,
+} from "./xamAdminHelpers";
+import {
+  countRitualOrigins,
+  countUsableRitualChecklists,
+  filterRitualRows,
+  formatRitualOccasionLabel,
+  getRitualChecklistFilterLabel,
+  getRitualOriginFilterLabel,
+  isGroupAuthoredRitualRow,
+  type RitualChecklistFilter,
+  type RitualOriginFilter,
+  type RitualRegionFilter,
+} from "./ritualAdminHelpers";
+import {
+  classifyPrayerLanguage,
+  countPrayerLanguages,
+  extractPrayerLocator,
+  filterPrayerRows,
+  getPrayerLanguageFilterLabel,
+  getPrayerLinkFilterLabel,
+  hasLinkedRitual,
+  type PrayerLanguageFilter,
+  type PrayerLinkFilter,
+  type PrayerRegionFilter,
+} from "./prayerAdminHelpers";
 import { SignalAdminPanel } from "./SignalAdminPanel";
-import { PartnershipPanel } from "../components/PartnershipPanel";
+import { AdminPartnershipsPanel } from "./AdminPartnershipsPanel";
 import { AdminPaymentsPanel } from "./AdminPaymentsPanel";
 import { AdminPaymentAlertsPanel } from "./AdminPaymentAlertsPanel";
 import { AdminPartnerGiftsPanel } from "./AdminPartnerGiftsPanel";
+import { AdminMembershipInterestsPanel } from "./AdminMembershipInterestsPanel";
 import { AdminUsersPanel } from "./AdminUsersPanel";
 import { AdminMembershipsPanel } from "./AdminMembershipsPanel";
 import { AdminNotificationsPanel } from "./AdminNotificationsPanel";
+import { AdminAuditLogsPanel } from "./AdminAuditLogsPanel";
 import {
   SparklineChart,
   InteractiveTrendChart,
@@ -229,7 +302,7 @@ const TITLES: Record<
   rituals: {
     title: "Nghi lễ truyền thống",
     description:
-      "Rà soát quy trình nghi lễ, xuất xứ vùng miền và hướng dẫn phong tục chu chuẩn.",
+      "Rà soát quy trình nghi lễ, xuất xứ vùng miền và hướng dẫn phong tục chuẩn mực.",
     tag: "NGHI THỨC",
   },
   prayers: {
@@ -548,8 +621,14 @@ export default function AdminApp() {
   const [sessionUnavailable, setSessionUnavailable] = useState("");
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [revenueSummary, setRevenueSummary] = useState<AdminRevenueSummary | null>(null);
+  const [revenueError, setRevenueError] = useState("");
+  const [signalsPendingCount, setSignalsPendingCount] = useState<number | null>(null);
+  const [lastOverviewSyncAt, setLastOverviewSyncAt] = useState<Date | null>(null);
   const [pendingQueueCount, setPendingQueueCount] = useState<number | null>(null);
   const [reviewQueueKey, setReviewQueueKey] = useState(0);
+  const [panelRefreshKey, setPanelRefreshKey] = useState(0);
+  const closingOverlayRef = useRef(false);
   const [pageData, setPageData] = useState<AdminPage<AdminRecord> | null>(null);
   const [rows, setRows] = useState<AdminRecord[]>([]);
   const [page, setPage] = useState(1);
@@ -558,6 +637,7 @@ export default function AdminApp() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [publishingXam, setPublishingXam] = useState(false);
+  const [confirmPublishXam, setConfirmPublishXam] = useState(false);
   const [xamPublicationMessage, setXamPublicationMessage] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [reviewRecord, setReviewRecord] = useState<AdminRecord | null>(null);
@@ -593,7 +673,43 @@ export default function AdminApp() {
   // New Interactive Controls
   const [activeFilter, setActiveFilter] = useState<ContentFilter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [calendarSystemFilter, setCalendarSystemFilter] = useState<CalendarSystemFilter>("all");
+  const [calendarRegionFilter, setCalendarRegionFilter] = useState<CalendarRegionFilter>("all");
+  const [calendarSortMode, setCalendarSortMode] = useState<CalendarSortMode>("default");
+  const [xamCatalogFilter, setXamCatalogFilter] = useState<XamCatalogFilter>("all");
+  const [xamFortuneFilter, setXamFortuneFilter] = useState<XamFortuneTier>("all");
+  const [xamSortMode, setXamSortMode] = useState<XamSortMode>("default");
+  const [ritualOriginFilter, setRitualOriginFilter] = useState<RitualOriginFilter>("all");
+  const [ritualChecklistFilter, setRitualChecklistFilter] = useState<RitualChecklistFilter>("all");
+  const [ritualRegionFilter, setRitualRegionFilter] = useState<RitualRegionFilter>("all");
+  const [prayerLanguageFilter, setPrayerLanguageFilter] = useState<PrayerLanguageFilter>("all");
+  const [prayerLinkFilter, setPrayerLinkFilter] = useState<PrayerLinkFilter>("all");
+  const [prayerRegionFilter, setPrayerRegionFilter] = useState<PrayerRegionFilter>("all");
   const latestRequest = useRef(0);
+
+  const resetCalendarSubFilters = () => {
+    setCalendarSystemFilter("all");
+    setCalendarRegionFilter("all");
+    setCalendarSortMode("default");
+  };
+
+  const resetXamSubFilters = () => {
+    setXamCatalogFilter("all");
+    setXamFortuneFilter("all");
+    setXamSortMode("default");
+  };
+
+  const resetRitualSubFilters = () => {
+    setRitualOriginFilter("all");
+    setRitualChecklistFilter("all");
+    setRitualRegionFilter("all");
+  };
+
+  const resetPrayerSubFilters = () => {
+    setPrayerLanguageFilter("all");
+    setPrayerLinkFilter("all");
+    setPrayerRegionFilter("all");
+  };
 
   const fetchSection = useCallback(
     async (target: Section, nextPage = 1, query = "", status: ContentFilter = "all") => {
@@ -609,9 +725,27 @@ export default function AdminApp() {
       setError("");
       try {
         if (target === "overview") {
-          const data = await loadAdminOverview();
+          const [overviewResult, revenueResult, signalsResult] = await Promise.allSettled([
+            loadAdminOverview(),
+            loadAdminRevenueSummary("production", 30),
+            apiRequest<{ pagination?: { total?: number } }>("/admin/signals?page=1&status=IN_REVIEW"),
+          ]);
           if (requestId !== latestRequest.current) return;
-          setOverview(data);
+          if (overviewResult.status === "rejected") {
+            throw overviewResult.reason;
+          }
+          setOverview(overviewResult.value);
+          setLastOverviewSyncAt(new Date());
+          if (revenueResult.status === "fulfilled") {
+            setRevenueSummary(revenueResult.value);
+            setRevenueError("");
+          } else {
+            setRevenueSummary(null);
+            setRevenueError("Chưa tải được tóm tắt doanh thu; mở mục Đơn thanh toán để xem chi tiết.");
+          }
+          if (signalsResult.status === "fulfilled") {
+            setSignalsPendingCount(Number(signalsResult.value?.pagination?.total || 0));
+          }
           setPageData(null);
           setRows([]);
         } else if (
@@ -619,9 +753,11 @@ export default function AdminApp() {
           target === "payment-alerts" ||
           target === "partnerships" ||
           target === "partner-gifts" ||
+          target === "membership-interests" ||
           target === "memberships" ||
           target === "users" ||
           target === "notifications" ||
+          target === "audit-logs" ||
           target === "team"
         ) {
           if (requestId !== latestRequest.current) return;
@@ -700,11 +836,24 @@ export default function AdminApp() {
       if (mounted) {
         setBooting(false);
         if (initialSection !== "overview") {
-          void loadAdminOverview().then((data) => {
-            if (mounted && data) {
-              setOverview(data);
+          void Promise.allSettled([
+            loadAdminOverview(),
+            loadAdminRevenueSummary("production", 30),
+            apiRequest<{ pagination?: { total?: number } }>("/admin/signals?page=1&status=IN_REVIEW"),
+          ]).then(([overviewRes, revenueRes, signalsRes]) => {
+            if (!mounted) return;
+            if (overviewRes.status === "fulfilled" && overviewRes.value) {
+              setOverview(overviewRes.value);
+              setLastOverviewSyncAt(new Date());
             }
-          }).catch(() => {});
+            if (revenueRes.status === "fulfilled" && revenueRes.value) {
+              setRevenueSummary(revenueRes.value);
+              setRevenueError("");
+            }
+            if (signalsRes.status === "fulfilled") {
+              setSignalsPendingCount(Number(signalsRes.value?.pagination?.total || 0));
+            }
+          });
         }
         try {
           const justLoggedIn = sessionStorage.getItem("tltl_admin_just_logged_in");
@@ -740,15 +889,43 @@ export default function AdminApp() {
     setSearch("");
     setSearchDraft("");
     setActiveFilter(initialFilter);
+    resetCalendarSubFilters();
+    resetXamSubFilters();
+    resetRitualSubFilters();
+    resetPrayerSubFilters();
     setReviewRecord(null);
     setEditing(null);
+    setConfirmPublishXam(false);
     setMobileNavOpen(false);
     window.dispatchEvent(new CustomEvent("admin:close-modals"));
     void fetchSection(target, 1, "", initialFilter);
   };
 
+  const applyContentFilter = (nextFilter: ContentFilter) => {
+    const nextUrl = new URL(window.location.href);
+    if (nextFilter === "all") nextUrl.searchParams.delete("status");
+    else nextUrl.searchParams.set("status", nextFilter);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`,
+    );
+    setActiveFilter(nextFilter);
+    resetCalendarSubFilters();
+    resetXamSubFilters();
+    resetRitualSubFilters();
+    resetPrayerSubFilters();
+    setPage(1);
+    void fetchSection(section, 1, search, nextFilter);
+  };
+
   useEffect(() => {
     const handlePopState = () => {
+      if (closingOverlayRef.current) {
+        closingOverlayRef.current = false;
+        return;
+      }
+      setContentDetails(null);
       const params = new URLSearchParams(window.location.search);
       const contentEdit = params.get("contentEdit") as Kind | null;
       if (contentEdit && ["culture", "calendar", "xam", "rituals", "prayers"].includes(contentEdit)) {
@@ -771,6 +948,10 @@ export default function AdminApp() {
       setPage(1);
       setSearch("");
       setSearchDraft("");
+      resetCalendarSubFilters();
+      resetXamSubFilters();
+      resetRitualSubFilters();
+      resetPrayerSubFilters();
       const requestedStatus = new URLSearchParams(window.location.search).get("status") as ContentFilter | null;
       const restoredFilter: ContentFilter = requestedStatus && ["all", "DRAFT", "IN_REVIEW", "APPROVED", "PUBLISHED", "HIDDEN", "REVOKED", "needs_source"].includes(requestedStatus)
         ? requestedStatus
@@ -784,13 +965,18 @@ export default function AdminApp() {
   }, [fetchSection, reviewRecord, userRole]);
 
   const openContentEditor = (kind: Kind, id?: string) => {
-    pushAdminOverlay("content-editor");
     setEditing({ kind, id });
     const url = new URL(window.location.href);
     url.searchParams.set("contentEdit", kind);
     if (id) url.searchParams.set("editId", id);
     else url.searchParams.delete("editId");
-    window.history.pushState(window.history.state, "", url.toString());
+    const currentState = window.history.state;
+    const baseState = currentState && typeof currentState === "object" ? currentState : {};
+    window.history.pushState(
+      { ...baseState, adminOverlay: "content-editor", contentEdit: kind, editId: id },
+      "",
+      url.toString(),
+    );
   };
 
   const openContentDetails = async (kind: Kind, id: string) => {
@@ -799,10 +985,6 @@ export default function AdminApp() {
     try {
       const record = await apiRequest<AdminRecord>(`/admin/${kind}/${encodeURIComponent(id)}`);
       setContentDetails({ kind, id, record });
-      const url = new URL(window.location.href);
-      url.searchParams.set("contentEdit", kind);
-      url.searchParams.set("editId", id);
-      window.history.replaceState(window.history.state, "", url.toString());
     } catch (detailError) {
       setContentDetailError(detailError instanceof Error ? detailError.message : "Không thể tải nội dung.");
     }
@@ -810,10 +992,6 @@ export default function AdminApp() {
 
   const closeContentDetails = () => {
     setContentDetails(null);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("contentEdit");
-    url.searchParams.delete("editId");
-    window.history.replaceState(window.history.state, "", url.toString());
   };
 
   const requestContentChanges = async () => {
@@ -842,18 +1020,25 @@ export default function AdminApp() {
 
   const closeContentEditor = () => {
     setEditing(null);
-    closeAdminOverlay("content-editor");
-    const url = new URL(window.location.href);
-    url.searchParams.delete("contentEdit");
-    url.searchParams.delete("editId");
-    window.history.pushState(window.history.state, "", url.toString());
+    if (window.history.state?.adminOverlay === "content-editor") {
+      closingOverlayRef.current = true;
+      closeAdminOverlay("content-editor");
+    } else {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("contentEdit");
+      url.searchParams.delete("editId");
+      window.history.replaceState(window.history.state, "", url.toString());
+    }
   };
 
   const closeReview = () => {
     setReviewRecord(null);
     setReviewField(null);
     setReviewSection(null);
-    closeAdminOverlay("review");
+    if (window.history.state?.adminOverlay === "review") {
+      closingOverlayRef.current = true;
+      closeAdminOverlay("review");
+    }
   };
 
   const handleSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -873,8 +1058,7 @@ export default function AdminApp() {
 
   const publishOriginalXam = async () => {
     if (publishingXam || userRole !== "ADMIN") return;
-    const confirmed = window.confirm("Phát hành riêng bộ TLTL_ORIGINAL_100_V1 phiên bản 1.0.1-draft? Máy chủ chỉ chấp nhận khi đủ 100 quẻ hợp lệ và tất cả đã được duyệt. Thao tác này đưa cả bộ vào trạng thái công khai.");
-    if (!confirmed) return;
+    setConfirmPublishXam(false);
     setPublishingXam(true);
     setError("");
     setXamPublicationMessage("");
@@ -988,7 +1172,88 @@ export default function AdminApp() {
     window.location.replace(result.serverRevoked ? "/?screen=login" : "/?screen=login&logout=unconfirmed");
   };
 
-  const filteredRows = rows;
+  const calendarSystemCounts = useMemo(
+    () => (section === "calendar" ? countCalendarSystems(rows) : { all: 0, lunar: 0, solar: 0 }),
+    [rows, section],
+  );
+  const hasCalendarSubFilters =
+    section === "calendar" &&
+    (calendarSystemFilter !== "all" ||
+      calendarRegionFilter !== "all" ||
+      calendarSortMode !== "default");
+  const xamCatalogCounts = useMemo(
+    () => (section === "xam" ? countXamCatalogGroups(rows) : { all: 0, original: 0, traditional: 0 }),
+    [rows, section],
+  );
+  const hasXamSubFilters =
+    section === "xam" &&
+    (xamCatalogFilter !== "all" ||
+      xamFortuneFilter !== "all" ||
+      xamSortMode !== "default");
+  const ritualOriginCounts = useMemo(
+    () => (section === "rituals" ? countRitualOrigins(rows) : { all: 0, group: 0, external: 0 }),
+    [rows, section],
+  );
+  const hasRitualSubFilters =
+    section === "rituals" &&
+    (ritualOriginFilter !== "all" ||
+      ritualChecklistFilter !== "all" ||
+      ritualRegionFilter !== "all");
+  const prayerLanguageCounts = useMemo(
+    () => (section === "prayers" ? countPrayerLanguages(rows) : { all: 0, quocNgu: 0, hanNom: 0 }),
+    [rows, section],
+  );
+  const hasPrayerSubFilters =
+    section === "prayers" &&
+    (prayerLanguageFilter !== "all" ||
+      prayerLinkFilter !== "all" ||
+      prayerRegionFilter !== "all");
+  const filteredRows = useMemo(() => {
+    if (section === "calendar") {
+      return filterAndSortCalendarRows(rows, {
+        calendarSystem: calendarSystemFilter,
+        region: calendarRegionFilter,
+        sortMode: calendarSortMode,
+      });
+    }
+    if (section === "xam") {
+      return filterAndSortXamRows(rows, {
+        catalog: xamCatalogFilter,
+        fortune: xamFortuneFilter,
+        sortMode: xamSortMode,
+      });
+    }
+    if (section === "rituals") {
+      return filterRitualRows(rows, {
+        origin: ritualOriginFilter,
+        checklist: ritualChecklistFilter,
+        region: ritualRegionFilter,
+      });
+    }
+    if (section === "prayers") {
+      return filterPrayerRows(rows, {
+        language: prayerLanguageFilter,
+        link: prayerLinkFilter,
+        region: prayerRegionFilter,
+      });
+    }
+    return rows;
+  }, [
+    rows,
+    section,
+    calendarSystemFilter,
+    calendarRegionFilter,
+    calendarSortMode,
+    xamCatalogFilter,
+    xamFortuneFilter,
+    xamSortMode,
+    ritualOriginFilter,
+    ritualChecklistFilter,
+    ritualRegionFilter,
+    prayerLanguageFilter,
+    prayerLinkFilter,
+    prayerRegionFilter,
+  ]);
 
   // Statistics for content deck
   const contentStats = useMemo(() => {
@@ -1092,9 +1357,11 @@ export default function AdminApp() {
     section === "payment-alerts" ||
     section === "partnerships" ||
     section === "partner-gifts" ||
+    section === "membership-interests" ||
     section === "memberships" ||
     section === "users" ||
     section === "notifications" ||
+    section === "audit-logs" ||
     section === "team";
   const hasSearch =
     section !== "overview" &&
@@ -1114,6 +1381,18 @@ export default function AdminApp() {
     section === "xam" ||
     section === "rituals" ||
     section === "prayers";
+
+  const handleTopbarRefresh = () => {
+    if (section === "signals") {
+      window.dispatchEvent(new CustomEvent("admin:signal-refresh"));
+    } else if (section === "review-queue") {
+      setReviewQueueKey((k) => k + 1);
+    } else if (isCommerceSection) {
+      setPanelRefreshKey((k) => k + 1);
+    } else {
+      void fetchSection(section, page, search, activeFilter);
+    }
+  };
 
   return (
     <div className="admin-shell">
@@ -1152,15 +1431,10 @@ export default function AdminApp() {
           {NAV.filter((item) => userRole === "ADMIN" || EDITOR_SECTIONS.includes(item.id as (typeof EDITOR_SECTIONS)[number])).map((item, index, visibleNav) => {
             const Icon = item.icon;
             const previous = visibleNav[index - 1];
-            const totalOverviewPending = overview?.content
-              ? (overview.content.articlesAwaitingReview || 0) +
-                (overview.content.calendarEventsAwaitingReview || 0) +
-                (overview.content.xamLotsAwaitingReview || 0) +
-                (overview.content.ritualsAwaitingReview || 0) +
-                (overview.content.prayersAwaitingReview || 0)
-              : 0;
+            const totalOverviewPending = sumOverviewPendingReviews(overview?.content, signalsPendingCount);
             const displayPendingCount =
               pendingQueueCount !== null ? pendingQueueCount : (overview ? totalOverviewPending : null);
+            const openCommerceAlerts = countOpenCommerceAlerts(revenueSummary);
 
             return (
               <div key={item.id} className="admin-nav-group-wrapper">
@@ -1184,6 +1458,11 @@ export default function AdminApp() {
                       {displayPendingCount}
                     </span>
                   )}
+                  {item.id === "payment-alerts" && openCommerceAlerts > 0 && (
+                    <span className="admin-nav-badge is-alert" aria-label={`${openCommerceAlerts} cảnh báo thanh toán`}>
+                      {openCommerceAlerts}
+                    </span>
+                  )}
                   {section === item.id && (
                     <span className="admin-nav-indicator" aria-hidden="true" />
                   )}
@@ -1201,7 +1480,7 @@ export default function AdminApp() {
             <div className="admin-session-info">
               <strong>{adminName || "Quản trị viên"}</strong>
               <small>
-                <span className="admin-live-dot" /> {userRole === "ADMIN" ? "Quản trị toàn hệ thống" : "Biên tập nội dung"}
+                <span className="admin-live-dot" /> {userRole === "ADMIN" ? "Quản trị hệ thống" : "Biên tập nội dung"}
               </small>
             </div>
             <button
@@ -1256,8 +1535,8 @@ export default function AdminApp() {
               }
               title={
                 dark
-                  ? "Chuyển sang Màu Be (Ban Ngày)"
-                  : "Chuyển sang Màu Đỏ (Ban Đêm)"
+                  ? "Chuyển sang giao diện sáng"
+                  : "Chuyển sang giao diện tối"
               }
             >
               {dark ? (
@@ -1269,7 +1548,7 @@ export default function AdminApp() {
             <button
               type="button"
               className="admin-quick-refresh-btn"
-              onClick={() => void fetchSection(section, page, search, activeFilter)}
+              onClick={handleTopbarRefresh}
               title="Tải lại dữ liệu"
               disabled={loading}
             >
@@ -1294,8 +1573,21 @@ export default function AdminApp() {
             </div>
 
             <div className="admin-heading-actions">
+              {section === "overview" && lastOverviewSyncAt && (
+                <span className="admin-sync-stamp">
+                  <Clock3 size={13} aria-hidden="true" />
+                  Cập nhật lúc {formatUpdatedClock(lastOverviewSyncAt)}
+                </span>
+              )}
               {section === "xam" && userRole === "ADMIN" && (
-                <button type="button" className="admin-create-button" onClick={() => void publishOriginalXam()} disabled={publishingXam}>
+                <button
+                  type="button"
+                  className="admin-xam-publish-trigger"
+                  onClick={() => setConfirmPublishXam((prev) => !prev)}
+                  disabled={publishingXam}
+                  title="Chỉ phát hành công khai khi đủ 100/100 quẻ nguyên tác (TLTL_ORIGINAL_100_V1) đã được duyệt."
+                >
+                  <Sparkles size={14} aria-hidden="true" />
                   {publishingXam ? "Đang kiểm tra và phát hành…" : "Phát hành bộ 100 quẻ nguyên tác"}
                 </button>
               )}
@@ -1308,7 +1600,15 @@ export default function AdminApp() {
                   <Search size={16} className="admin-search-icon" />
                   <input
                     aria-label="Tìm theo tiêu đề, danh mục hoặc từ khóa"
-                    placeholder="Tìm nội dung…"
+                    placeholder={
+                      section === "xam"
+                        ? "Tìm tên quẻ, bộ thẻ hoặc số thẻ (vd: 7)…"
+                        : section === "rituals"
+                          ? "Tìm tên nghi lễ hoặc đường dẫn slug…"
+                          : section === "prayers"
+                            ? "Tìm tiêu đề bài văn khấn hoặc URL nguồn…"
+                            : "Tìm nội dung…"
+                    }
                     value={searchDraft}
                     onChange={(event) => setSearchDraft(event.target.value)}
                   />
@@ -1338,6 +1638,31 @@ export default function AdminApp() {
                 </button>
               )}
             </div>
+            {section === "xam" && userRole === "ADMIN" && confirmPublishXam && (
+              <div className="admin-xam-publish-confirm" role="alertdialog" aria-label="Xác nhận phát hành bộ 100 quẻ">
+                <span>
+                  Phát hành công khai bộ 100 quẻ Xin Xăm nguyên tác? Máy chủ chỉ chấp nhận khi đủ 100 quẻ hợp lệ và tất cả đã được duyệt.
+                </span>
+                <div className="admin-xam-publish-actions">
+                  <button
+                    type="button"
+                    className="admin-secondary-button"
+                    onClick={() => setConfirmPublishXam(false)}
+                    disabled={publishingXam}
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-create-button"
+                    onClick={() => void publishOriginalXam()}
+                    disabled={publishingXam}
+                  >
+                    Xác nhận phát hành 100 quẻ
+                  </button>
+                </div>
+              </div>
+            )}
             {section === "xam" && xamPublicationMessage && <p className="admin-success-message" role="status">{xamPublicationMessage}</p>}
           </div>
 
@@ -1358,10 +1683,31 @@ export default function AdminApp() {
           )}
 
 
+          {contentDetailError && !contentDetails && (
+            <div className="admin-alert" role="alert">
+              <div className="admin-alert-content">
+                <AlertCircle size={18} />
+                <span>{contentDetailError}</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng thông báo lỗi chi tiết"
+                onClick={() => setContentDetailError("")}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
+
           {/* Section View: Overview Dashboard */}
           {section === "overview" && (
             <OverviewPanel
               overview={overview}
+              revenueSummary={revenueSummary}
+              revenueError={revenueError}
+              signalsPendingCount={signalsPendingCount}
+              pendingQueueCount={pendingQueueCount}
               loading={loading}
               onNavigate={navigate}
             />
@@ -1384,32 +1730,40 @@ export default function AdminApp() {
 
           {/* Section View: Content & Data List */}
           {section === "signals" && (<SignalAdminPanel canReview={userRole === "ADMIN"} />)}
-          {section === "team" && userRole === "ADMIN" && (<TeamAccessPanel />)}
+          {section === "team" && userRole === "ADMIN" && (<TeamAccessPanel key={panelRefreshKey} />)}
           {section === "users" && userRole === "ADMIN" && (
-            <div className="admin-panel-container"><AdminUsersPanel /></div>
+            <div className="admin-panel-container"><AdminUsersPanel key={panelRefreshKey} /></div>
           )}
           {section === "memberships" && userRole === "ADMIN" && (
-            <div className="admin-panel-container"><AdminMembershipsPanel /></div>
+            <div className="admin-panel-container"><AdminMembershipsPanel key={panelRefreshKey} /></div>
           )}
           {section === "notifications" && userRole === "ADMIN" && (
-            <div className="admin-panel-container"><AdminNotificationsPanel /></div>
+            <div className="admin-panel-container"><AdminNotificationsPanel key={panelRefreshKey} /></div>
           )}
 
           {/* Section View: Commerce & Partnership Management Panels */}
           {section === "payments" && (
-            <div className="admin-panel-container"><AdminPaymentsPanel /></div>
+            <div className="admin-panel-container"><AdminPaymentsPanel key={panelRefreshKey} /></div>
           )}
 
           {section === "payment-alerts" && (
-            <div className="admin-panel-container"><AdminPaymentAlertsPanel /></div>
+            <div className="admin-panel-container"><AdminPaymentAlertsPanel key={panelRefreshKey} /></div>
           )}
 
           {section === "partnerships" && (
-            <div className="admin-panel-container"><PartnershipPanel admin /></div>
+            <div className="admin-panel-container"><AdminPartnershipsPanel key={panelRefreshKey} /></div>
           )}
 
           {section === "partner-gifts" && (
-            <div className="admin-panel-container"><AdminPartnerGiftsPanel /></div>
+            <div className="admin-panel-container"><AdminPartnerGiftsPanel key={panelRefreshKey} /></div>
+          )}
+
+          {section === "membership-interests" && (
+            <div className="admin-panel-container"><AdminMembershipInterestsPanel key={panelRefreshKey} /></div>
+          )}
+
+          {section === "audit-logs" && (
+            <div className="admin-panel-container"><AdminAuditLogsPanel key={panelRefreshKey} /></div>
           )}
 
           {section !== "overview" &&
@@ -1439,45 +1793,61 @@ export default function AdminApp() {
                     <button
                       type="button"
                       className={`admin-filter-tab ${activeFilter === "all" ? "is-active" : ""}`}
-                      onClick={() => { setActiveFilter("all"); setPage(1); void fetchSection(section, 1, search, "all"); }}
+                      onClick={() => applyContentFilter("all")}
                     >
                       <Filter size={13} /> Tất cả ({contentStats.total})
                     </button>
                     <button
                       type="button"
                       className={`admin-filter-tab ${activeFilter === "DRAFT" ? "is-active" : ""}`}
-                      onClick={() => { setActiveFilter("DRAFT"); setPage(1); void fetchSection(section, 1, search, "DRAFT"); }}
+                      onClick={() => applyContentFilter("DRAFT")}
                     >
                       Bản nháp ({contentStats.statuses.DRAFT})
                     </button>
                     <button
                       type="button"
                       className={`admin-filter-tab ${activeFilter === "IN_REVIEW" ? "is-active" : ""}`}
-                      onClick={() => { setActiveFilter("IN_REVIEW"); setPage(1); void fetchSection(section, 1, search, "IN_REVIEW"); }}
+                      onClick={() => applyContentFilter("IN_REVIEW")}
                     >
                       Chờ duyệt ({contentStats.statuses.IN_REVIEW})
                     </button>
                     <button
                       type="button"
                       className={`admin-filter-tab ${activeFilter === "APPROVED" ? "is-active" : ""}`}
-                      onClick={() => { setActiveFilter("APPROVED"); setPage(1); void fetchSection(section, 1, search, "APPROVED"); }}
+                      title="Đã duyệt · chưa công khai"
+                      onClick={() => applyContentFilter("APPROVED")}
                     >
-                      Đã duyệt · chưa công khai ({contentStats.statuses.APPROVED})
+                      Đã duyệt ({contentStats.statuses.APPROVED})
                     </button>
                     <button
                       type="button"
                       className={`admin-filter-tab ${activeFilter === "PUBLISHED" ? "is-active" : ""}`}
-                      onClick={() => { setActiveFilter("PUBLISHED"); setPage(1); void fetchSection(section, 1, search, "PUBLISHED"); }}
+                      onClick={() => applyContentFilter("PUBLISHED")}
                     >
                       Đang công khai ({contentStats.statuses.PUBLISHED})
                     </button>
-                    <button type="button" className={`admin-filter-tab ${activeFilter === "HIDDEN" ? "is-active" : ""}`} onClick={() => { setActiveFilter("HIDDEN"); setPage(1); void fetchSection(section, 1, search, "HIDDEN"); }}>
+                    <button
+                      type="button"
+                      className={`admin-filter-tab ${activeFilter === "HIDDEN" ? "is-active" : ""}`}
+                      onClick={() => applyContentFilter("HIDDEN")}
+                    >
                       Đã ẩn ({contentStats.statuses.HIDDEN})
                     </button>
-                    <button type="button" className={`admin-filter-tab ${activeFilter === "REVOKED" ? "is-active" : ""}`} onClick={() => { setActiveFilter("REVOKED"); setPage(1); void fetchSection(section, 1, search, "REVOKED"); }}>
-                      Đã thu hồi (dữ liệu cũ) ({contentStats.statuses.REVOKED})
-                    </button>
-                    <button type="button" className={`admin-filter-tab ${activeFilter === "needs_source" ? "is-active" : ""}`} onClick={() => { setActiveFilter("needs_source"); setPage(1); void fetchSection(section, 1, search, "needs_source"); }}>
+                    {(contentStats.statuses.REVOKED > 0 || activeFilter === "REVOKED") && (
+                      <button
+                        type="button"
+                        className={`admin-filter-tab ${activeFilter === "REVOKED" ? "is-active" : ""}`}
+                        title="Đã thu hồi (dữ liệu cũ)"
+                        onClick={() => applyContentFilter("REVOKED")}
+                      >
+                        Đã thu hồi ({contentStats.statuses.REVOKED})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={`admin-filter-tab ${activeFilter === "needs_source" ? "is-active" : ""}`}
+                      onClick={() => applyContentFilter("needs_source")}
+                    >
                       Chưa có URL nguồn ({contentStats.missingSource})
                     </button>
                   </div>
@@ -1503,6 +1873,345 @@ export default function AdminApp() {
                 </div>
               )}
 
+              {section === "calendar" && !loading && rows.length > 0 && (
+                <div className="admin-calendar-subbar" role="region" aria-label="Bộ lọc nhanh lịch sự kiện">
+                  <div className="admin-calendar-subbar-group" role="group" aria-label="Lọc theo loại lịch">
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${calendarSystemFilter === "all" ? "is-active" : ""}`}
+                      onClick={() => setCalendarSystemFilter("all")}
+                    >
+                      Tất cả lịch ({calendarSystemCounts.all})
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip is-lunar ${calendarSystemFilter === "LUNAR" ? "is-active" : ""}`}
+                      onClick={() => setCalendarSystemFilter("LUNAR")}
+                    >
+                      <Moon size={12} aria-hidden="true" /> Âm lịch ({calendarSystemCounts.lunar})
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip is-solar ${calendarSystemFilter === "SOLAR" ? "is-active" : ""}`}
+                      onClick={() => setCalendarSystemFilter("SOLAR")}
+                    >
+                      <Sun size={12} aria-hidden="true" /> Dương lịch ({calendarSystemCounts.solar})
+                    </button>
+                  </div>
+                  <div className="admin-calendar-subbar-controls">
+                    <label className="admin-calendar-region-wrap">
+                      <span>Vùng miền:</span>
+                      <select
+                        aria-label="Lọc sự kiện lịch theo vùng miền"
+                        className="admin-calendar-region-select"
+                        value={calendarRegionFilter}
+                        onChange={(event) => setCalendarRegionFilter(event.target.value as CalendarRegionFilter)}
+                      >
+                        <option value="all">Tất cả vùng</option>
+                        <option value="NORTH">Miền Bắc</option>
+                        <option value="CENTRAL">Miền Trung</option>
+                        <option value="SOUTH">Miền Nam</option>
+                        <option value="NATIONWIDE">Toàn quốc</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className={`admin-calendar-sort-btn ${calendarSortMode === "chronological" ? "is-active" : ""}`}
+                      onClick={() => setCalendarSortMode((mode) => (mode === "chronological" ? "default" : "chronological"))}
+                      title="Chuyển giữa thứ tự mặc định của hệ thống và thứ tự theo tháng từ Tháng 1 đến Tháng 12"
+                    >
+                      <ArrowUpDown size={13} aria-hidden="true" />
+                      {calendarSortMode === "chronological" ? "Đang xếp T1 → T12" : "Xếp theo tháng (T1 → T12)"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {section === "xam" && !loading && rows.length > 0 && (
+                <div className="admin-xam-subbar" role="region" aria-label="Bộ lọc nhanh danh mục xin xăm">
+                  <div className="admin-calendar-subbar-group" role="group" aria-label="Lọc theo hệ bộ thẻ">
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${xamCatalogFilter === "all" ? "is-active" : ""}`}
+                      onClick={() => setXamCatalogFilter("all")}
+                    >
+                      Tất cả bộ thẻ ({xamCatalogCounts.all})
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${xamCatalogFilter === "original" ? "is-active" : ""}`}
+                      onClick={() => setXamCatalogFilter("original")}
+                    >
+                      Nguyên tác TLTL ({xamCatalogCounts.original})
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${xamCatalogFilter === "traditional" ? "is-active" : ""}`}
+                      onClick={() => setXamCatalogFilter("traditional")}
+                    >
+                      Kho truyền thống ({xamCatalogCounts.traditional})
+                    </button>
+                  </div>
+                  <div className="admin-calendar-subbar-controls">
+                    <label className="admin-calendar-region-wrap">
+                      <span>Mức điềm:</span>
+                      <select
+                        aria-label="Lọc thẻ xăm theo mức điềm"
+                        className="admin-calendar-region-select"
+                        value={xamFortuneFilter}
+                        onChange={(event) => setXamFortuneFilter(event.target.value as XamFortuneTier)}
+                      >
+                        <option value="all">Tất cả điềm</option>
+                        <option value="positive">Cát / Thuận</option>
+                        <option value="balanced">Bình / Trung</option>
+                        <option value="caution">Hung / Hạ / Cẩn trọng</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className={`admin-calendar-sort-btn ${xamSortMode === "stick" ? "is-active" : ""}`}
+                      onClick={() => setXamSortMode((mode) => (mode === "stick" ? "default" : "stick"))}
+                      title="Chuyển giữa thứ tự mặc định của hệ thống và thứ tự theo số thẻ (#1 → #100)"
+                    >
+                      <ArrowUpDown size={13} aria-hidden="true" />
+                      {xamSortMode === "stick" ? "Đang xếp #1 → #100" : "Xếp theo số thẻ (#1 → #100)"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {section === "rituals" && !loading && rows.length > 0 && (
+                <div className="admin-ritual-subbar" role="region" aria-label="Bộ lọc nhanh nghi lễ truyền thống">
+                  <div className="admin-calendar-subbar-group" role="group" aria-label="Lọc nghi lễ theo xuất xứ">
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${ritualOriginFilter === "all" ? "is-active" : ""}`}
+                      onClick={() => setRitualOriginFilter("all")}
+                    >
+                      Tất cả nguồn ({ritualOriginCounts.all})
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${ritualOriginFilter === "group" ? "is-active" : ""}`}
+                      onClick={() => setRitualOriginFilter("group")}
+                    >
+                      Nhóm biên soạn ({ritualOriginCounts.group})
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${ritualOriginFilter === "external" ? "is-active" : ""}`}
+                      onClick={() => setRitualOriginFilter("external")}
+                    >
+                      Theo nguồn ngoài ({ritualOriginCounts.external})
+                    </button>
+                  </div>
+                  <div className="admin-calendar-subbar-controls">
+                    <label className="admin-calendar-region-wrap">
+                      <span>Checklist:</span>
+                      <select
+                        aria-label="Lọc nghi lễ theo điều kiện checklist"
+                        className="admin-calendar-region-select"
+                        value={ritualChecklistFilter}
+                        onChange={(event) => setRitualChecklistFilter(event.target.value as RitualChecklistFilter)}
+                      >
+                        <option value="all">Tất cả checklist</option>
+                        <option value="ready">Đủ checklist</option>
+                        <option value="missing">Thiếu checklist</option>
+                      </select>
+                    </label>
+                    <label className="admin-calendar-region-wrap">
+                      <span>Vùng miền:</span>
+                      <select
+                        aria-label="Lọc nghi lễ theo vùng miền"
+                        className="admin-calendar-region-select"
+                        value={ritualRegionFilter}
+                        onChange={(event) => setRitualRegionFilter(event.target.value as RitualRegionFilter)}
+                      >
+                        <option value="all">Tất cả vùng</option>
+                        <option value="NORTH">Miền Bắc</option>
+                        <option value="CENTRAL">Miền Trung</option>
+                        <option value="SOUTH">Miền Nam</option>
+                        <option value="NATIONWIDE">Toàn quốc</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {section === "prayers" && !loading && rows.length > 0 && (
+                <div className="admin-prayer-subbar" role="region" aria-label="Bộ lọc nhanh văn khấn cổ truyền">
+                  <div className="admin-calendar-subbar-group" role="group" aria-label="Lọc văn khấn theo văn tự">
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${prayerLanguageFilter === "all" ? "is-active" : ""}`}
+                      onClick={() => setPrayerLanguageFilter("all")}
+                    >
+                      Tất cả văn tự ({prayerLanguageCounts.all})
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${prayerLanguageFilter === "quoc-ngu" ? "is-active" : ""}`}
+                      onClick={() => setPrayerLanguageFilter("quoc-ngu")}
+                    >
+                      Quốc ngữ ({prayerLanguageCounts.quocNgu})
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-calendar-chip ${prayerLanguageFilter === "han-nom" ? "is-active" : ""}`}
+                      onClick={() => setPrayerLanguageFilter("han-nom")}
+                    >
+                      Hán Nôm ({prayerLanguageCounts.hanNom})
+                    </button>
+                  </div>
+                  <div className="admin-calendar-subbar-controls">
+                    <label className="admin-calendar-region-wrap">
+                      <span>Nghi lễ:</span>
+                      <select
+                        aria-label="Lọc văn khấn theo liên kết nghi lễ"
+                        className="admin-calendar-region-select"
+                        value={prayerLinkFilter}
+                        onChange={(event) => setPrayerLinkFilter(event.target.value as PrayerLinkFilter)}
+                      >
+                        <option value="all">Tất cả liên kết</option>
+                        <option value="linked">Đã gắn nghi lễ</option>
+                        <option value="unlinked">Chưa gắn nghi lễ</option>
+                      </select>
+                    </label>
+                    <label className="admin-calendar-region-wrap">
+                      <span>Vùng miền:</span>
+                      <select
+                        aria-label="Lọc văn khấn theo vùng miền"
+                        className="admin-calendar-region-select"
+                        value={prayerRegionFilter}
+                        onChange={(event) => setPrayerRegionFilter(event.target.value as PrayerRegionFilter)}
+                      >
+                        <option value="all">Tất cả vùng</option>
+                        <option value="NORTH">Miền Bắc</option>
+                        <option value="CENTRAL">Miền Trung</option>
+                        <option value="SOUTH">Miền Nam</option>
+                        <option value="NATIONWIDE">Toàn quốc</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {isContentSection && !loading && pageData && (
+                <div className="admin-result-context-bar">
+                  <div className="admin-result-context-meta">
+                    <span>
+                      {(hasCalendarSubFilters && (calendarSystemFilter !== "all" || calendarRegionFilter !== "all")) ||
+                      (hasXamSubFilters && (xamCatalogFilter !== "all" || xamFortuneFilter !== "all")) ||
+                      hasRitualSubFilters ||
+                      hasPrayerSubFilters
+                        ? `Đang lọc ${filteredRows.length.toLocaleString("vi-VN")} / ${rows.length.toLocaleString("vi-VN")} mục trên trang ${page} (tổng ${pageData.pagination.total.toLocaleString("vi-VN")} mục)`
+                        : formatContentResultRange(
+                            page,
+                            pageData.pagination.pageSize,
+                            pageData.pagination.total,
+                            filteredRows.length,
+                          )}
+                    </span>
+                    {activeFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Lọc: {getContentFilterLabel(activeFilter)}
+                      </span>
+                    )}
+                    {section === "calendar" && calendarSystemFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Loại lịch: {getCalendarSystemFilterLabel(calendarSystemFilter)}
+                      </span>
+                    )}
+                    {section === "calendar" && calendarRegionFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Vùng: {getCalendarRegionFilterLabel(calendarRegionFilter)}
+                      </span>
+                    )}
+                    {section === "calendar" && calendarSortMode === "chronological" && (
+                      <span className="admin-context-pill">
+                        Sắp xếp: Tháng 1 → 12
+                      </span>
+                    )}
+                    {section === "xam" && xamCatalogFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Hệ thẻ: {getXamCatalogFilterLabel(xamCatalogFilter)}
+                      </span>
+                    )}
+                    {section === "xam" && xamFortuneFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Điềm: {getXamFortuneTierLabel(xamFortuneFilter)}
+                      </span>
+                    )}
+                    {section === "xam" && xamSortMode === "stick" && (
+                      <span className="admin-context-pill">
+                        Sắp xếp: Số thẻ #1 → #100
+                      </span>
+                    )}
+                    {section === "rituals" && ritualOriginFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Xuất xứ: {getRitualOriginFilterLabel(ritualOriginFilter)}
+                      </span>
+                    )}
+                    {section === "rituals" && ritualChecklistFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Checklist: {getRitualChecklistFilterLabel(ritualChecklistFilter)}
+                      </span>
+                    )}
+                    {section === "rituals" && ritualRegionFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Vùng: {getCalendarRegionFilterLabel(ritualRegionFilter)}
+                      </span>
+                    )}
+                    {section === "prayers" && prayerLanguageFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Văn tự: {getPrayerLanguageFilterLabel(prayerLanguageFilter)}
+                      </span>
+                    )}
+                    {section === "prayers" && prayerLinkFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Nghi lễ: {getPrayerLinkFilterLabel(prayerLinkFilter)}
+                      </span>
+                    )}
+                    {section === "prayers" && prayerRegionFilter !== "all" && (
+                      <span className="admin-context-pill">
+                        Vùng: {getCalendarRegionFilterLabel(prayerRegionFilter)}
+                      </span>
+                    )}
+                    {search && (
+                      <span className="admin-context-pill">
+                        Từ khóa: &ldquo;{search}&rdquo;
+                      </span>
+                    )}
+                  </div>
+                  {(activeFilter !== "all" || Boolean(search) || hasCalendarSubFilters || hasXamSubFilters || hasRitualSubFilters || hasPrayerSubFilters) && (
+                    <button
+                      type="button"
+                      className="admin-inline-link-btn"
+                      onClick={() => {
+                        setSearchDraft("");
+                        setSearch("");
+                        resetCalendarSubFilters();
+                        resetXamSubFilters();
+                        resetRitualSubFilters();
+                        resetPrayerSubFilters();
+                        const nextUrl = new URL(window.location.href);
+                        nextUrl.searchParams.delete("status");
+                        window.history.replaceState(
+                          window.history.state,
+                          "",
+                          `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`,
+                        );
+                        setActiveFilter("all");
+                        setPage(1);
+                        void fetchSection(section, 1, "", "all");
+                      }}
+                    >
+                      Đặt lại bộ lọc
+                    </button>
+                  )}
+                </div>
+              )}
+
               {loading && (
                 <div className="admin-loading-card" role="status">
                   <RefreshCw size={24} className="admin-spin-icon" />
@@ -1519,20 +2228,22 @@ export default function AdminApp() {
                   <span>
                     {search
                       ? `Không có kết quả khớp với "${search}". Hãy thử từ khóa khác.`
-                      : activeFilter !== "all"
+                      : activeFilter !== "all" || hasCalendarSubFilters || hasXamSubFilters || hasRitualSubFilters || hasPrayerSubFilters
                         ? "Không có bản ghi nào khớp với bộ lọc đang chọn."
                         : "Danh mục này hiện chưa có dữ liệu khả dụng."}
                   </span>
-                  {(search || activeFilter !== "all") && (
+                  {(search || activeFilter !== "all" || hasCalendarSubFilters || hasXamSubFilters || hasRitualSubFilters || hasPrayerSubFilters) && (
                     <button
                       type="button"
                       className="admin-secondary-button admin-empty-reset"
                       onClick={() => {
-                        setActiveFilter("all");
                         setSearchDraft("");
                         setSearch("");
-                        setPage(1);
-                        void fetchSection(section, 1, "", "all");
+                        resetCalendarSubFilters();
+                        resetXamSubFilters();
+                        resetRitualSubFilters();
+                        resetPrayerSubFilters();
+                        applyContentFilter("all");
                       }}
                     >
                       Xóa bộ lọc & Đặt lại
@@ -1617,7 +2328,7 @@ export default function AdminApp() {
               id={contentDetails.id}
               record={contentDetails.record}
               onClose={closeContentDetails}
-              onApprove={(kind, record) => beginReview(record, "verified", kind)}
+              onApprove={(kind, record) => { closeContentDetails(); beginReview(record, "verified", kind); }}
               onRequestChanges={async (note) => {
                 await apiRequest(
                     `/admin/${contentDetails.kind}/${encodeURIComponent(contentDetails.id)}/request-changes`,
@@ -1790,6 +2501,211 @@ export default function AdminApp() {
                       );
                     })()}
                     {isGroupAuthoredRitual(reviewRecord) && <p className="admin-muted">Hướng dẫn nguyên bản không cần URL ngoài; kiểm tra người biên soạn, phạm vi áp dụng, checklist và căn cứ quyền thực tế.</p>}
+                  </div>
+                )}
+
+                {reviewSection === "calendar" && (
+                  <div className="admin-review-form-fields" aria-label="Hồ sơ đối chiếu sự kiện lịch">
+                    <strong style={{ fontSize: "14px", color: "var(--admin-heading)", display: "flex", alignItems: "center", gap: 6 }}>
+                      <CalendarDays size={16} style={{ color: "var(--admin-gold)" }} />
+                      Hồ sơ đối chiếu sự kiện lịch
+                    </strong>
+                    {(() => {
+                      const badge = formatCalendarDateBadge(
+                        reviewRecord.calendar,
+                        reviewRecord.day,
+                        reviewRecord.month,
+                      );
+                      const sourceStr =
+                        typeof reviewRecord.source === "string"
+                          ? reviewRecord.source.trim()
+                          : "";
+                      const hasHttpsSource = sourceStr.startsWith("https://");
+                      const description =
+                        typeof reviewRecord.description === "string"
+                          ? reviewRecord.description.trim()
+                          : "";
+                      return (
+                        <dl className="admin-record-details">
+                          <div>
+                            <dt>Tên sự kiện</dt>
+                            <dd>{String(reviewRecord.title || "Sự kiện lịch")}</dd>
+                          </div>
+                          <div>
+                            <dt>Thời điểm</dt>
+                            <dd>{badge.compactLabel}</dd>
+                          </div>
+                          <div>
+                            <dt>Phân loại</dt>
+                            <dd>{String(reviewRecord.category || "Chưa phân loại")}</dd>
+                          </div>
+                          <div>
+                            <dt>Vùng miền</dt>
+                            <dd>{getCalendarRegionFilterLabel(normalizeCalendarRegion(reviewRecord.region))}</dd>
+                          </div>
+                          {description && (
+                            <div>
+                              <dt>Mô tả ngắn</dt>
+                              <dd>{description}</dd>
+                            </div>
+                          )}
+                          <div>
+                            <dt>URL nguồn</dt>
+                            <dd>
+                              {hasHttpsSource ? (
+                                <a
+                                  href={sourceStr}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="table-source-link"
+                                >
+                                  <ExternalLink size={12} /> {sourceStr}
+                                </a>
+                              ) : (
+                                <span className="card-source-missing">
+                                  <AlertCircle size={12} /> Chưa có URL nguồn HTTPS (bắt buộc trước khi duyệt)
+                                </span>
+                              )}
+                            </dd>
+                          </div>
+                        </dl>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                {reviewSection === "xam" && (
+                  <div className="admin-review-form-fields" aria-label="Hồ sơ đối chiếu thẻ xăm">
+                    <strong style={{ fontSize: "14px", color: "var(--admin-heading)", display: "flex", alignItems: "center", gap: 6 }}>
+                      <Sparkles size={16} style={{ color: "var(--admin-gold)" }} />
+                      Hồ sơ đối chiếu thẻ xăm
+                    </strong>
+                    {(() => {
+                      const original = isOriginalXamRow(reviewRecord);
+                      const collectionLabel = formatXamCollectionLabel(reviewRecord.xam_type, reviewRecord);
+                      const sourceStr =
+                        typeof reviewRecord.source === "string"
+                          ? reviewRecord.source.trim()
+                          : "";
+                      const hasHttpsSource = sourceStr.startsWith("https://");
+                      return (
+                        <dl className="admin-record-details">
+                          <div>
+                            <dt>Số thẻ</dt>
+                            <dd>{formatXamStickLabel(reviewRecord.stick_number)}</dd>
+                          </div>
+                          <div>
+                            <dt>Tên quẻ</dt>
+                            <dd>{String(reviewRecord.name || "Thẻ xăm")}</dd>
+                          </div>
+                          <div>
+                            <dt>Bộ thẻ</dt>
+                            <dd>{collectionLabel}</dd>
+                          </div>
+                          <div>
+                            <dt>Mức điềm</dt>
+                            <dd>{String(reviewRecord.fortune_level || "Chưa phân mức")}</dd>
+                          </div>
+                          <div>
+                            <dt>Vùng miền</dt>
+                            <dd>{getCalendarRegionFilterLabel(normalizeCalendarRegion(reviewRecord.region))}</dd>
+                          </div>
+                          <div>
+                            <dt>Nguồn gốc</dt>
+                            <dd>
+                              {hasHttpsSource ? (
+                                <a
+                                  href={sourceStr}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="table-source-link"
+                                >
+                                  <ExternalLink size={12} /> {sourceStr}
+                                </a>
+                              ) : original ? (
+                                <span className="admin-source-pill is-group">
+                                  <ShieldCheck size={11} /> Nguyên tác nội bộ (không yêu cầu URL ngoài)
+                                </span>
+                              ) : (
+                                <span className="card-source-missing">
+                                  <AlertCircle size={12} /> Chưa có URL nguồn HTTPS (bắt buộc trước khi duyệt)
+                                </span>
+                              )}
+                            </dd>
+                          </div>
+                        </dl>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                {reviewSection === "prayers" && (
+                  <div className="admin-review-form-fields" aria-label="Hồ sơ đối chiếu văn khấn">
+                    <strong style={{ fontSize: "14px", color: "var(--admin-heading)", display: "flex", alignItems: "center", gap: 6 }}>
+                      <ScrollText size={16} style={{ color: "var(--admin-gold)" }} />
+                      Hồ sơ đối chiếu văn khấn
+                    </strong>
+                    {(() => {
+                      const lang = classifyPrayerLanguage(reviewRecord.language_style);
+                      const linked = hasLinkedRitual(reviewRecord);
+                      const locator = extractPrayerLocator(reviewRecord);
+                      const sourceStr =
+                        typeof reviewRecord.source === "string"
+                          ? reviewRecord.source.trim()
+                          : "";
+                      const hasHttpsSource = sourceStr.startsWith("https://");
+                      return (
+                        <dl className="admin-record-details">
+                          <div>
+                            <dt>Tiêu đề</dt>
+                            <dd>{String(reviewRecord.title || "Văn khấn")}</dd>
+                          </div>
+                          <div>
+                            <dt>Văn tự</dt>
+                            <dd>{lang.label}</dd>
+                          </div>
+                          <div>
+                            <dt>Liên kết nghi lễ</dt>
+                            <dd>
+                              {linked ? (
+                                "Đã gắn nghi lễ"
+                              ) : (
+                                <span className="card-source-missing">
+                                  <AlertCircle size={12} /> Chưa gắn nghi lễ (bắt buộc gắn nghi lễ đã công khai trước khi duyệt)
+                                </span>
+                              )}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Vùng miền</dt>
+                            <dd>{getCalendarRegionFilterLabel(normalizeCalendarRegion(reviewRecord.region))}</dd>
+                          </div>
+                          <div>
+                            <dt>Mục trích dẫn sẵn có</dt>
+                            <dd>{locator || "Chưa khai báo"}</dd>
+                          </div>
+                          <div>
+                            <dt>URL nguồn</dt>
+                            <dd>
+                              {hasHttpsSource ? (
+                                <a
+                                  href={sourceStr}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="table-source-link"
+                                >
+                                  <ExternalLink size={12} /> {sourceStr}
+                                </a>
+                              ) : (
+                                <span className="card-source-missing">
+                                  <AlertCircle size={12} /> Chưa có URL nguồn HTTPS (bắt buộc trước khi duyệt)
+                                </span>
+                              )}
+                            </dd>
+                          </div>
+                        </dl>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -2057,12 +2973,20 @@ export default function AdminApp() {
 
 function OverviewPanel({
   overview,
+  revenueSummary,
+  revenueError,
+  signalsPendingCount,
+  pendingQueueCount,
   loading,
   onNavigate,
 }: {
   overview: AdminOverview | null;
+  revenueSummary: AdminRevenueSummary | null;
+  revenueError: string;
+  signalsPendingCount: number | null;
+  pendingQueueCount: number | null;
   loading: boolean;
-  onNavigate: (section: Section) => void;
+  onNavigate: (section: Section, initialFilter?: ContentFilter) => void;
 }) {
   if (loading && !overview) {
     return (
@@ -2085,11 +3009,38 @@ function OverviewPanel({
     );
   }
 
-  const metricCards = [
+  const activation = formatActivationRate(overview.analytics.activationRate30d);
+  const engagements7d = (overview.analytics.sparklines?.engagements || []).reduce(
+    (sum, value) => sum + (Number(value) || 0),
+    0,
+  );
+  const openAlerts = countOpenCommerceAlerts(revenueSummary);
+  const activeSubs =
+    revenueSummary?.totals.activeSubscriptionsCount ??
+    overview.analytics.activeSubscriptions ??
+    0;
+  const totalReviewsNeeded =
+    pendingQueueCount !== null
+      ? pendingQueueCount
+      : sumOverviewPendingReviews(overview.content, signalsPendingCount);
+
+  const metricCards: Array<{
+    label: string;
+    value: number | string;
+    note: string;
+    icon: typeof Activity;
+    color: string;
+    sparkColor: string;
+    sparkData?: number[];
+    headerChip?: string;
+    linkCue?: string;
+    target?: Section;
+    ariaTitle?: string;
+  }> = [
     {
       label: "Khách truy cập hôm nay",
       value: overview.analytics.dau,
-      note: "Theo giờ Việt Nam (GMT+7) · Đã cấp phép đo lường",
+      note: "Theo giờ Việt Nam (GMT+7) · Đã đồng ý đo lường",
       icon: Activity,
       color: "metric-crimson",
       sparkColor: "#8b252e",
@@ -2098,73 +3049,81 @@ function OverviewPanel({
     {
       label: "Khách truy cập tháng này",
       value: overview.analytics.mau,
-      note: "Tính trong tháng hiện tại · Ẩn danh hợp lệ",
+      note: "Tổng khách ẩn danh hợp lệ trong tháng hiện tại",
       icon: UsersRound,
       color: "metric-gold",
       sparkColor: "#c89655",
-      sparkData: overview.analytics.sparklines?.engagements || [],
+      headerChip: `7 ngày: ${engagements7d.toLocaleString("vi-VN")} tương tác`,
     },
     {
       label: "Tỷ lệ trải nghiệm ngày đầu",
-      value:
-        overview.analytics.activationRate30d === null
-          ? "0%"
-          : `${overview.analytics.activationRate30d}%`,
-      note:
-        overview.analytics.activationRate30d === null
-          ? "Đo lường người dùng gieo quẻ hoặc đọc bài trong 24h"
-          : "Hoàn thành xin xăm hoặc đọc bài trong 24 giờ đầu",
+      value: activation.value,
+      note: activation.note,
       icon: ArrowUpRight,
       color: "metric-emerald",
       sparkColor: "#2d7a52",
-      sparkData: [],
+      headerChip: "30 ngày",
     },
     {
-      label: "Đăng ký gói hội viên",
-      value: overview.membershipInterestCount,
-      note: "Người dùng tiềm năng quan tâm gói tâm linh",
+      label: "Hội viên đang hiệu lực",
+      value: activeSubs,
+      note: "Tài khoản có gói Tâm An còn thời hạn sử dụng",
       icon: Crown,
       color: "metric-blue",
       sparkColor: "#2c6ca8",
-      sparkData: [],
-      target: "membership-interests" as const,
+      linkCue: "Xem hội viên",
+      target: "memberships",
+      ariaTitle: "Bấm để mở quản lý hội viên",
     },
   ];
 
-  const reviewItems = [
+  const reviewItems: Array<{
+    label: string;
+    value: number;
+    total: number | null;
+    subtitle?: string;
+    target: Section;
+  }> = [
     {
       label: "Bài văn hóa cần rà soát",
       value: overview.content.articlesAwaitingReview,
       total: overview.content.activeArticles,
-      target: "culture" as const,
+      target: "culture",
     },
     {
       label: "Sự kiện lịch cần rà soát",
       value: overview.content.calendarEventsAwaitingReview,
       total: overview.content.activeCalendarEvents,
-      target: "calendar" as const,
+      target: "calendar",
     },
     {
       label: "Thẻ xin xăm cần rà soát",
       value: overview.content.xamLotsAwaitingReview,
       total: overview.content.activeXamLots,
-      target: "xam" as const,
+      target: "xam",
     },
     {
       label: "Nghi lễ cần rà soát",
       value: overview.content.ritualsAwaitingReview,
       total: overview.content.activeRituals,
-      target: "rituals" as const,
+      target: "rituals",
     },
     {
       label: "Văn khấn cần rà soát",
       value: overview.content.prayersAwaitingReview,
       total: overview.content.activePrayers,
-      target: "prayers" as const,
+      target: "prayers",
+    },
+    {
+      label: "Lời chiêm nghiệm cần rà soát",
+      value: signalsPendingCount ?? 0,
+      total: null,
+      subtitle: "Kho check-in & cảm xúc",
+      target: "signals",
     },
   ];
 
-  const totalReviewsNeeded = reviewItems.reduce(
+  const totalQueueCount = reviewItems.reduce(
     (sum, item) => sum + item.value,
     0,
   );
@@ -2213,9 +3172,92 @@ function OverviewPanel({
     color: ["#c89655", "#8b252e", "#2d7a52", "#2c6ca8", "#8b5cf6"][idx % 5],
   }));
 
+  const gatewayConfigSub = revenueSummary
+    ? `Hội viên: ${revenueSummary.config.membershipSalesEnabled ? "Bật" : "Tắt"} · Vật phẩm: ${revenueSummary.config.digitalSalesEnabled ? "Bật" : "Tắt"}`
+    : "Đang tải cấu hình cổng";
+
   return (
     <div className="admin-overview">
-      {/* 4 Elevated Metric Cards with Sparkline Glow Curves */}
+      {/* Action Command Strip */}
+      <div className="admin-command-strip" aria-label="Tác vụ ưu tiên">
+        <button
+          type="button"
+          className={`admin-command-item ${totalReviewsNeeded > 0 ? "is-urgent" : "is-clean"}`}
+          onClick={() => onNavigate("review-queue")}
+        >
+          <span className="admin-command-copy">
+            <span className="admin-command-label">Hàng chờ duyệt</span>
+            <strong className="admin-command-value">
+              {totalReviewsNeeded.toLocaleString("vi-VN")} mục
+            </strong>
+            <span className="admin-command-sub">
+              {totalReviewsNeeded > 0 ? "Cần thẩm định nguồn & quyền" : "Tất cả kho đã gọn gàng"}
+            </span>
+          </span>
+          <span className="admin-command-icon" aria-hidden="true">
+            <ClipboardCheck size={18} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`admin-command-item ${openAlerts > 0 ? "is-urgent" : "is-clean"}`}
+          onClick={() => onNavigate("payment-alerts")}
+        >
+          <span className="admin-command-copy">
+            <span className="admin-command-label">Cảnh báo thanh toán</span>
+            <strong className="admin-command-value">
+              {revenueSummary ? `${openAlerts.toLocaleString("vi-VN")} mở` : "—"}
+            </strong>
+            <span className="admin-command-sub">
+              {openAlerts > 0 ? "Cần rà soát IPN / chênh lệch" : "Không có cảnh báo mở"}
+            </span>
+          </span>
+          <span className="admin-command-icon" aria-hidden="true">
+            <ShieldAlert size={18} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="admin-command-item"
+          onClick={() => onNavigate("payments")}
+        >
+          <span className="admin-command-copy">
+            <span className="admin-command-label">Đơn chờ xác nhận</span>
+            <strong className="admin-command-value">
+              {revenueSummary
+                ? `${revenueSummary.totals.pendingOrderCount.toLocaleString("vi-VN")} đơn`
+                : "—"}
+            </strong>
+            <span className="admin-command-sub">
+              Đối soát giao dịch SePay
+            </span>
+          </span>
+          <span className="admin-command-icon" aria-hidden="true">
+            <CreditCard size={18} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="admin-command-item"
+          onClick={() => onNavigate("payments")}
+        >
+          <span className="admin-command-copy">
+            <span className="admin-command-label">Trạng thái cổng bán hàng</span>
+            <strong className="admin-command-value">
+              {revenueSummary ? `SePay: ${revenueSummary.config.currentSePayEnv}` : "—"}
+            </strong>
+            <span className="admin-command-sub">{gatewayConfigSub}</span>
+          </span>
+          <span className="admin-command-icon" aria-hidden="true">
+            <ShieldCheck size={18} />
+          </span>
+        </button>
+      </div>
+
+      {/* 4 Elevated Metric Cards */}
       <div className="admin-metric-grid">
         {metricCards.map((metric) => {
           const Icon = metric.icon;
@@ -2224,21 +3266,39 @@ function OverviewPanel({
             <article
               className={`admin-metric-card ${metric.color} ${isClickable ? "is-clickable" : ""}`}
               key={metric.label}
-              onClick={isClickable && metric.target ? () => onNavigate(metric.target) : undefined}
+              onClick={isClickable && metric.target ? () => onNavigate(metric.target!) : undefined}
+              onKeyDown={
+                isClickable && metric.target
+                  ? (event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onNavigate(metric.target!);
+                      }
+                    }
+                  : undefined
+              }
               role={isClickable ? "button" : undefined}
               tabIndex={isClickable ? 0 : undefined}
-              title={isClickable ? "Bấm để mở danh sách đăng ký hội viên" : undefined}
+              title={metric.ariaTitle}
             >
               <div className="admin-metric-header">
                 <div className="admin-metric-icon">
                   <Icon size={20} />
                 </div>
-                <SparklineChart
-                  data={metric.sparkData}
-                  color={metric.sparkColor}
-                  height={32}
-                  width={100}
-                />
+                {metric.sparkData && metric.sparkData.length > 1 ? (
+                  <SparklineChart
+                    data={metric.sparkData}
+                    color={metric.sparkColor}
+                    height={32}
+                    width={100}
+                  />
+                ) : metric.linkCue ? (
+                  <span className="admin-metric-link-cue">
+                    {metric.linkCue} <ArrowUpRight size={13} aria-hidden="true" />
+                  </span>
+                ) : metric.headerChip ? (
+                  <span className="admin-metric-chip">{metric.headerChip}</span>
+                ) : null}
               </div>
               <p className="admin-metric-label">{metric.label}</p>
               <strong className="admin-metric-value">
@@ -2252,6 +3312,89 @@ function OverviewPanel({
         })}
       </div>
 
+      {overview.analytics.dau === 0 && overview.analytics.mau === 0 && (
+        <p className="admin-optin-hint" role="note">
+          Lưu ý đo lường: Số liệu truy cập chỉ ghi nhận các phiên người dùng chủ động bật đồng ý chia sẻ dữ liệu ẩn danh (opt-in) trong ứng dụng. Giá trị <strong>0</strong> không đồng nghĩa hệ thống ngừng hoạt động.
+        </p>
+      )}
+
+      {/* Commerce & Production Revenue Summary Card */}
+      <section className="admin-revenue-overview-card" aria-label="Tóm tắt doanh thu và đối soát">
+        <div className="admin-revenue-overview-head">
+          <div>
+            <p className="admin-eyebrow">THƯƠNG MẠI &amp; ĐỐI SOÁT</p>
+            <h2>Doanh thu thực (Production · 30 ngày)</h2>
+          </div>
+          <button
+            type="button"
+            className="admin-inline-link-btn"
+            onClick={() => onNavigate("payments")}
+          >
+            <span>Mở đối soát &amp; đơn thanh toán</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        </div>
+
+        {revenueError && (
+          <div className="admin-alert" role="alert">
+            <div className="admin-alert-content">
+              <AlertCircle size={16} />
+              <span>{revenueError}</span>
+            </div>
+          </div>
+        )}
+
+        {revenueSummary ? (
+          <div className="admin-revenue-overview-grid">
+            <div className="admin-revenue-stat">
+              <span className="admin-revenue-stat-label">Doanh thu Production</span>
+              <strong className="admin-revenue-stat-value is-prod">
+                {formatVnd(revenueSummary.totals.paidRevenueVnd)}
+              </strong>
+              <span className="admin-revenue-stat-sub">
+                {revenueSummary.totals.paidOrderCount.toLocaleString("vi-VN")} đơn đã thanh toán (PAID)
+              </span>
+            </div>
+
+            <div className="admin-revenue-stat">
+              <span className="admin-revenue-stat-label">Cơ cấu nguồn thu</span>
+              <strong className="admin-revenue-stat-value">
+                {formatVnd(revenueSummary.totals.membershipRevenueVnd)}
+              </strong>
+              <span className="admin-revenue-stat-sub">
+                Hội viên · Vật phẩm: {formatVnd(revenueSummary.totals.digitalRevenueVnd)}
+              </span>
+            </div>
+
+            <div className="admin-revenue-stat">
+              <span className="admin-revenue-stat-label">Đơn hàng (30 ngày)</span>
+              <strong className="admin-revenue-stat-value">
+                {revenueSummary.totals.pendingOrderCount.toLocaleString("vi-VN")} chờ
+              </strong>
+              <span className="admin-revenue-stat-sub">
+                Hết hạn: {revenueSummary.totals.expiredOrderCount.toLocaleString("vi-VN")} · Hủy/Lỗi:{" "}
+                {revenueSummary.totals.failedOrCancelledCount.toLocaleString("vi-VN")}
+              </span>
+            </div>
+
+            <div className="admin-revenue-stat">
+              <span className="admin-revenue-stat-label">Giao dịch thử (Sandbox)</span>
+              <strong className="admin-revenue-stat-value">
+                {formatVnd(revenueSummary.byEnvironment.sandbox.paidRevenueVnd)}
+              </strong>
+              <span className="admin-revenue-stat-sub">
+                {revenueSummary.byEnvironment.sandbox.paidOrders.toLocaleString("vi-VN")} đơn thử nghiệm
+              </span>
+              <span className="admin-revenue-sandbox-tag">Tách riêng khỏi doanh thu thật</span>
+            </div>
+          </div>
+        ) : !revenueError ? (
+          <p className="admin-muted" style={{ margin: 0, fontSize: "13px" }}>
+            Đang tổng hợp dữ liệu doanh thu Production &amp; Sandbox…
+          </p>
+        ) : null}
+      </section>
+
       {/* FULL-WIDTH INTERACTIVE TREND CHART */}
       <InteractiveTrendChart
         title="Lưu lượng Truy cập & Tương tác Tâm Linh (7 ngày)"
@@ -2262,8 +3405,12 @@ function OverviewPanel({
       {/* GRID: CONTENT STATUS BAR CHART & USER ACQUISITION DONUT */}
       <div className="admin-overview-grid">
         <ContentStatusBarChart
-          title="Chỉ số Thẩm định & Xác minh 5 Kho nội dung"
+          title="Nội dung đang công khai & chờ duyệt"
           categories={contentComparisonData}
+          verifiedLabel="Đang công khai"
+          unverifiedLabel="Chờ duyệt"
+          verifiedUnit="công khai"
+          unverifiedUnit="chờ duyệt"
         />
         <DonutChart
           title="Phân bổ Nguồn Tăng trưởng (30 ngày)"
@@ -2280,13 +3427,23 @@ function OverviewPanel({
           <div className="admin-panel-heading">
             <div>
               <p className="admin-eyebrow">KIỂM SOÁT NỘI DUNG</p>
-              <h2>Hàng chờ rà soát & thẩm định</h2>
+              <h2>Hàng chờ rà soát &amp; thẩm định</h2>
             </div>
-            <span
-              className={`admin-count-pill ${totalReviewsNeeded > 0 ? "has-pending" : ""}`}
-            >
-              {totalReviewsNeeded} mục
-            </span>
+            <div className="admin-review-panel-actions">
+              <span
+                className={`admin-count-pill ${totalQueueCount > 0 ? "has-pending" : ""}`}
+              >
+                {totalQueueCount} mục
+              </span>
+              <button
+                type="button"
+                className="admin-inline-link-btn"
+                onClick={() => onNavigate("review-queue")}
+              >
+                <span>Mở tất cả</span>
+                <ChevronRight size={13} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <div className="admin-review-queue-list">
@@ -2295,7 +3452,7 @@ function OverviewPanel({
                 className="admin-review-row"
                 key={item.target}
                 type="button"
-                onClick={() => onNavigate(item.target)}
+                onClick={() => onNavigate(item.target, item.value > 0 ? "IN_REVIEW" : "all")}
               >
                 <div className="admin-review-row-left">
                   <span className="admin-review-row-icon">
@@ -2304,7 +3461,9 @@ function OverviewPanel({
                   <div className="admin-review-row-copy">
                     <strong>{item.label}</strong>
                     <small>
-                      {item.total.toLocaleString("vi-VN")} mục đang lưu hành
+                      {item.total !== null
+                        ? `${item.total.toLocaleString("vi-VN")} mục đang lưu hành`
+                        : item.subtitle}
                     </small>
                   </div>
                 </div>
@@ -2349,7 +3508,7 @@ function OverviewPanel({
         </section>
       </div>
 
-      {/* Premium Membership VIP Banner */}
+      {/* Membership Interest Banner */}
       <button
         className="admin-membership-callout"
         type="button"
@@ -2362,7 +3521,7 @@ function OverviewPanel({
           <div className="admin-callout-text">
             <strong>Danh sách quan tâm gói hội viên</strong>
             <small>
-              Xem và xuất danh sách các liên hệ tiềm năng đăng ký nhận tin
+              Xem danh sách các liên hệ tiềm năng đã đăng ký nhận tin hội viên
             </small>
           </div>
         </div>
@@ -2413,10 +3572,7 @@ function CopyEmailButton({ email }: { email: string }) {
 }
 
 function fortuneLevelClass(level: unknown) {
-  const l = String(level || "").toLowerCase();
-  if (l.includes("thượng") || l.includes("đại cát")) return "fortune-top";
-  if (l.includes("hạ")) return "fortune-low";
-  return "fortune-mid";
+  return classifyXamFortune(level).className;
 }
 
 function RegionPill({ region }: { region?: unknown }) {
@@ -2481,8 +3637,19 @@ function RecordList({
         provenance.bibliography.trim().length > 0;
       return !isGroupAuthoredCulture(row) && !hasBibliography;
     }
+    if (section === "rituals") {
+      return !isGroupAuthoredRitualRow(row);
+    }
+    if (section === "prayers") {
+      return true;
+    }
     return false;
   };
+  const isRowGroupAuthored = (row: AdminRecord) =>
+    (section === "culture" && isGroupAuthoredCulture(row)) ||
+    (section === "rituals" && isGroupAuthoredRitual(row));
+  const isRowOriginalXam = (row: AdminRecord) =>
+    section === "xam" && isOriginalXamRow(row);
 
   // RENDER DẠNG BẢNG DOANH NGHIỆP (TABLE VIEW)
   if (viewMode === "table") {
@@ -2602,8 +3769,8 @@ function RecordList({
               <th>Tiêu đề & Định danh</th>
               <th>Đặc thù & Vùng miền</th>
               <th>Nguồn tham chiếu</th>
-              <th>Xác minh</th>
-              <th>Hiển thị</th>
+              <th>Trạng thái duyệt</th>
+              <th>Công khai</th>
               <th className="th-actions">Hành động</th>
             </tr>
           </thead>
@@ -2627,22 +3794,72 @@ function RecordList({
                   row.target_type ??
                   "Chung",
               );
+              const cardStatus = getContentCardStatus(row);
+              const visibility = getPublicVisibilityStatus(row);
 
               return (
                 <tr key={row.id}>
                   <td>
                     <div className="table-title-cell">
                       <strong>{title}</strong>
-                      {section === "calendar" && (
-                        <small className="table-calendar-sub">
-                          {row.calendar === "LUNAR" ? "🌙 Âm lịch" : "☀️ Dương lịch"} Ngày {displayValue(row.day)}/{displayValue(row.month)}
-                        </small>
-                      )}
-                      {section === "xam" && (
-                        <small className="table-xam-sub">
-                          Thẻ #{displayValue(row.stick_number)} · Điềm: {displayValue(row.fortune_level)}
-                        </small>
-                      )}
+                      {section === "calendar" && (() => {
+                        const badge = formatCalendarDateBadge(row.calendar, row.day, row.month);
+                        return (
+                          <small className="table-calendar-sub">
+                            {badge.isLunar ? <Moon size={12} aria-hidden="true" /> : <Sun size={12} aria-hidden="true" />}
+                            {badge.compactLabel}
+                          </small>
+                        );
+                      })()}
+                      {section === "xam" && (() => {
+                        const fortune = classifyXamFortune(row.fortune_level);
+                        return (
+                          <small className="table-xam-sub">
+                            <span>{formatXamStickLabel(row.stick_number)}</span>
+                            {fortune.label && (
+                              <span className={`card-fortune-pill ${fortune.className}`}>
+                                <Sparkles size={10} aria-hidden="true" /> {fortune.label}
+                              </span>
+                            )}
+                          </small>
+                        );
+                      })()}
+                      {section === "rituals" && (() => {
+                        const checklistCount = countUsableRitualChecklists(row.checklists);
+                        return (
+                          <small className="table-ritual-sub">
+                            <span className="table-ritual-occasion">
+                              <Flame size={11} aria-hidden="true" /> {formatRitualOccasionLabel(row.occasion)}
+                            </span>
+                            <span className={`card-ritual-check-pill ${checklistCount > 0 ? "is-ready" : "is-missing"}`}>
+                              <ListChecks size={11} aria-hidden="true" />
+                              {checklistCount > 0 ? `${checklistCount} mục chuẩn bị` : "Thiếu checklist"}
+                            </span>
+                            {Boolean(row.image_url) && (
+                              <span className="card-ritual-media-pill">
+                                <ImageIcon size={11} aria-hidden="true" /> Có ảnh
+                              </span>
+                            )}
+                          </small>
+                        );
+                      })()}
+                      {section === "prayers" && (() => {
+                        const linked = hasLinkedRitual(row);
+                        const locator = extractPrayerLocator(row);
+                        return (
+                          <small className="table-prayer-sub">
+                            <span className={`card-prayer-link-pill ${linked ? "is-linked" : "is-unlinked"}`}>
+                              <Link2 size={11} aria-hidden="true" />
+                              {linked ? "Đã gắn nghi lễ" : "Chưa gắn nghi lễ"}
+                            </span>
+                            {locator && (
+                              <span className="card-prayer-locator-pill" title={locator}>
+                                <BookmarkCheck size={11} aria-hidden="true" /> Có locator
+                              </span>
+                            )}
+                          </small>
+                        );
+                      })()}
                       {Boolean(row.slug) && (
                         <small className="table-slug">
                           /{displayValue(row.slug)}
@@ -2652,7 +3869,13 @@ function RecordList({
                   </td>
                   <td>
                     <div className="table-cat-cell">
-                      <span className="table-cat-tag">{category}</span>
+                      <span className="table-cat-tag">
+                        {section === "xam"
+                          ? formatXamCollectionLabel(row.xam_type, row)
+                          : section === "prayers"
+                            ? classifyPrayerLanguage(row.language_style).label
+                            : category}
+                      </span>
                       <RegionPill region={row.region} />
                     </div>
                   </td>
@@ -2666,25 +3889,33 @@ function RecordList({
                       >
                         <ExternalLink size={12} /> Mở URL nguồn
                       </a>
+                    ) : isRowGroupAuthored(row) ? (
+                      <span className="admin-source-pill is-group">
+                        <ShieldCheck size={11} /> Nhóm biên soạn
+                      </span>
+                    ) : isRowOriginalXam(row) ? (
+                      <span className="admin-source-pill is-group">
+                        <ShieldCheck size={11} /> Nguyên tác nội bộ
+                      </span>
                     ) : (
                       <span className="table-source-missing">Chưa có URL</span>
                     )}
                   </td>
                   <td>
-                    {row.verified !== undefined ? (
+                    {row.editorial_status || row.verified !== undefined ? (
                       <StatusBadge
-                        label={editorialStatusLabel(row)}
-                        variant={row.verified ? "verified" : "pending"}
+                        label={cardStatus.label}
+                        variant={cardStatus.variant}
                       />
                     ) : (
                       "—"
                     )}
                   </td>
                   <td>
-                    {row.active !== undefined ? (
+                    {row.editorial_status || row.active !== undefined ? (
                       <StatusBadge
-                        label={row.active ? "Đang công khai" : "Đã ẩn"}
-                        variant={row.active ? "published" : "hidden"}
+                        label={visibility.label}
+                        variant={visibility.variant}
                       />
                     ) : (
                       "—"
@@ -2843,20 +4074,49 @@ function RecordList({
             : null;
         const category = getContentCardCategory(section, row);
         const cardStatus = getContentCardStatus(row);
+        const calendarDateBadge =
+          section === "calendar"
+            ? formatCalendarDateBadge(row.calendar, row.day, row.month)
+            : null;
+        const xamCollectionLabel =
+          section === "xam"
+            ? formatXamCollectionLabel(row.xam_type, row)
+            : "";
+        const xamExtraCategory =
+          section === "xam"
+            ? formatXamCategoryLabel(category, xamCollectionLabel, row)
+            : "";
+        const xamFortune =
+          section === "xam" ? classifyXamFortune(row.fortune_level) : null;
+        const ritualChecklistCount =
+          section === "rituals" ? countUsableRitualChecklists(row.checklists) : 0;
+        const prayerLang =
+          section === "prayers"
+            ? classifyPrayerLanguage(row.language_style)
+            : null;
+        const prayerLinked =
+          section === "prayers" ? hasLinkedRitual(row) : false;
+        const prayerLocator =
+          section === "prayers" ? extractPrayerLocator(row) : "";
 
         return (
           <article
             className={`admin-record-magazine-card card-variant-${section}`}
             key={row.id}
           >
-            <div className="card-top-bar">
+            <div className={`card-top-bar ${section === "calendar" ? "is-calendar-header" : section === "xam" ? "is-xam-header" : section === "rituals" ? "is-ritual-header" : section === "prayers" ? "is-prayer-header" : ""}`}>
               <div className="card-tags-group">
                 {/* Lịch sự kiện: Date Pill */}
-                {section === "calendar" && (
+                {section === "calendar" && calendarDateBadge && (
                   <span
-                    className={`card-calendar-date-pill ${row.calendar === "LUNAR" ? "is-lunar" : "is-solar"}`}
+                    className={`card-calendar-date-pill ${calendarDateBadge.isLunar ? "is-lunar" : "is-solar"}`}
                   >
-                    {row.calendar === "LUNAR" ? "🌙 Âm lịch" : "☀️ Dương lịch"}: Ngày {displayValue(row.day)}/{displayValue(row.month)}
+                    {calendarDateBadge.isLunar ? (
+                      <Moon size={12} aria-hidden="true" />
+                    ) : (
+                      <Sun size={12} aria-hidden="true" />
+                    )}
+                    {calendarDateBadge.compactLabel}
                   </span>
                 )}
 
@@ -2864,13 +4124,13 @@ function RecordList({
                 {section === "xam" && (
                   <>
                     <span className="card-xam-stick-badge">
-                      🎋 Thẻ số {displayValue(row.stick_number)}
+                      {formatXamStickLabel(row.stick_number)}
                     </span>
-                    {Boolean(row.fortune_level) && (
+                    {Boolean(xamFortune?.label) && xamFortune && (
                       <span
-                        className={`card-fortune-pill ${fortuneLevelClass(row.fortune_level)}`}
+                        className={`card-fortune-pill ${xamFortune.className}`}
                       >
-                        ✨ {displayValue(row.fortune_level)}
+                        <Sparkles size={11} aria-hidden="true" /> {xamFortune.label}
                       </span>
                     )}
                   </>
@@ -2879,29 +4139,25 @@ function RecordList({
                 {/* Nghi lễ: Occasion Badge */}
                 {section === "rituals" && (
                   <span className="card-ritual-occasion-badge">
-                    🏮 Dịp: {displayValue(row.occasion || "Quanh năm")}
+                    <Flame size={12} aria-hidden="true" /> {formatRitualOccasionLabel(row.occasion)}
                   </span>
                 )}
 
-                {/* Văn khấn: Language Style & Ritual Tag */}
+                {/* Văn khấn: Language Style */}
                 {section === "prayers" && (
-                  <>
-                    <span className="card-prayer-style-badge">
-                      📜 {displayValue(row.language_style || "Quốc ngữ chuẩn")}
-                    </span>
-                    {Boolean(row.ritual_id) && (
-                      <span className="card-prayer-ritual-tag">
-                        🏮 Gắn nghi lễ
-                      </span>
-                    )}
-                  </>
+                  <span
+                    className={`card-prayer-style-badge ${prayerLang?.group === "han-nom" ? "is-han-nom" : ""}`}
+                  >
+                    <ScrollText size={12} aria-hidden="true" />{" "}
+                    {prayerLang?.label || "Quốc ngữ chuẩn"}
+                  </span>
                 )}
 
                 {/* Phân loại & Vùng miền chung */}
-                {section !== "xam" && section !== "prayers" && category && (
+                {section !== "xam" && section !== "prayers" && section !== "calendar" && section !== "rituals" && category && (
                   <span className="card-cat-pill">{displayValue(category)}</span>
                 )}
-                <RegionPill region={row.region} />
+                {section !== "calendar" && section !== "xam" && section !== "rituals" && section !== "prayers" && <RegionPill region={row.region} />}
               </div>
 
               <div className="card-status-group">
@@ -2913,6 +4169,56 @@ function RecordList({
 
             <div className="card-body">
               <h3 className="card-title">{title}</h3>
+              {section === "calendar" && (
+                <div className="card-calendar-meta-row">
+                  {category && (
+                    <span className="card-cat-pill">{displayValue(category)}</span>
+                  )}
+                  <RegionPill region={row.region} />
+                </div>
+              )}
+              {section === "xam" && (
+                <div className="card-xam-meta-row">
+                  <span className="card-cat-pill">{xamCollectionLabel}</span>
+                  {xamExtraCategory && (
+                    <span className="card-cat-pill is-subtle">{xamExtraCategory}</span>
+                  )}
+                  <RegionPill region={row.region} />
+                </div>
+              )}
+              {section === "rituals" && (
+                <div className="card-ritual-meta-row">
+                  {category && (
+                    <span className="card-cat-pill">{displayValue(category)}</span>
+                  )}
+                  <RegionPill region={row.region} />
+                  <span className={`card-ritual-check-pill ${ritualChecklistCount > 0 ? "is-ready" : "is-missing"}`}>
+                    <ListChecks size={11} aria-hidden="true" />
+                    {ritualChecklistCount > 0
+                      ? `${ritualChecklistCount} mục chuẩn bị`
+                      : "Thiếu checklist"}
+                  </span>
+                  {Boolean(row.image_url) && (
+                    <span className="card-ritual-media-pill">
+                      <ImageIcon size={11} aria-hidden="true" /> Có ảnh
+                    </span>
+                  )}
+                </div>
+              )}
+              {section === "prayers" && (
+                <div className="card-prayer-meta-row">
+                  <span className={`card-prayer-link-pill ${prayerLinked ? "is-linked" : "is-unlinked"}`}>
+                    <Link2 size={11} aria-hidden="true" />
+                    {prayerLinked ? "Đã gắn nghi lễ" : "Chưa gắn nghi lễ"}
+                  </span>
+                  <RegionPill region={row.region} />
+                  {prayerLocator && (
+                    <span className="card-prayer-locator-pill" title={prayerLocator}>
+                      <BookmarkCheck size={11} aria-hidden="true" /> Có locator
+                    </span>
+                  )}
+                </div>
+              )}
               {row.editorial_status === "IN_REVIEW" && typeof row.submitted_by === "string" && (
                 <p className="card-meta">Người gửi duyệt: <strong>{row.submitted_by}</strong></p>
               )}
@@ -2922,17 +4228,13 @@ function RecordList({
                 <p className="card-desc-snippet">{displayValue(row.description)}</p>
               )}
 
-              {/* Xin xăm: Collection & Category */}
-              {section === "xam" && (
-                <p className="card-meta">
-                  Bộ thẻ: <strong>{displayValue(row.xam_type || "Chung")}</strong> · Phân loại: {category}
-                </p>
-              )}
-
               {/* Kho văn hóa / Nghi lễ: Slug */}
               {(section === "culture" || section === "rituals") && Boolean(row.slug) && (
                 <div className="card-slug">
-                  <span>Đường dẫn:</span> <code>/{displayValue(row.slug)}</code>
+                  <span>Đường dẫn:</span>{" "}
+                  <code title={`/${displayValue(row.slug)}`}>
+                    /{displayValue(row.slug)}
+                  </code>
                 </div>
               )}
 
@@ -2946,6 +4248,14 @@ function RecordList({
                   >
                     <ExternalLink size={12} /> Mở nguồn tham khảo
                   </a>
+                ) : isRowGroupAuthored(row) ? (
+                  <span className="admin-source-pill is-group">
+                    <ShieldCheck size={11} /> Nhóm biên soạn
+                  </span>
+                ) : isRowOriginalXam(row) ? (
+                  <span className="admin-source-pill is-group">
+                    <ShieldCheck size={11} /> Nguyên tác nội bộ
+                  </span>
                 ) : (
                   rowNeedsExternalSource(row) && (
                     <span className="card-source-missing">

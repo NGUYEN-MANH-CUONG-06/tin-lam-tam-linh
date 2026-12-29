@@ -1,19 +1,34 @@
+const env = require("../config/env");
 const prisma = require("../config/prisma");
 const ApiError = require("../utils/api-error");
+const { DIGITAL_ITEMS } = require("../constants/digital-items");
+const { assertPaymentEnvironment } = require("./payment-environment.service");
 
-const ORDER_ID_PATTERN = /^(?:[a-f0-9]{32}|DI[a-f0-9]{30})$/i;
+const ORDER_ID_PATTERN = /^(?:[a-f0-9]{32}|DI[a-f0-9]{30})$/;
 
 /**
  * Safely closes a user's own PENDING checkout window by marking it EXPIRED.
  * Uses the same user-row FOR UPDATE lock as sepay-ipn.service.js so a late
  * or concurrent payment confirmation can never be overwritten.
  */
-async function cancelPendingOrder(userId, orderId, db = prisma, now = new Date()) {
+async function cancelPendingOrder(
+  userId,
+  orderId,
+  db = prisma,
+  now = new Date(),
+  options = {},
+) {
+  const {
+    assertEnv = assertPaymentEnvironment,
+    sepayEnv = env.SEPAY_ENV,
+  } = options;
+
   if (typeof orderId !== "string" || !ORDER_ID_PATTERN.test(orderId)) {
     throw new ApiError(404, "Không tìm thấy đơn.");
   }
 
-  const model = orderId.startsWith("DI") ? "digital_orders" : "payment_orders";
+  const isDigital = orderId.startsWith("DI");
+  const model = isDigital ? "digital_orders" : "payment_orders";
 
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`
@@ -21,6 +36,8 @@ async function cancelPendingOrder(userId, orderId, db = prisma, now = new Date()
       WHERE id = ${userId}::uuid
       FOR UPDATE
     `;
+
+    await assertEnv(tx);
 
     const order = await tx[model].findFirst({
       where: {
@@ -31,6 +48,9 @@ async function cancelPendingOrder(userId, orderId, db = prisma, now = new Date()
         id: true,
         status: true,
         expires_at: true,
+        payment_provider: true,
+        payment_environment: true,
+        ...(isDigital ? { item_code: true } : {}),
       },
     });
 
@@ -52,6 +72,25 @@ async function cancelPendingOrder(userId, orderId, db = prisma, now = new Date()
         status: order.status,
         unchanged: true,
       };
+    }
+
+    if (order.payment_provider && order.payment_provider !== "SEPAY") {
+      throw new ApiError(409, "Chỉ hỗ trợ đóng phiên chờ cho đơn SePay.");
+    }
+
+    if (order.payment_environment && order.payment_environment !== sepayEnv) {
+      throw new ApiError(409, "Đơn thuộc môi trường thanh toán khác.");
+    }
+
+    if (
+      isDigital &&
+      DIGITAL_ITEMS[order.item_code]?.kind === "PERMANENT" &&
+      order.expires_at > now
+    ) {
+      throw new ApiError(
+        409,
+        "Vật phẩm vĩnh viễn chỉ được đóng phiên chờ sau khi hết thời hạn QR 15 phút để tránh thanh toán trùng.",
+      );
     }
 
     const nextExpiresAt = order.expires_at > now ? now : order.expires_at;

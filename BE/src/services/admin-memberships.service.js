@@ -242,7 +242,7 @@ async function grantMembership(
         user_id: user.id,
         type: "MEMBERSHIP",
         title: "Cập nhật gói Hội viên Tâm An",
-        message: `Tài khoản của bạn vừa được cộng ${days} ngày gói ${planSpec.name}. Thời hạn hiệu lực mới đến ${newExpiresAt.toLocaleDateString("vi-VN")}.`,
+        message: `Tài khoản của bạn vừa được cộng ${days} ngày gói ${planSpec.name}. Thời hạn hiệu lực mới đến ${newExpiresAt.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}.`,
         dedupe_key: `adm-mem:${subscription.id.slice(0, 12)}:${now.getTime()}`,
         data: {
           subscriptionId: subscription.id,
@@ -299,32 +299,67 @@ async function cancelMembership(
       FOR UPDATE
     `;
 
-    await tx.subscriptions.update({
-      where: { id: sub.id },
-      data: {
-        status: "CANCELLED",
-        cancelled_at: now,
-        updated_at: now,
+    const lockedSub = await tx.subscriptions.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        user_id: true,
+        status: true,
+        expires_at: true,
+        users: {
+          select: { id: true, email: true },
+        },
       },
     });
+
+    if (!lockedSub) {
+      throw new ApiError(404, "Không tìm thấy gói hội viên.");
+    }
+
+    if (lockedSub.status !== "ACTIVE") {
+      throw new ApiError(409, "Gói hội viên này không còn ở trạng thái hoạt động.");
+    }
+
+    if (typeof tx.subscriptions.updateMany === "function") {
+      const changed = await tx.subscriptions.updateMany({
+        where: { id: lockedSub.id, status: "ACTIVE" },
+        data: {
+          status: "CANCELLED",
+          cancelled_at: now,
+          updated_at: now,
+        },
+      });
+      if (!changed.count) {
+        throw new ApiError(409, "Gói hội viên này không còn ở trạng thái hoạt động.");
+      }
+    } else {
+      await tx.subscriptions.update({
+        where: { id: lockedSub.id },
+        data: {
+          status: "CANCELLED",
+          cancelled_at: now,
+          updated_at: now,
+        },
+      });
+    }
 
     await tx.admin_audit_logs.create({
       data: {
         actor_id: actorId,
         action: "ADMIN_MEMBERSHIP_CANCELLED",
         target_type: "subscriptions",
-        target_id: sub.id,
+        target_id: lockedSub.id,
         details: {
-          userId: sub.user_id,
-          email: sub.users?.email ?? null,
-          previousExpiresAt: sub.expires_at,
+          userId: lockedSub.user_id,
+          email: lockedSub.users?.email ?? null,
+          previousExpiresAt: lockedSub.expires_at,
           note,
         },
       },
     });
 
     return {
-      id: sub.id,
+      id: lockedSub.id,
       status: "CANCELLED",
       cancelled_at: now,
     };

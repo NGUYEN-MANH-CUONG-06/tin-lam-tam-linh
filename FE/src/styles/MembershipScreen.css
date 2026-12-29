@@ -1,0 +1,180 @@
+/* ==========================================================================
+   TIN LẮM TÂM LINH — GÓI HỘI VIÊN, CỬA HÀNG & THƯƠNG MẠI (MÀN 20)
+   Design System semantic tokens (Light & Dark Mode)
+   ========================================================================== */
+
+.membership-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 30%, var(--ui-line));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--ui-gold-soft) 48%, var(--ui-surface)) 0%,
+    var(--ui-surface) 58%,
+    color-mix(in srgb, var(--ui-accent-soft) 30%, var(--ui-surface)) 100%
+  );
+  box-shadow: 0 16px 38px -32px rgba(32, 18, 11, 0.35);
+}
+
+/* Segmented 4-tab bar */
+.membership-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.45rem;
+  border-radius: 1.15rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  box-shadow: 0 8px 20px -20px rgba(32, 18, 11, 0.25);
+}
+
+.membership-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.45rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: 0.85rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: 0.83rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.membership-tab-btn:hover {
+  color: var(--ui-ink);
+  background: var(--ui-surface-soft);
+}
+
+.membership-tab-btn--active {
+  background: var(--ui-action);
+  color: var(--ui-on-accent);
+  border-color: var(--ui-action);
+  box-shadow: 0 6px 16px -12px rgba(143, 32, 43, 0.72);
+}
+
+.membership-tab-btn--active:hover {
+  background: var(--ui-action-hover);
+  color: var(--ui-on-accent);
+}
+
+/* Sandbox notice banner */
+.membership-sandbox-banner {
+  border-radius: 0.95rem;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 40%, transparent);
+  background: var(--ui-gold-soft);
+  color: var(--ui-gold);
+  padding: 0.75rem 0.95rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+/* Term selection card */
+.membership-plan-card {
+  display: flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.9rem 1rem;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.membership-plan-card:hover {
+  background: var(--ui-surface-soft);
+  border-color: color-mix(in srgb, var(--ui-accent) 42%, var(--ui-line));
+}
+
+.membership-plan-card--selected {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent-soft) 55%, var(--ui-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent) 32%, transparent);
+}
+
+/* Digital shop item card */
+.membership-shop-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border-radius: 1.15rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1rem;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.membership-shop-card:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 42%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface));
+}
+
+.membership-shop-card--selected {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent-soft) 45%, var(--ui-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent) 30%, transparent);
+}
+
+/* Semantic badges */
+.membership-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  padding: 0.18rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.membership-badge--success {
+  border-color: color-mix(in srgb, var(--ui-success) 32%, transparent);
+  background: var(--ui-success-soft);
+  color: var(--ui-success);
+}
+
+.membership-badge--gold {
+  border-color: color-mix(in srgb, var(--ui-gold) 36%, transparent);
+  background: var(--ui-gold-soft);
+  color: var(--ui-gold);
+}
+
+.membership-badge--danger {
+  border-color: color-mix(in srgb, var(--ui-danger) 35%, transparent);
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+}
+
+.membership-badge--muted {
+  border-color: var(--ui-line);
+  background: var(--ui-surface-soft);
+  color: var(--ui-muted);
+}
+
+.dark .membership-hero {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--ui-gold-soft) 28%, var(--ui-surface)) 0%,
+    var(--ui-surface) 60%,
+    color-mix(in srgb, var(--ui-accent-soft) 26%, var(--ui-surface)) 100%
+  );
+}
+
+.dark .membership-plan-card--selected,
+.dark .membership-shop-card--selected {
+  background: color-mix(in srgb, var(--ui-accent-soft) 36%, var(--ui-surface));
+}

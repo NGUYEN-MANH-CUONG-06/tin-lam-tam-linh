@@ -140,15 +140,19 @@ router.patch(
         return { status: current.status };
       }
 
+      const versionStart = current.updated_at;
       const changed = await tx.partnership_requests.updateMany({
         where: {
           id,
           status: current.status,
-          updated_at: current.updated_at,
+          updated_at: {
+            gte: versionStart,
+            lt: new Date(versionStart.getTime() + 1),
+          },
         },
         data: {
           status: nextStatus,
-          updated_at: new Date(),
+          updated_at: new Date(Math.max(Date.now(), versionStart.getTime() + 1)),
         },
       });
 

@@ -1,0 +1,255 @@
+/* ==========================================================================
+   TIN LẮM TÂM LINH — KHÁM PHÁ VĂN HÓA VIỆT (ĐỒNG BỘ DESIGN SYSTEM MÀN 1–9)
+   ========================================================================== */
+
+.culture-page-title:focus,
+.culture-page-title:focus-visible {
+  outline: none;
+}
+
+.culture-masthead {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.92fr);
+  align-items: start;
+  gap: clamp(1.25rem, 2.8vw, 2.25rem);
+  margin-bottom: 0;
+  padding-block: 0.25rem 1.5rem;
+}
+
+@media (max-width: 1023px) {
+  .culture-masthead {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+}
+
+/* 1. PANEL & THẺ THỐNG KÊ / LỐI TẮT BẢN ĐỒ */
+.culture-panel {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 28%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.2);
+  padding: clamp(1.1rem, 2.4vw, 1.65rem);
+}
+
+.culture-panel--compact {
+  padding: 1rem 1.15rem;
+}
+
+.culture-stat-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.85rem 1rem;
+  text-align: left;
+  color: var(--ui-ink);
+}
+
+.culture-stat-card--interactive {
+  width: 100%;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.culture-stat-card--interactive:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  box-shadow: 0 10px 24px -18px rgba(32, 18, 11, 0.28);
+}
+
+.culture-stat-card--interactive:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+/* 2. CHUYÊN ĐỀ NỔI BẬT (THẺ <a> ĐÚNG CHUẨN) */
+.culture-featured-card {
+  display: flex;
+  height: auto;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 36%, var(--ui-line));
+  background: var(--ui-surface);
+  padding: clamp(1rem, 2vw, 1.25rem);
+  text-decoration: none;
+  color: inherit;
+  box-shadow: 0 14px 36px -22px rgba(32, 18, 11, 0.26);
+  transition: border-color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
+}
+
+.culture-featured-card:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  box-shadow: 0 18px 40px -24px rgba(32, 18, 11, 0.34);
+}
+
+.culture-featured-card:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+
+.culture-featured-badge {
+  position: absolute;
+  top: 0.65rem;
+  left: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  background: rgba(26, 16, 13, 0.8);
+  backdrop-filter: blur(6px);
+  padding: 0.22rem 0.7rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #fef3c7;
+}
+
+/* 3. THẺ BÀI VIẾT TRONG LƯỚI (THẺ <a> DUY NHẤT) */
+.culture-article-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 18px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1.15rem;
+  text-decoration: none;
+  color: inherit;
+  box-shadow: 0 10px 26px -22px rgba(32, 18, 11, 0.24);
+  transition: border-color 200ms ease, box-shadow 200ms ease, background-color 200ms ease;
+}
+
+.culture-article-card:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 42%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-surface-soft) 30%, var(--ui-surface));
+  box-shadow: 0 14px 32px -22px rgba(32, 18, 11, 0.3);
+}
+
+.culture-article-card:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.dark .culture-article-card:hover {
+  background: color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface));
+}
+
+/* 4. TÌM KIẾM & BỘ LỌC TÔNG ĐỎ SON */
+.culture-search-input {
+  width: 100%;
+  min-height: 3rem;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 40%, var(--ui-surface));
+  padding: 0.65rem 2.85rem 0.65rem 2.75rem;
+  font-size: 0.9375rem;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.culture-search-input::placeholder {
+  color: color-mix(in srgb, var(--ui-muted) 78%, transparent);
+}
+
+.culture-search-input:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  background: var(--ui-surface);
+}
+
+.culture-filter-chip {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 42%, var(--ui-surface));
+  padding: 0.35rem 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ui-ink);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.culture-filter-chip:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  color: var(--ui-accent);
+}
+
+.culture-filter-chip:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.culture-filter-chip--active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.culture-filter-chip--active:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 90%, #000);
+  color: #fff;
+}
+
+.culture-filter-count {
+  font-size: 0.72rem;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5. SKELETON SHIMMER */
+.culture-skeleton {
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface)) 0%,
+    color-mix(in srgb, var(--ui-surface-soft) 95%, var(--ui-surface)) 50%,
+    color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface)) 100%
+  );
+  background-size: 200% 100%;
+  animation: cultureShimmer 1.5s ease-in-out infinite;
+}
+
+.dark .culture-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  background-size: 200% 100%;
+}
+
+@keyframes cultureShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .culture-stat-card--interactive,
+  .culture-featured-card,
+  .culture-article-card,
+  .culture-search-input,
+  .culture-filter-chip {
+    transition: none;
+  }
+
+  .culture-skeleton {
+    animation: none;
+  }
+}

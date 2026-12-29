@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 const { GoogleGenAI } = require("@google/genai");
 
 const REQUEST_TIMEOUT_MS = 12_000;
-const USER_LIMIT = 5;
+const USER_LIMIT = 15;
 const USER_WINDOW_MS = 60 * 60 * 1000;
 const FORBIDDEN_CLAIMS = /chắc chắn sẽ|đảm bảo sinh lời|chẩn đoán|phác đồ điều trị|tai nạn đẫm máu|chết chóc|vong bám|giải hạn tiền triệu/i;
 const requestsByUser = new Map();
@@ -431,12 +431,19 @@ function assertUserRate(userId) {
   }
   const recent = (requestsByUser.get(userId) || []).filter((at) => now - at < USER_WINDOW_MS);
   if (recent.length >= USER_LIMIT) {
-    const error = new Error("Interpretation request limit reached.");
+    const error = new Error("Bạn đang yêu cầu luận giải quá nhanh. Vui lòng thử lại sau ít phút.");
     error.code = "INTERPRETATION_RATE_LIMITED";
     throw error;
   }
   recent.push(now);
   requestsByUser.set(userId, recent);
+  return () => {
+    const current = requestsByUser.get(userId);
+    if (!current) return;
+    const idx = current.lastIndexOf(now);
+    if (idx >= 0) current.splice(idx, 1);
+    if (current.length === 0) requestsByUser.delete(userId);
+  };
 }
 
 async function interpretKeo({ userId, requestId, question, outcome, leftSide, rightSide, cacheValue, saveValue, db, generate = generateInterpretation }) {
@@ -462,19 +469,26 @@ async function interpretKeo({ userId, requestId, question, outcome, leftSide, ri
     const cached = await cacheValue();
     if (cached) return cached;
     const produce = async () => {
-      assertUserRate(userId);
+      const releaseRateSlot = assertUserRate(userId);
       const allowedSourceRefs = new Set(["keo-traditional-outcome"]);
-      return generate({
-        allowedSourceRefs,
-        prompt: JSON.stringify({
-          kind: "xin-keo",
+      try {
+        return await generate({
+          allowedSourceRefs,
+          prompt: JSON.stringify({
+            kind: "xin-keo",
           instruction: "Chỉ gọi kết quả bằng danh xưng văn hóa Việt: 'Nhất Âm Nhất Dương (Đắc keo)', 'Nhị Dương (Keo Tiếu)' hoặc 'Nhị Âm'. Tuyệt đối KHÔNG dùng các từ tiếng Anh (như YES, NO, UNCLEAR) hoặc mã kỹ thuật nội bộ. Tuyệt đối KHÔNG gán cho thần linh, đấng bề trên hay thế giới tâm linh ban ơn/nâng đỡ/phán xét, mà hãy diễn giải theo triết lý văn hóa âm dương cân bằng: gợi mở người hỏi tự soi chiếu nội tâm, nhận diện khúc mắc và chủ động hành động thực tế.",
           recordedOutcome: outcome === "YES" ? "Nhất Âm Nhất Dương" : outcome === "UNCLEAR" ? "Nhị Dương" : "Nhị Âm",
           sides: [leftSide, rightSide],
           question,
           sourceRefs: ["keo-traditional-outcome"],
         }),
-      });
+        });
+      } catch (error) {
+        if (["INTERPRETATION_PROVIDER_UNAVAILABLE", "INTERPRETATION_TIMEOUT", "READING_BUDGET_LIMIT", "READING_BUDGET_DISABLED", "READING_BUDGET_UNAVAILABLE"].includes(error?.code)) {
+          releaseRateSlot();
+        }
+        throw error;
+      }
     };
     const save = (interpretation, tx) => saveValue(JSON.stringify({ version: 1, resultId: requestId, interpretation }), tx);
     if (db) return meteredReading({ db, userId, kind: "KEO", key, produce, save });
@@ -529,7 +543,7 @@ async function interpretFortune({ userId, drawId, question, topic, fortune, cach
     editionId: isSourceGroundedSystem ? editionId : null,
     catalogVersion: datasetVersion || null,
     question: question.trim().toLocaleLowerCase("vi"), topic: topic.trim().toLocaleLowerCase("vi"),
-    promptVersion, modelIdentity,
+    promptVersion,
     ...(isOriginal ? { original: buildOriginalFortuneContext(fortune, question.trim(), topic.trim()).fortune } : {}),
   })).digest("hex");
   const key = `xam:${userId}:${drawId}:${contextHash}`;
@@ -545,35 +559,42 @@ async function interpretFortune({ userId, drawId, question, topic, fortune, cach
       }
     }
     const produce = async () => {
-      assertUserRate(userId);
+      const releaseRateSlot = assertUserRate(userId);
       const sourceRef = `fortune:${fortune.id}`;
       const source = fortune.editorial_metadata?.sourceTitle || "Nguồn được biên tập viên xác minh";
       const allowedSourceRefs = new Set([sourceRef]);
-      return generate({
-        allowedSourceRefs,
-        ...(isOriginal ? { validate: (value, refs) => validateOriginalInterpretation(value, fortune, refs) } : {}),
-        ...(isSourceGroundedSystem ? {
-          schema: wongTaiSinSchema,
-          validate: (value) => validateWongTaiSinInterpretation(value, fortune, allowedSourceRefs),
-        } : {}),
-        prompt: JSON.stringify(isOriginal
-          ? buildOriginalFortuneContext(fortune, question, topic)
-          : isSourceGroundedSystem ? {
-          kind: isGuanyinHongKong ? "guanyin-hong-kong-ctc-per-stick-interpretation" : "wong-tai-sin-per-stick-interpretation",
-          promptVersion,
-          instruction: "Chỉ diễn giải bài thơ và câu hỏi được cung cấp. Không thay đổi số quẻ, phẩm cấp, bài thơ hoặc nguồn. Không suy đoán sự kiện lịch sử; evidence phải trích chính xác một đoạn liên tục trong bài thơ. Nếu thiếu chứng cứ, trả INSUFFICIENT_EVIDENCE.",
-          fortune: { id: fortune.id, systemId, editionId, datasetVersion, title: fortune.name, stickNumber: fortune.stick_number, grade: fortune.fortune_level, poem: fortune.poem, sourceRef, sourceContext: metadata.verifiedContext || null },
-          question,
-          topic,
-        } : {
-          kind: "xin-xam",
-          instruction: "Xin xăm không có kết quả nhị phân YES, NO hoặc UNCLEAR. Tuyệt đối không nhắc các mã này và không tự gán phán quyết thuận lợi hay bất lợi. Chỉ diễn giải lá xăm đã xác minh, chủ đề và câu hỏi được cung cấp.",
-          fortune: { id: fortune.id, system: fortune.xam_type, name: fortune.name, stickNumber: fortune.stick_number, level: fortune.fortune_level, poem: fortune.poem, verifiedMeaning: fortune.meaning, verifiedAdvice: fortune.advice, verifiedSource: source },
-          question,
-          topic,
-          sourceRefs: [sourceRef],
-        }),
-      });
+      try {
+        return await generate({
+          allowedSourceRefs,
+          ...(isOriginal ? { validate: (value, refs) => validateOriginalInterpretation(value, fortune, refs) } : {}),
+          ...(isSourceGroundedSystem ? {
+            schema: wongTaiSinSchema,
+            validate: (value) => validateWongTaiSinInterpretation(value, fortune, allowedSourceRefs),
+          } : {}),
+          prompt: JSON.stringify(isOriginal
+            ? buildOriginalFortuneContext(fortune, question, topic)
+            : isSourceGroundedSystem ? {
+            kind: isGuanyinHongKong ? "guanyin-hong-kong-ctc-per-stick-interpretation" : "wong-tai-sin-per-stick-interpretation",
+            promptVersion,
+            instruction: "Chỉ diễn giải bài thơ và câu hỏi được cung cấp. Không thay đổi số quẻ, phẩm cấp, bài thơ hoặc nguồn. Không suy đoán sự kiện lịch sử; evidence phải trích chính xác một đoạn liên tục trong bài thơ. Nếu thiếu chứng cứ, trả INSUFFICIENT_EVIDENCE.",
+            fortune: { id: fortune.id, systemId, editionId, datasetVersion, title: fortune.name, stickNumber: fortune.stick_number, grade: fortune.fortune_level, poem: fortune.poem, sourceRef, sourceContext: metadata.verifiedContext || null },
+            question,
+            topic,
+          } : {
+            kind: "xin-xam",
+            instruction: "Xin xăm không có kết quả nhị phân YES, NO hoặc UNCLEAR. Tuyệt đối không nhắc các mã này và không tự gán phán quyết thuận lợi hay bất lợi. Chỉ diễn giải lá xăm đã xác minh, chủ đề và câu hỏi được cung cấp.",
+            fortune: { id: fortune.id, system: fortune.xam_type, name: fortune.name, stickNumber: fortune.stick_number, level: fortune.fortune_level, poem: fortune.poem, verifiedMeaning: fortune.meaning, verifiedAdvice: fortune.advice, verifiedSource: source },
+            question,
+            topic,
+            sourceRefs: [sourceRef],
+          }),
+        });
+      } catch (error) {
+        if (["INTERPRETATION_PROVIDER_UNAVAILABLE", "INTERPRETATION_TIMEOUT", "READING_BUDGET_LIMIT", "READING_BUDGET_DISABLED", "READING_BUDGET_UNAVAILABLE"].includes(error?.code)) {
+          releaseRateSlot();
+        }
+        throw error;
+      }
     };
     const save = (interpretation, tx) => saveValue(JSON.stringify({ version: 1, resultId: drawId, fortuneId: fortune.id, systemId: cacheSystemId, editionId, catalogVersion: datasetVersion || null, contextHash, promptVersion, model: interpretation.model || modelIdentity, interpretation }), tx);
     if (db) return meteredReading({ db, userId, kind: "XAM", key, produce, save });

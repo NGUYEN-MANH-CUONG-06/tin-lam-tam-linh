@@ -19,7 +19,13 @@ function contentWhere(model, q, status) {
   const searches = {
     culture_articles: [{ title: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }],
     calendar_events: [{ title: { contains: q, mode: "insensitive" } }, { category: { contains: q, mode: "insensitive" } }],
-    xin_xam: [{ name: { contains: q, mode: "insensitive" } }, { xam_type: { contains: q, mode: "insensitive" } }, ...(Number.isInteger(Number(q)) ? [{ stick_number: Number(q) }] : [])],
+    xin_xam: [
+      { name: { contains: q, mode: "insensitive" } },
+      { xam_type: { contains: q, mode: "insensitive" } },
+      ...(/^\d+$/.test(q) && Number.isSafeInteger(Number(q)) && Number(q) >= 1 && Number(q) <= 2147483647
+        ? [{ stick_number: Number(q) }]
+        : []),
+    ],
     rituals: [{ title: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }],
     prayers: [{ title: { contains: q, mode: "insensitive" } }, { source: { contains: q, mode: "insensitive" } }],
   }[model];
@@ -174,7 +180,7 @@ async function getOverview() {
   return { analytics, content: { activeArticles: articleCount, articlesAwaitingReview: unverifiedArticles, activeCalendarEvents: calendarCount, calendarEventsAwaitingReview: unverifiedCalendar, activeXamLots: xamCount, xamLotsAwaitingReview: unverifiedXam, activeRituals: ritualCount, ritualsAwaitingReview: unverifiedRituals, activePrayers: prayerCount, prayersAwaitingReview: unverifiedPrayers }, membershipInterestCount };
 }
 
-function listArticles(params, actorId) { return listContent("culture_articles", params, [{ editorial_status: "asc" }, { updated_at: "desc" }], { id: true, slug: true, title: true, category: true, region: true, source: true, content: true, verified: true, active: true, editorial_status: true, updated_at: true }, actorId); }
+function listArticles(params, actorId) { return listContent("culture_articles", params, [{ editorial_status: "asc" }, { updated_at: "desc" }], { id: true, slug: true, title: true, category: true, region: true, image_url: true, source: true, content: true, verified: true, active: true, editorial_status: true, updated_at: true }, actorId); }
 
 function listCalendarEvents(params, actorId) { return listContent("calendar_events", params, [{ editorial_status: "asc" }, { month: "asc" }, { day: "asc" }], { id: true, title: true, description: true, calendar: true, day: true, month: true, region: true, category: true, source: true, verified: true, active: true, editorial_status: true, updated_at: true }, actorId); }
 
@@ -182,7 +188,7 @@ function listXamLots(params, actorId) { return listContent("xin_xam", params, [{
 
 function listRituals(params, actorId) { return listContent("rituals", params, [{ editorial_status: "asc" }, { updated_at: "desc" }], { id: true, slug: true, title: true, category: true, occasion: true, region: true, image_url: true, source: true, content_provenance: true, checklists: true, verified: true, active: true, editorial_status: true, updated_at: true }, actorId); }
 
-function listPrayers(params, actorId) { return listContent("prayers", params, [{ editorial_status: "asc" }, { updated_at: "desc" }], { id: true, title: true, ritual_id: true, region: true, source: true, language_style: true, verified: true, active: true, editorial_status: true, updated_at: true }, actorId); }
+function listPrayers(params, actorId) { return listContent("prayers", params, [{ editorial_status: "asc" }, { updated_at: "desc" }], { id: true, title: true, ritual_id: true, region: true, source: true, editorial_metadata: true, language_style: true, verified: true, active: true, editorial_status: true, updated_at: true }, actorId); }
 
 async function listMembershipInterests({ q, page }) {
   const where = q ? { email: { contains: q, mode: "insensitive" } } : {};
@@ -263,7 +269,7 @@ async function updateReview({ model, id, actorId, patch, expectedUpdatedAt, revi
       && (patch.verified === true || (patch.active === true && patch.verified !== false));
     if (willPublishRitual && !hasUsableChecklist(before.checklists)) return { checklistRequired: true };
     if (model === "xin_xam" && patch.verified === true && !hasCompleteXamContent({
-      source: before.source,
+      source: effectiveSource,
       poem: before.poem,
       interpretations: [before.meaning, before.advice],
       editorial_metadata: before.editorial_metadata,
@@ -272,7 +278,7 @@ async function updateReview({ model, id, actorId, patch, expectedUpdatedAt, revi
     if (patch.verified === true && originalXam) data.editorial_metadata = markOriginalXamApproved(before.editorial_metadata);
     // Revoking approval always removes the record from public delivery.
     if (patch.verified === false) data.active = false;
-    if (source !== undefined && (model !== "prayers" || patch.verified === true)) data.source = source.trim();
+    if (source !== undefined && patch.verified === true) data.source = source.trim();
     Object.assign(data, nextWorkflow);
     if (model === "culture_articles") {
       if (patch.verified === true) {
@@ -366,9 +372,16 @@ async function publishOriginalXamCatalog({ actorId, reviewNote }) {
     if (cards.some((card) => approvedHashes.get(card.id) !== editorialContentHash(card))) return { approvalVersionMismatch: true };
 
     for (const card of cards) {
+      const versionStart = card.updated_at;
       const changed = await tx.xin_xam.updateMany({
-        where: { id: card.id, updated_at: card.updated_at, editorial_status: "APPROVED", verified: true, active: false },
-        data: { active: true, editorial_status: "PUBLISHED", updated_at: new Date(Math.max(Date.now(), card.updated_at.getTime() + 1)) },
+        where: {
+          id: card.id,
+          updated_at: { gte: versionStart, lt: new Date(versionStart.getTime() + 1) },
+          editorial_status: "APPROVED",
+          verified: true,
+          active: false,
+        },
+        data: { active: true, editorial_status: "PUBLISHED", updated_at: new Date(Math.max(Date.now(), versionStart.getTime() + 1)) },
       });
       if (changed.count !== 1) {
         const conflict = new Error("XAM_PUBLICATION_VERSION_CONFLICT");
@@ -384,7 +397,7 @@ async function publishOriginalXamCatalog({ actorId, reviewNote }) {
       details: { systemId: ORIGINAL_XAM_SYSTEM_ID, datasetVersion: "1.0.1-draft", recordCount: cards.length, reviewNote },
     } });
     return { published: true, systemId: ORIGINAL_XAM_SYSTEM_ID, datasetVersion: "1.0.1-draft", count: cards.length };
-    });
+    }, { timeout: 30_000 });
   } catch (error) {
     if (error?.code === "XAM_PUBLICATION_VERSION_CONFLICT") return { versionConflict: true };
     throw error;

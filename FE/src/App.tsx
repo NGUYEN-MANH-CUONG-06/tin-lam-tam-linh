@@ -805,6 +805,8 @@ export default function App() {
     ? activeTribute.promise : undefined;
   const pendingTribute = pendingSave?.type === "wish" && pendingSave.item.category === "Tri ân gia tiên"
     ? pendingSave.item : null;
+  const pendingGratitude = pendingSave?.type === "wish" && pendingSave.item.category === "Tri ân & Tưởng niệm"
+    ? pendingSave.item : null;
   useLayoutEffect(() => {
     setAncestorDraft(old => old?.owner === wishOwner ? old : null);
   }, [wishOwner]);
@@ -828,16 +830,36 @@ export default function App() {
   } | null>(null);
   const wishFlight = useRef<{ owner: number; id: string; promise: Promise<boolean> } | null>(null);
   const resumedWish = wishDraft.current?.owner === wishOwner ? wishDraft.current : null;
+  const gratitudeDraft = useRef<{
+    owner: number; text: string; saveMode: boolean; requestId?: string;
+  } | null>(null);
+  const gratitudeFlight = useRef<{ owner: number; id: string; promise: Promise<boolean> } | null>(null);
+  const resumedGratitude = gratitudeDraft.current?.owner === wishOwner ? gratitudeDraft.current : null;
   useLayoutEffect(() => {
     if (wishDraft.current?.owner !== wishOwner) wishDraft.current = null;
     if (wishFlight.current?.owner !== wishOwner) wishFlight.current = null;
+    if (gratitudeDraft.current?.owner !== wishOwner) gratitudeDraft.current = null;
+    if (gratitudeFlight.current?.owner !== wishOwner) gratitudeFlight.current = null;
   }, [wishOwner]);
   const rememberWish = useCallback((text: string | null, topic: WishTopic,
     mode: "journal" | "ephemeral", requestId?: string) => {
     if (cornerAccountScopeRef.current.version !== wishOwner) return;
     wishDraft.current = text ? { owner: wishOwner, text, topic, mode, requestId } : null;
     // A returned form now owns its pending login handoff.
-    setPendingSave(old => old?.type === "wish" && old.item.category !== "Tri ân gia tiên" ? null : old);
+    setPendingSave(old =>
+      old?.type === "wish" &&
+      old.item.category !== "Tri ân gia tiên" &&
+      old.item.category !== "Tri ân & Tưởng niệm"
+        ? null
+        : old,
+    );
+  }, [wishOwner]);
+  const rememberGratitude = useCallback((text: string | null, saveMode: boolean, requestId?: string) => {
+    if (cornerAccountScopeRef.current.version !== wishOwner) return;
+    gratitudeDraft.current = text ? { owner: wishOwner, text, saveMode, requestId } : null;
+    setPendingSave(old =>
+      old?.type === "wish" && old.item.category === "Tri ân & Tưởng niệm" ? null : old,
+    );
   }, [wishOwner]);
   const [isLoginImmersive, setIsLoginImmersive] = useState(false);
 
@@ -1285,7 +1307,7 @@ export default function App() {
   // Handle URL history sync & direct link / popstate reload with full context restoration
   useEffect(() => {
     // If opened directly on /result without ?signalId=..., ensure URL query param is normalized
-    if (screen === "result" && !initialUrlSignalId && publishedSignal) {
+    if (screen === "result" && !initialUrlSignalId && !savedRecordId && publishedSignal) {
       window.history.replaceState(
         { screen: "result", signalId: publishedSignal.id, mood: selectedMood },
         "",
@@ -1422,6 +1444,15 @@ export default function App() {
     selectedCultureRegion,
   ]);
 
+  const NON_RETURN_SCREENS: NavScreen[] = [
+    "login",
+    "register",
+    "forgot",
+    "reset-password",
+    "guest",
+  ];
+  const AUTH_PROTECTED_SCREENS: NavScreen[] = ["account", "settings"];
+
   const navigateTo = (
     newScreen: NavScreen,
     signalIdParam?: string,
@@ -1435,14 +1466,14 @@ export default function App() {
         : currentUser;
 
     if (
-      ["account", "settings"].includes(targetScreen) &&
+      AUTH_PROTECTED_SCREENS.includes(targetScreen) &&
       !effectiveUser
     ) {
       returnScreenRef.current = targetScreen;
       targetScreen = "login";
     } else if (
       ["login", "register"].includes(targetScreen) &&
-      !["login", "register", "forgot"].includes(screen)
+      !NON_RETURN_SCREENS.includes(screen)
     ) {
       returnScreenRef.current = screen;
     }
@@ -1451,9 +1482,16 @@ export default function App() {
     let resolvedArticleId = undefined;
     let resolvedRitualId = undefined;
     let resolvedEventId = undefined;
+    const keepSavedRecord = targetScreen === "result" && Boolean(savedRecordId && !signalIdParam);
+
+    if (targetScreen !== "result" || Boolean(signalIdParam)) {
+      setSavedRecordId(null);
+      setSavedRecordNotice(null);
+      setOpenedSavedSignal(null);
+    }
 
     if (targetScreen === "result") {
-      if (!(savedRecordId && !signalIdParam)) {
+      if (!keepSavedRecord) {
         const resultId = signalIdParam?.trim() || publishedSignal?.id;
         if (!resultId) {
           targetScreen = "mood";
@@ -1466,10 +1504,9 @@ export default function App() {
     setScreen(targetScreen);
     url = targetScreen === "today" ? "/" : `/${targetScreen}`;
     if (targetScreen === "result") {
-      url =
-        savedRecordId && !resolvedSignalId
-          ? `/result?savedId=${encodeURIComponent(savedRecordId)}`
-          : `/result?signalId=${encodeURIComponent(resolvedSignalId!)}`;
+      url = keepSavedRecord
+        ? `/result?savedId=${encodeURIComponent(savedRecordId!)}`
+        : `/result?signalId=${encodeURIComponent(resolvedSignalId!)}`;
     } else if (targetScreen === "culture-detail") {
       resolvedArticleId =
         signalIdParam || selectedArticleId || "dinh-lang-bac-bo";
@@ -1521,14 +1558,21 @@ export default function App() {
       screen: targetScreen,
       signalId: resolvedSignalId,
       savedId:
-        targetScreen === "result" ? savedRecordId || undefined : undefined,
+        targetScreen === "result" && !resolvedSignalId && keepSavedRecord
+          ? savedRecordId || undefined
+          : undefined,
       articleId: resolvedArticleId,
       ritualId: resolvedRitualId,
       eventId: resolvedEventId,
       mood: selectedMood,
     };
 
-    window.history.pushState(historyPayload, "", url);
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl === url) {
+      window.history.replaceState(historyPayload, "", url);
+    } else {
+      window.history.pushState(historyPayload, "", url);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -1996,6 +2040,7 @@ export default function App() {
     name?: string,
     email?: string,
     role?: string,
+    userId?: string,
   ) => {
     const authenticatedEmail = email?.trim().toLowerCase();
     if (!authenticatedEmail) {
@@ -2008,7 +2053,7 @@ export default function App() {
     const matchingProfile = cachedProfile?.email === authenticatedEmail ? cachedProfile : null;
     const userRole = role || matchingProfile?.role;
     const user: UserProfile = {
-      id: matchingProfile?.id,
+      id: userId || matchingProfile?.id,
       name: name?.trim() || authenticatedEmail.split("@")[0],
       email: authenticatedEmail,
       role: userRole,
@@ -2254,7 +2299,15 @@ export default function App() {
     if (pending?.type === "wish" && retryPendingWish) {
       returnScreenRef.current = null;
       setPendingSave(pending);
-      navigateTo(pending.item.category === "Tri ân gia tiên" ? "ancestor-altar" : "wish", undefined, user);
+      navigateTo(
+        pending.item.category === "Tri ân gia tiên"
+          ? "ancestor-altar"
+          : pending.item.category === "Tri ân & Tưởng niệm"
+            ? "gratitude"
+            : "wish",
+        undefined,
+        user,
+      );
       toast.error("Đã đăng nhập nhưng chưa xác nhận được việc lưu. Lời viết vẫn ở đây để bạn thử lại.");
       return;
     }
@@ -2289,9 +2342,7 @@ export default function App() {
     );
     const targetScreen =
       returnScreenRef.current &&
-      !["login", "register", "forgot", "guest"].includes(
-        returnScreenRef.current,
-      )
+      !NON_RETURN_SCREENS.includes(returnScreenRef.current)
         ? returnScreenRef.current
         : "today";
     returnScreenRef.current = null;
@@ -2911,18 +2962,28 @@ export default function App() {
     day: number;
     month: number;
     year: number;
-  }): Promise<boolean | "remote"> => {
+    note?: string;
+  }): Promise<boolean | "remote" | "conflict"> => {
     try {
+      const cleanNote = dayData.note?.trim() || "";
       const currentList = loadCalendarPersonalNotes(currentUser?.email);
 
-      const exists = currentList.some(
+      const existing = currentList.find(
         (note) =>
           note.title === dayData.title &&
           note.day === dayData.day &&
           note.month === dayData.month &&
           note.year === dayData.year,
       );
-      if (exists && !currentUser) return true;
+      if (existing && !currentUser) {
+        const existingRecord = existing as typeof existing & { note?: string };
+        const existingNote =
+          existingRecord.note ??
+          (existing.shortDesc === "Ngày dự định do bạn chọn."
+            ? ""
+            : existing.shortDesc);
+        return existingNote === cleanNote ? true : "conflict";
+      }
 
       const lunarInfo = getReliableLunarDate(
         dayData.day,
@@ -2935,7 +2996,7 @@ export default function App() {
         title: dayData.title,
         typeLabel: "Ghi chú cá nhân",
         region: "Cá nhân",
-        shortDesc: "Ngày dự định do bạn chọn.",
+        shortDesc: cleanNote || "Ngày dự định do bạn chọn.",
         lunarDate: lunarInfo
           ? `Ngày ${lunarInfo.lunarDay}/${lunarInfo.lunarMonth} âm lịch (${lunarInfo.canChiYear})`
           : "Chưa có thông tin âm lịch",
@@ -2943,24 +3004,49 @@ export default function App() {
         month: dayData.month,
         year: dayData.year,
         type: "personal" as const,
+        ...(cleanNote ? { note: cleanNote } : {}),
       };
 
-      const savedNote =
-        currentUser ? await saveCalendarNote(dayData) : newNote;
+      const savedNote = currentUser
+        ? await saveCalendarNote({
+            title: dayData.title,
+            day: dayData.day,
+            month: dayData.month,
+            year: dayData.year,
+            ...(cleanNote ? { note: cleanNote } : {}),
+          })
+        : newNote;
       if (currentUser) {
-        if (!savedNote?.id || savedNote.title !== dayData.title ||
-            savedNote.day !== dayData.day || savedNote.month !== dayData.month ||
-            savedNote.year !== dayData.year) return false;
+        if (
+          !savedNote?.id ||
+          savedNote.title !== dayData.title ||
+          savedNote.day !== dayData.day ||
+          savedNote.month !== dayData.month ||
+          savedNote.year !== dayData.year
+        ) {
+          return false;
+        }
         if (cornerAccountScopeRef.current.version !== wishOwner) return "remote";
       }
       const latest = loadCalendarPersonalNotes(currentUser?.email);
+      const cachedNote = currentUser
+        ? {
+            ...savedNote,
+            lunarDate: savedNote.lunarDate || newNote.lunarDate,
+            shortDesc: savedNote.shortDesc || newNote.shortDesc,
+            synced: true,
+          }
+        : savedNote;
       const nextList = [
-        currentUser ? { ...savedNote, synced: true } : savedNote,
-        ...latest.filter(note => note.id !== savedNote.id),
+        cachedNote,
+        ...latest.filter((note) => note.id !== savedNote.id),
       ];
       const cached = saveCalendarPersonalNotes(currentUser?.email, nextList);
       return cached || (currentUser ? "remote" : false);
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        return "conflict";
+      }
       return false;
     }
   };
@@ -3102,6 +3188,7 @@ export default function App() {
           dark={dark}
           onToggleDark={handleToggleTheme}
           onLoginClick={() => navigateTo("login")}
+          onRegisterClick={() => navigateTo("register")}
           user={displayUser}
           onLogout={handleRequestLogout}
         />
@@ -3138,6 +3225,7 @@ export default function App() {
                 {screen === "today" && (
                   <TodayScreen
                     guestHome={!currentUser}
+                    accountId={currentUser?.id}
                     memberName={currentUser?.name}
                     currentUserEmail={currentUser?.email}
                     onOpenFullCalendar={() => navigateTo("calendar")}
@@ -3158,11 +3246,18 @@ export default function App() {
                     onGoToExperience={() => navigateTo("experience")}
                     onGoToZen={() => navigateTo("zen")}
                     onGoToXinXam={() => navigateTo("xinxam")}
+                    onGoToXinKeo={() => navigateTo("xinkeo")}
+                    onGoToAncestorAltar={() => navigateTo("ancestor-altar")}
+                    onGoToAstrology={() => navigateTo("astrology")}
+                    onGoToMembership={() => navigateTo("membership")}
                     onGoToRituals={() => navigateTo("rituals")}
                     onGoToReminders={() => navigateTo("notifications")}
                     onGoToGratitude={() => navigateTo("gratitude")}
                     onGoToCultureMap={() => navigateTo("culture-map")}
                     onGoToAbout={() => navigateTo("about")}
+                    onOpenArticle={(articleId) => navigateTo("culture-detail", articleId)}
+                    onOpenRitual={(ritualId) => navigateTo("ritual-detail", ritualId)}
+                    onOpenCalendarEvent={(eventId) => navigateTo("calendar-detail", eventId)}
                     onRegister={() => navigateTo("register")}
                     onLogin={() => navigateTo("login")}
                   />
@@ -3263,13 +3358,18 @@ export default function App() {
 
                 {screen === "experience" && (
                   <ExperienceScreen
+                    accountId={currentUser?.id}
+                    savedWishCount={userCornerData.wishes.length}
+                    savedXamCount={userCornerData.xam.length}
                     onGoToXinXam={() => navigateTo("xinxam")}
                     onGoToWish={() => navigateTo("wish")}
                     onGoToZen={() => navigateTo("zen")}
                     onGoToGratitude={() => navigateTo("gratitude")}
                     onGoToXinKeo={() => navigateTo("xinkeo")}
+                    onGoToHoroscope={() => navigateTo("horoscope")}
                     onGoToAstrology={() => navigateTo("astrology")}
                     onGoToAncestorAltar={() => navigateTo("ancestor-altar")}
+                    onGoToMembership={() => navigateTo("membership")}
                     onGoToCulture={() => navigateTo("culture")}
                   />
                 )}
@@ -3279,6 +3379,9 @@ export default function App() {
                     key={currentUser?.email ?? "guest"}
                     currentUserEmail={currentUser?.email}
                     onBack={() => navigateTo("experience")}
+                    onGoToMembership={() => navigateTo("membership")}
+                    onGoToDiary={() => navigateTo("account")}
+                    savedTributes={userCornerData.wishes}
                     isLoggedIn={Boolean(currentUser)}
                     initialContent={tributeDraft?.text ?? pendingTribute?.content ?? ""}
                     initialCodes={tributeDraft?.codes}
@@ -3318,6 +3421,7 @@ export default function App() {
                       navigateTo("culture-detail", id);
                     }}
                     onGoToHome={() => navigateTo("today")}
+                    onGoToCultureMap={() => navigateTo("culture-map")}
                   />
                 )}
 
@@ -3355,6 +3459,7 @@ export default function App() {
                     key={screen + ":" + wishOwner}
                     drafts={regionalDrafts}
                     currentUserEmail={displayUser?.email}
+                    isLoggedIn={Boolean(currentUser)}
                     kind={screen as RegionalExperienceKind}
                     onNavigateRegion={(targetKind) => navigateTo(targetKind)}
                     onBack={() => {
@@ -3372,7 +3477,16 @@ export default function App() {
                         region,
                       );
                     }}
+                    onBackToCulture={() => navigateTo("culture")}
                     onGoToWish={() => navigateTo("wish")}
+                    onGoToMembership={() => navigateTo("membership")}
+                    onSaveToCorner={handleSavePrivateWish}
+                    onGoToAccount={() => navigateTo("account")}
+                    onGoToLogin={() => navigateTo("login")}
+                    onSelectArticle={(id) => {
+                      setSelectedArticleId(id);
+                      navigateTo("culture-detail", id);
+                    }}
                   />
                 )}
 
@@ -3387,6 +3501,8 @@ export default function App() {
                       navigateTo("culture-detail", id);
                     }}
                     onGoToExperience={() => navigateTo("experience")}
+                    onGoToRegionalExperience={(kind) => navigateTo(kind)}
+                    onGoToRituals={() => navigateTo("rituals")}
                     onGoToMood={() => navigateTo("mood")}
                   />
                 )}
@@ -3462,6 +3578,8 @@ export default function App() {
                     onGoToLogin={() => navigateTo("login")}
                     onGoToExplore={() => navigateTo("culture")}
                     onGoToWish={() => navigateTo("wish")}
+                    onGoToDiary={() => navigateTo("account")}
+                    onGoToMembership={() => navigateTo("membership")}
                     isLoggedIn={Boolean(currentUser)}
                     savedXamList={userCornerData.xam}
                   />
@@ -3471,17 +3589,19 @@ export default function App() {
                   <WishScreen
                     key={JSON.stringify([wishOwner, currentUser?.id])}
                     lanternOwner={currentUser ? (currentUser.id ? "member:" + currentUser.id : null) : "guest"}
+                    savedWishCount={userCornerData.wishes.length}
+                    onGoToMembership={() => navigateTo("membership")}
                     onBackToExperience={() => navigateTo("experience")}
                     onGoToDiary={() => navigateTo("account")}
                     onGoToHome={() => navigateTo("today")}
                     onGoToExplore={() => navigateTo("culture")}
-                    initialContent={resumedWish?.text ?? (pendingSave?.type === "wish" && !pendingTribute
+                    initialContent={resumedWish?.text ?? (pendingSave?.type === "wish" && !pendingTribute && !pendingGratitude
                       ? pendingSave.item.content : "")}
-                    initialCategory={resumedWish?.topic ?? (pendingSave?.type === "wish" && !pendingTribute
+                    initialCategory={resumedWish?.topic ?? (pendingSave?.type === "wish" && !pendingTribute && !pendingGratitude
                       ? pendingSave.item.category : "Bình an")}
                     initialMode={resumedWish?.mode}
                     initialRequestId={resumedWish ? resumedWish.requestId :
-                      pendingSave?.type === "wish" && !pendingTribute ? pendingSave.item.id : undefined}
+                      pendingSave?.type === "wish" && !pendingTribute && !pendingGratitude ? pendingSave.item.id : undefined}
                     onDraftChange={rememberWish}
                     onSaveJournal={(text, topic, requestId) => {
                       const running = wishFlight.current;
@@ -3508,11 +3628,14 @@ export default function App() {
 
                 {screen === "rituals" && (
                   <RitualGuideScreen
+                    currentUserEmail={displayUser?.email}
                     onSelectRitual={(id) => {
                       setSelectedRitualId(id);
                       navigateTo("ritual-detail", id);
                     }}
                     onGoToCulture={() => navigateTo("culture")}
+                    onGoToCalendar={() => navigateTo("calendar")}
+                    onGoToAncestorAltar={() => navigateTo("ancestor-altar")}
                   />
                 )}
 
@@ -3535,8 +3658,10 @@ export default function App() {
 
                 {screen === "zen" && (
                   <ZenScreen
+                    currentUserEmail={currentUser?.email}
                     onBackToExperience={() => navigateTo("experience")}
                     onGoToHome={() => navigateTo("today")}
+                    onGoToMood={() => navigateTo("mood")}
                   />
                 )}
 
@@ -3551,12 +3676,15 @@ export default function App() {
                     onGoToCulture={() => navigateTo("culture")}
                     onGoToHome={() => navigateTo("today")}
                     onGoToGoodDays={() => navigateTo("good-days")}
+                    onGoToRituals={() => navigateTo("rituals")}
+                    onGoToLogin={() => navigateTo("login")}
                   />
                 )}
 
                 {screen === "calendar-detail" && (
                   <EventDetailScreen
                     eventId={selectedCalendarEventId}
+                    currentUserEmail={currentUser?.email}
                     onBackToCalendar={() => navigateTo("calendar")}
                     onGoToRituals={() => navigateTo("rituals")}
                     onGoToExplore={() => navigateTo("culture")}
@@ -3566,13 +3694,67 @@ export default function App() {
 
                 {screen === "gratitude" && (
                   <GratitudeScreen
+                    key={JSON.stringify([wishOwner, currentUser?.id])}
                     onBackToExperience={() => navigateTo("experience")}
                     onBackToHome={() => navigateTo("today")}
+                    onGoToDiary={() => navigateTo("account")}
+                    onGoToAncestorAltar={() => navigateTo("ancestor-altar")}
                     onGoToCulture={() => navigateTo("culture")}
                     user={currentUser}
-                    onSaveGratitude={(text) =>
-                      handleSavePrivateWish(text, "Tri ân & Tưởng niệm")
+                    savedGratitudeCount={
+                      userCornerData.wishes.filter(
+                        (item) => item.category === "Tri ân & Tưởng niệm",
+                      ).length
                     }
+                    initialContent={
+                      resumedGratitude?.text ??
+                      (pendingGratitude ? pendingGratitude.content : "")
+                    }
+                    initialSaveMode={
+                      resumedGratitude
+                        ? resumedGratitude.saveMode
+                        : Boolean(pendingGratitude)
+                    }
+                    initialRequestId={
+                      resumedGratitude
+                        ? resumedGratitude.requestId
+                        : pendingGratitude?.id
+                    }
+                    onDraftChange={rememberGratitude}
+                    onSaveGratitude={(text, requestId) => {
+                      const running = gratitudeFlight.current;
+                      if (running?.owner === wishOwner && running.id === requestId) {
+                        return running.promise;
+                      }
+                      const promise = handleSavePrivateWish(
+                        text,
+                        "Tri ân & Tưởng niệm",
+                        requestId,
+                      )
+                        .then((saved) => {
+                          const draft = gratitudeDraft.current;
+                          if (
+                            saved &&
+                            draft?.owner === wishOwner &&
+                            draft.requestId === requestId &&
+                            draft.saveMode
+                          ) {
+                            gratitudeDraft.current = null;
+                          }
+                          return saved;
+                        })
+                        .finally(() => {
+                          if (gratitudeFlight.current?.promise === promise) {
+                            gratitudeFlight.current = null;
+                          }
+                        });
+                      gratitudeFlight.current = {
+                        owner: wishOwner,
+                        id: requestId,
+                        promise,
+                      };
+                      return promise;
+                    }}
                   />
                 )}
 
@@ -3596,14 +3778,21 @@ export default function App() {
                       } else if (pendingSave?.type === "xam") {
                         navigateTo("xinxam");
                       } else if (pendingSave?.type === "wish") {
-                        navigateTo(pendingTribute ? "ancestor-altar" : "wish");
+                        if (pendingTribute) {
+                          navigateTo("ancestor-altar");
+                        } else if (pendingSave.item.category === "Tri ân & Tưởng niệm") {
+                          navigateTo("gratitude");
+                        } else {
+                          navigateTo("wish");
+                        }
                       } else {
+                        const candidate = returnScreenRef.current;
                         const backTarget =
-                          returnScreenRef.current &&
-                          !["login", "register", "forgot"].includes(
-                            returnScreenRef.current,
-                          )
-                            ? returnScreenRef.current
+                          candidate &&
+                          !NON_RETURN_SCREENS.includes(candidate) &&
+                          !AUTH_PROTECTED_SCREENS.includes(candidate) &&
+                          !(candidate === "result" && savedRecordId)
+                            ? candidate
                             : "today";
                         returnScreenRef.current = null;
                         navigateTo(backTarget);
@@ -3753,6 +3942,14 @@ export default function App() {
                       onGoToWish={() => navigateTo("wish")}
                       onGoToMood={() => navigateTo("mood")}
                       onGoToHome={() => navigateTo("today")}
+                      onOpenCultureArticle={(id) => {
+                        setSelectedArticleId(id);
+                        navigateTo("culture-detail", id);
+                      }}
+                      onOpenRitualDetail={(id) => {
+                        setSelectedRitualId(id);
+                        navigateTo("ritual-detail", id);
+                      }}
                     />
                   )}
 
@@ -3764,6 +3961,9 @@ export default function App() {
                     onBack={() => navigateTo("account")}
                     onGoToMood={() => navigateTo("mood")}
                     onGoToSignalResult={handleOpenSavedSignal}
+                    onGoToLogin={() => navigateTo("login")}
+                    onToggleFavorite={(id) => handleToggleFavorite("signals", id)}
+                    onDeleteSignal={handleDeleteSignal}
                   />
                 )}
 
@@ -3774,6 +3974,9 @@ export default function App() {
                     currentUserEmail={currentUser?.email}
                     onBack={() => navigateTo("account")}
                     onGoToCalendar={() => navigateTo("calendar")}
+                    onGoToLogin={() => navigateTo("login")}
+                    onGoToSettings={() => navigateTo("settings")}
+                    onGoToGoodDays={() => navigateTo("good-days")}
                   />
                 )}
 
@@ -3782,6 +3985,7 @@ export default function App() {
                     key={`${currentUser?.email || "guest"}:${xinKeoDrawId || "standalone"}`}
                     drawId={xinKeoDrawId}
                     onGoToLogin={() => navigateTo("login")}
+                    onGoToMembership={() => navigateTo("membership")}
                     isLoggedIn={Boolean(currentUser)}
                     onBackToExperience={() => navigateTo("experience")}
                     onGoToCulture={() => navigateTo("culture")}
@@ -3792,6 +3996,8 @@ export default function App() {
                 {screen === "good-days" && (
                   <GoodDayScreen
                     key={wishOwner}
+                    currentUserEmail={currentUser?.email}
+                    onGoToLogin={() => navigateTo("login")}
                     onBackToCulture={() => navigateTo("culture")}
                     onGoToHome={() => navigateTo("today")}
                     onGoToCalendar={() => navigateTo("calendar")}
@@ -3823,6 +4029,7 @@ export default function App() {
                   <MembershipScreen
                     currentUserEmail={currentUser?.email}
                     onBackToHome={() => navigateTo("today")}
+                    onGoToAccount={() => navigateTo("account")}
                     onGoToExperience={() => navigateTo("experience")}
                     onGoToLogin={() => navigateTo("login")}
                   />
@@ -3881,6 +4088,7 @@ export default function App() {
                     onDeleteAccount={async (payload) => {
                       if (!currentUser) return { ok: false, error: "Bạn chưa đăng nhập." };
                       const email = currentUser.email;
+                      const deleteGeneration = getSessionGeneration();
                       try {
                         await apiRequest("/users/me", {
                           method: "DELETE",
@@ -3895,20 +4103,31 @@ export default function App() {
                               : "Không thể xóa tài khoản lúc này.",
                         };
                       }
-                      beginSessionTransition();
-                      setAccessToken(null);
+                      if (!isSessionCurrent(deleteGeneration)) {
+                        return { ok: true };
+                      }
                       try {
                         setProductAnalyticsConsent(false);
                         clearPersonalStorage(email);
                       } catch {
                         // Browser storage cleanup is best-effort after server deletion succeeds.
                       }
+                      beginSessionTransition();
+                      setAccessToken(null);
                       clearStoredUser();
                       window.dispatchEvent(new CustomEvent("tltl:local-session", { detail: "logout" }));
                       finishLogout(
                         { serverRevoked: true, pushDetached: true },
                         "Tài khoản và toàn bộ dữ liệu liên quan đã được xóa vĩnh viễn.",
                       );
+                      const postGeneration = getSessionGeneration();
+                      void import("./data/pushService")
+                        .then((service) =>
+                          isSessionCurrent(postGeneration)
+                            ? service.detachDevicePushForLogout(true)
+                            : true,
+                        )
+                        .catch(() => false);
                       return { ok: true };
                     }}
                   />

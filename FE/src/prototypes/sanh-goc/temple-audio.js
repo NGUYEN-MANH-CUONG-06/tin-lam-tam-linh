@@ -31,6 +31,7 @@ export function createTempleAudio() {
   let disposed = false;
   let bgmStarted = false;
   let sceneReady = false;
+  let fortuneRevealTimer = 0;
   const timers = new Set();
 
   function createMediaClip(src, volume, loop = false) {
@@ -281,6 +282,13 @@ export function createTempleAudio() {
     unlock();
 
     let played = false;
+    let synthFallbackTriggered = false;
+    const triggerSynthFallback = () => {
+      if (synthFallbackTriggered) return;
+      synthFallbackTriggered = true;
+      playSynthesizedBell(1.25);
+    };
+
     for (const clip of [greatBellAudio, clearBellAudio]) {
       if (!clip) continue;
       try {
@@ -289,7 +297,7 @@ export function createTempleAudio() {
         const p = clip.play();
         played = true;
         if (p !== undefined) {
-          p.catch(() => playSynthesizedBell(1.25));
+          p.catch(triggerSynthFallback);
         }
       } catch {
         // Ignore
@@ -297,7 +305,7 @@ export function createTempleAudio() {
     }
 
     if (!played) {
-      playSynthesizedBell(1.25);
+      triggerSynthFallback();
     }
   }
 
@@ -394,8 +402,16 @@ export function createTempleAudio() {
   }
 
   function playFortuneShake({ onStickRevealed } = {}) {
+    if (fortuneRevealTimer) {
+      clearTimeout(fortuneRevealTimer);
+      timers.delete(fortuneRevealTimer);
+      fortuneRevealTimer = 0;
+    }
     if (typeof onStickRevealed === 'function') {
-      scheduleTimeout(onStickRevealed, 1780);
+      fortuneRevealTimer = scheduleTimeout(() => {
+        fortuneRevealTimer = 0;
+        onStickRevealed();
+      }, 1780);
     }
     unlock();
     withRunningContext((ctx) => {
@@ -527,6 +543,7 @@ export function createTempleAudio() {
     if (disposed) return;
     disposed = true;
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    fortuneRevealTimer = 0;
     for (const id of timers) clearTimeout(id);
     timers.clear();
 

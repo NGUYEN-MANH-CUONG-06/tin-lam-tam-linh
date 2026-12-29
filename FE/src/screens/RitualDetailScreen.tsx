@@ -16,16 +16,25 @@ import {
   RotateCcw,
   Waves,
   Heart,
-  Volume2,
+  Landmark,
+  Compass,
+  Calendar,
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { Badge } from "@/src/components/ui/badge";
 import { Card } from "@/src/components/ui/card";
 import { adaptRemoteRitual, type RitualGuideItem } from "../data/ritualData";
-import { reconcileChecklistProgress, updateChecklistProgress } from "../data/ritualChecklistProgress";
-import { clearRitualChecklistProgress, getRitualChecklistStorageKey } from "../data/ritualChecklistStorage";
+import {
+  reconcileChecklistProgress,
+  updateChecklistProgress,
+} from "../data/ritualChecklistProgress";
+import {
+  clearRitualChecklistProgress,
+  getRitualChecklistStorageKey,
+} from "../data/ritualChecklistStorage";
+import { selectRelatedRituals } from "../data/ritualGuideHelpers";
 import { ApiError } from "../lib/api";
-import { loadRitual } from "../data/contentService";
+import { loadRitual, loadRituals } from "../data/contentService";
 import { DetailNotFound } from "../components/DetailNotFound";
 import {
   setReadingBookmark,
@@ -34,6 +43,7 @@ import {
 import { RitualPrayerSection } from "../components/RitualPrayerSection";
 import { ScrollReveal } from "../components/ScrollReveal";
 import { trackProductEvent } from "../data/productAnalytics";
+import "../styles/RitualGuideScreen.css";
 
 interface RitualDetailScreenProps {
   ritualId?: string;
@@ -42,7 +52,7 @@ interface RitualDetailScreenProps {
   onSelectRelatedRitual: (id: string) => void;
   onGoToExperience?: () => void;
   onGoToRegionalExperience?: (
-    kind: "chau-van" | "sea-prayer" | "southern-culture"
+    kind: "chau-van" | "sea-prayer" | "southern-culture",
   ) => void;
   onGoToAncestorAltar?: () => void;
   onGoToGoodDay?: () => void;
@@ -51,11 +61,22 @@ interface RitualDetailScreenProps {
 
 interface RitualDetailLoaderProps extends RitualDetailScreenProps {
   ritual: RitualGuideItem;
+  relatedRituals: RitualGuideItem[];
+}
+
+function renderRegionalIcon(region: string) {
+  if (region.includes("Bắc")) {
+    return <Landmark className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />;
+  }
+  if (region.includes("Trung")) {
+    return <Waves className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />;
+  }
+  return <Compass className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />;
 }
 
 const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
-  ritualId = "chuan-bi-ngay-ram",
   ritual,
+  relatedRituals,
   currentUserEmail,
   onBackToRitualList,
   onSelectRelatedRitual,
@@ -68,11 +89,14 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
   const detail = ritual.detail!;
 
   const accountId = currentUserEmail?.trim().toLowerCase() || "guest";
-  const checklistStorageKey = getRitualChecklistStorageKey(ritual.id, currentUserEmail);
+  const checklistStorageKey = getRitualChecklistStorageKey(
+    ritual.id,
+    currentUserEmail,
+  );
 
   const validChecklistIds = useMemo(
     () => new Set(detail.checklists.map((item) => item.id)),
-    [detail.checklists]
+    [detail.checklists],
   );
   const previousChecklist = useMemo(() => [], []);
 
@@ -89,7 +113,7 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
   };
 
   const [checkedIds, setCheckedIds] = useState<string[]>(() =>
-    readChecklist(checklistStorageKey)
+    readChecklist(checklistStorageKey),
   );
 
   const [readingProgress, setReadingProgress] = useState(0);
@@ -103,10 +127,9 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
   const isBookmarked = useReadingBookmark(
     "ritual",
     ritual.id,
-    currentUserEmail
+    currentUserEmail,
   );
 
-  // Reading progress scroll tracking
   useEffect(() => {
     const handleScroll = () => {
       const totalHeight =
@@ -114,7 +137,7 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
       if (totalHeight > 0) {
         const progress = Math.min(
           100,
-          Math.max(0, (window.scrollY / totalHeight) * 100)
+          Math.max(0, (window.scrollY / totalHeight) * 100),
         );
         setReadingProgress(progress);
       }
@@ -125,15 +148,17 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Reload checklist when key changes
   useEffect(() => {
     setCheckedIds(readChecklist(checklistStorageKey));
     setRitualSaveError("");
   }, [checklistStorageKey]);
 
-  const reconciledProgress = reconcileChecklistProgress(checkedIds, previousChecklist, detail.checklists);
+  const reconciledProgress = reconcileChecklistProgress(
+    checkedIds,
+    previousChecklist,
+    detail.checklists,
+  );
   const completedChecklistCount = reconciledProgress.checkedIds.length;
-
   const isAllChecklistDone =
     detail.checklists.length > 0 &&
     completedChecklistCount === detail.checklists.length;
@@ -143,30 +168,39 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
     setRitualSaveError("");
 
     const currentValidIds = reconciledProgress.checkedIds;
-
     const nextCurrentIds = currentValidIds.includes(id)
       ? currentValidIds.filter((checkedId) => checkedId !== id)
       : [...currentValidIds, id];
-    const updatedIds = updateChecklistProgress(checkedIds, nextCurrentIds, previousChecklist, detail.checklists);
+    const updatedIds = updateChecklistProgress(
+      checkedIds,
+      nextCurrentIds,
+      previousChecklist,
+      detail.checklists,
+    );
 
     try {
       localStorage.setItem(checklistStorageKey, JSON.stringify(updatedIds));
     } catch {
       setRitualSaveError(
-        "Chưa lưu được tiến trình checklist trên thiết bị này. Vui lòng thử lại."
+        "Chưa lưu được tiến trình checklist trên thiết bị này. Vui lòng thử lại.",
       );
       return;
     }
 
     setCheckedIds(updatedIds);
-    if (nextCurrentIds.length === detail.checklists.length && completedChecklistCount < detail.checklists.length) {
+    if (
+      nextCurrentIds.length === detail.checklists.length &&
+      completedChecklistCount < detail.checklists.length
+    ) {
       trackProductEvent("ritual_checklist_completed");
     }
   };
 
   const handleResetChecklist = () => {
     if (!clearRitualChecklistProgress(checklistStorageKey)) {
-      setRitualSaveError("Chưa đặt lại được checklist trên thiết bị này. Tiến độ hiện tại được giữ nguyên.");
+      setRitualSaveError(
+        "Chưa đặt lại được checklist trên thiết bị này. Tiến độ hiện tại được giữ nguyên.",
+      );
       return;
     }
     setCheckedIds([]);
@@ -180,7 +214,7 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
       ritual.id,
       !isBookmarked,
       currentUserEmail,
-      ritual.title
+      ritual.title,
     );
 
     if (!saved) {
@@ -188,18 +222,59 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
     }
   };
 
-  const relatedRituals: RitualGuideItem[] = [];
+  const continuationCards = [
+    onGoToAncestorAltar && {
+      key: "ancestor-altar",
+      eyebrow: "Không gian tại gia",
+      title: "Không gian gia tiên",
+      desc: "Thắp hương tưởng niệm, xem lịch giỗ và giữ nếp tri ân tổ tiên.",
+      icon: <Home className="h-4 w-4 text-accent" aria-hidden="true" />,
+      onClick: onGoToAncestorAltar,
+    },
+    onGoToGoodDay && {
+      key: "good-days",
+      eyebrow: "Sắp xếp lịch",
+      title: "Kế hoạch ngày dự định",
+      desc: "Đối chiếu ngày âm – dương và chọn thời điểm thuận tiện cho gia đình.",
+      icon: <Calendar className="h-4 w-4 text-accent" aria-hidden="true" />,
+      onClick: onGoToGoodDay,
+    },
+    onGoToZen && {
+      key: "zen",
+      eyebrow: "An trú tâm trí",
+      title: "Không gian tĩnh tâm",
+      desc: "Thở chậm vài nhịp để lắng lại trước hoặc sau buổi lễ gia đình.",
+      icon: <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />,
+      onClick: onGoToZen,
+    },
+  ].filter(Boolean) as Array<{
+    key: string;
+    eyebrow: string;
+    title: string;
+    desc: string;
+    icon: React.ReactNode;
+    onClick: () => void;
+  }>;
+
+  const regionKind: "chau-van" | "sea-prayer" | "southern-culture" | null =
+    ritual.region === "Bắc Bộ"
+      ? "chau-van"
+      : ritual.region === "Trung Bộ"
+        ? "sea-prayer"
+        : ritual.region === "Nam Bộ"
+          ? "southern-culture"
+          : null;
 
   return (
     <div className="screen-shell relative">
-      {/* Top Gold Reading Progress Bar */}
+      {/* Top Design-System Reading Progress Bar */}
       <div
-        className="fixed top-0 left-0 h-1 bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-600 z-50 transition-all duration-150 shadow-[0_0_8px_rgba(234,179,8,0.6)]"
+        className="ritual-detail-progress"
         style={{ width: `${readingProgress}%` }}
         aria-hidden="true"
       />
 
-      <main className="page-container max-w-6xl pt-4 pb-20">
+      <main className="page-container max-w-6xl pb-20 pt-4">
         {ritualSaveError && (
           <p
             role="alert"
@@ -210,71 +285,70 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
         )}
 
         {/* Top Breadcrumb & Reading Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted mb-6 pb-3 border-b border-line/40">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line/60 pb-3 text-xs text-muted">
+          <nav aria-label="Điều hướng" className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onBackToRitualList}
-              className="hover:text-accent cursor-pointer transition-colors flex items-center gap-1 font-medium"
+              className="flex cursor-pointer items-center gap-1 font-medium transition-colors hover:text-accent"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Khám phá</span>
             </button>
-            <span className="text-muted/60">›</span>
+            <span className="text-muted/60" aria-hidden="true">
+              /
+            </span>
             <button
               type="button"
               onClick={onBackToRitualList}
-              className="hover:text-accent cursor-pointer transition-colors font-medium"
+              className="cursor-pointer font-medium transition-colors hover:text-accent"
             >
               Cẩm nang nghi lễ
             </button>
-            <span className="text-muted/60">›</span>
-            <span className="text-accent font-semibold truncate max-w-[240px] sm:max-w-md">
+            <span className="text-muted/60" aria-hidden="true">
+              /
+            </span>
+            <span className="max-w-[240px] truncate font-semibold text-accent sm:max-w-md">
               {ritual.title}
             </span>
-          </div>
+          </nav>
 
-          {/* Reading Actions */}
-          <div className="flex items-center gap-2">
-            {/* Bookmark Button */}
-            <button
-              type="button"
-              onClick={handleToggleBookmark}
-              title={isBookmarked ? "Bỏ đánh dấu" : "Đánh dấu cẩm nang"}
-              className={`p-1.5 rounded-lg border transition-colors flex items-center gap-1 text-xs cursor-pointer ${
-                isBookmarked
-                  ? "border-accent bg-accent/10 text-accent font-semibold"
-                  : "border-line bg-surface text-muted hover:border-accent hover:text-accent"
-              }`}
-            >
-              <Bookmark
-                className={`w-3.5 h-3.5 ${isBookmarked ? "fill-current" : ""}`}
-              />
-              <span className="hidden sm:inline">
-                {isBookmarked ? "Đã lưu" : "Lưu"}
-              </span>
-            </button>
-
-          </div>
+          <button
+            type="button"
+            onClick={handleToggleBookmark}
+            aria-pressed={isBookmarked}
+            title={isBookmarked ? "Bỏ đánh dấu" : "Đánh dấu cẩm nang"}
+            className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              isBookmarked
+                ? "border-accent/45 bg-accent-soft text-accent"
+                : "border-line bg-surface text-muted hover:border-accent/45 hover:text-accent"
+            }`}
+          >
+            <Bookmark
+              className={`h-3.5 w-3.5 ${isBookmarked ? "fill-current" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{isBookmarked ? "Đã lưu" : "Lưu"}</span>
+          </button>
         </div>
 
-        {/* Hero Title & Sub-badge Section */}
-        <div className="mb-6">
+        {/* Hero Title & Metadata Section */}
+        <div className="mb-8">
           <Badge
             variant="outline"
-            className="mb-3 px-3 py-1 text-xs font-semibold uppercase tracking-wider bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30"
+            className="mb-3 border-accent/25 bg-accent-soft px-3 py-1 text-xs font-semibold uppercase tracking-wider text-accent"
           >
-            ✦ NẾP SỐNG GIA ĐÌNH & ĐẠO HIẾU VIỆT NAM
+            Nếp sống gia đình & đạo hiếu Việt Nam
           </Badge>
 
-          <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-ink mb-3 leading-snug">
+          <h1 className="mb-3 font-display text-2xl font-bold leading-snug tracking-tight text-ink sm:text-4xl">
             {detail.fullTitle}
           </h1>
 
           {detail.heroImage && !heroImageError && (
             <ScrollReveal variant="scale" className="mb-6">
-              <figure className="rounded-3xl overflow-hidden border border-amber-500/30 bg-surface shadow-md">
-                <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full overflow-hidden bg-surface">
+              <figure className="overflow-hidden rounded-3xl border border-line bg-surface shadow-sm">
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-surface-soft sm:aspect-[21/9]">
                   <UnverifiedImage
                     src={detail.heroImage}
                     alt={detail.heroCaption || detail.fullTitle}
@@ -283,57 +357,70 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
                     description={detail.heroCaption}
                     approvedByContent={detail.heroImageApproved === true}
                     onLoadError={() => setHeroImageError(true)}
-                    className="w-full h-full object-cover object-[center_30%]"
+                    className="h-full w-full object-cover object-[center_30%]"
                   />
                 </div>
-                <figcaption className="p-3 bg-surface border-t border-line/60 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-                  <span>{detail.heroCaption}</span>
-                </figcaption>
+                {detail.heroCaption && (
+                  <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/60 bg-surface px-4 py-3 text-xs text-muted">
+                    <span>{detail.heroCaption}</span>
+                  </figcaption>
+                )}
               </figure>
             </ScrollReveal>
           )}
 
-          <p className="text-base sm:text-lg text-ink/80 leading-relaxed max-w-3xl mb-5 font-serif">
-            {detail.subtitle}
-          </p>
+          {detail.subtitle && (
+            <p className="mb-5 max-w-3xl font-serif text-base leading-relaxed text-ink/85 sm:text-lg">
+              {detail.subtitle}
+            </p>
+          )}
 
-          {/* 4 Metadata Pills */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="px-3 py-1.5 rounded-full bg-surface border border-line text-ink font-medium flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 text-accent" />
-              <span>{detail.steps.length ? `${detail.steps.length} bước` : "Chưa có bước hướng dẫn"}</span>
+            <span className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 font-medium text-ink">
+              <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span>
+                {detail.steps.length
+                  ? `${detail.steps.length} bước`
+                  : "Chưa có bước hướng dẫn"}
+              </span>
             </span>
-            <span className="px-3 py-1.5 rounded-full bg-surface border border-line text-ink font-medium flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-accent" />
-              {ritual.timeEstimate && <span>{ritual.timeEstimate}</span>}
+            {ritual.timeEstimate && (
+              <span className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 font-medium text-ink">
+                <Clock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span>{ritual.timeEstimate}</span>
+              </span>
+            )}
+            <span className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 font-medium text-ink">
+              <Home className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span>
+                {ritual.region === "all" ? "Thích ứng đa vùng" : ritual.region}
+              </span>
             </span>
-            <span className="px-3 py-1.5 rounded-full bg-surface border border-line text-ink font-medium flex items-center gap-1.5">
-              <Home className="w-3.5 h-3.5 text-accent" />
-              <span>{ritual.region}</span>
-            </span>
-            <span className="px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-semibold flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Điểm an yên: Lắng đọng thân tâm</span>
+            <span className="flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft px-3 py-1.5 font-semibold text-accent">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Lắng đọng thân tâm</span>
             </span>
           </div>
         </div>
 
         {/* Two Columns Layout: Main Guide (8 cols) & Sticky Checklist (4 cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-16">
-          {/* Main Left Content */}
-          <div className="order-2 lg:order-1 lg:col-span-8 space-y-10">
-            {/* Section 01: Ý nghĩa nếp nhà & Điểm tựa đức tin */}
+        <div className="mb-14 grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="order-2 space-y-10 lg:order-1 lg:col-span-8">
+            {/* Section 01: Ý nghĩa & nếp nhà */}
             <ScrollReveal variant="up" as="section" className="space-y-4">
-              <div className="flex items-center gap-2 mb-2 pb-2 border-b border-line/50">
-                <span className="w-2 h-5 rounded-full bg-amber-600"></span>
-                <h2 className="font-display font-bold text-xl sm:text-2xl text-ink">
-                  {detail.meaningTitle}
+              <div className="mb-2 flex items-center gap-2.5 border-b border-line/60 pb-2">
+                <span className="ritual-detail-section-bar" aria-hidden="true" />
+                <h2 className="font-display text-xl font-bold text-ink sm:text-2xl">
+                  {detail.meaningTitle || "Ý nghĩa & nếp nhà"}
                 </h2>
               </div>
 
-              <div className="space-y-4 text-ink text-[16px] sm:text-[17px] leading-[1.85]">
+              <div className="space-y-4 text-[16px] leading-[1.85] text-ink sm:text-[17px]">
                 {detail.meaningParagraphs.length === 0 && (
-                  <p className="text-sm text-muted italic" role="status">Nội dung ý nghĩa đang được ban biên tập hoàn thiện và chuẩn hóa theo tư liệu nếp nhà.</p>
+                  <p className="text-sm leading-relaxed text-ink/90 sm:text-base">
+                    {ritual.desc ||
+                      "Nghi lễ giữ vai trò nhắc nhớ sự tĩnh tâm, tri ân và gắn kết nếp nhà tùy theo điều kiện từng gia đình."}
+                  </p>
                 )}
                 {detail.meaningParagraphs.map((paragraph, index) => {
                   if (index === 0) {
@@ -341,7 +428,7 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
                     const rest = paragraph.slice(1);
                     return (
                       <p key={index} className="text-justify">
-                        <span className="float-left text-4xl sm:text-5xl font-serif font-bold text-accent mr-3 px-3 py-1 bg-amber-500/10 border border-amber-500/25 rounded-2xl shadow-xs leading-none">
+                        <span className="float-left mr-3 rounded-2xl border border-accent/25 bg-accent-soft px-3 py-1 font-serif text-4xl font-bold leading-none text-accent shadow-xs sm:text-5xl">
                           {firstChar}
                         </span>
                         {rest}
@@ -356,70 +443,80 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
                 })}
               </div>
 
-              {/* Callout Quote Ca Dao nếp nhà */}
               {detail.meaningQuote && (
-                <div className="my-6 p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/[0.04] to-transparent border-l-4 border-amber-600 shadow-xs relative">
-                  <Flower2 className="w-6 h-6 text-amber-600/40 absolute top-4 right-4 pointer-events-none" />
-                  <blockquote className="font-serif italic font-semibold text-base sm:text-lg text-amber-900 dark:text-amber-200 leading-relaxed pr-6">
+                <div className="relative my-6 rounded-2xl border-l-4 border-accent bg-accent-soft/45 p-5 sm:p-6">
+                  <Flower2
+                    className="pointer-events-none absolute right-4 top-4 h-6 w-6 text-accent/25"
+                    aria-hidden="true"
+                  />
+                  <blockquote className="pr-6 font-serif text-base font-semibold italic leading-relaxed text-ink sm:text-lg">
                     “{detail.meaningQuote}”
                   </blockquote>
                 </div>
               )}
             </ScrollReveal>
 
-            {/* Section 02: Lễ vật thanh khiết & Bày biện */}
+            {/* Section 02: Lễ vật thanh tịnh */}
             <ScrollReveal variant="up" as="section" className="space-y-4">
-              <div className="flex items-center gap-2 mb-2 pb-2 border-b border-line/50">
-                <span className="w-2 h-5 rounded-full bg-amber-600"></span>
-                <h2 className="font-display font-bold text-xl sm:text-2xl text-ink">
+              <div className="mb-2 flex items-center gap-2.5 border-b border-line/60 pb-2">
+                <span className="ritual-detail-section-bar" aria-hidden="true" />
+                <h2 className="font-display text-xl font-bold text-ink sm:text-2xl">
                   {detail.offeringsTitle || "Lễ vật thanh tịnh & Cách chuẩn bị"}
                 </h2>
               </div>
 
-              {/* Lời khuyên hiền triết */}
-              {detail.offeringAdvice && <div className="p-4 rounded-2xl bg-amber-500/[0.05] border border-amber-500/25 flex items-start gap-3">
-                <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <p className="text-sm text-ink leading-relaxed">
-                  {detail.offeringAdvice}
-                </p>
-              </div>}
+              {detail.offeringAdvice && (
+                <div className="flex items-start gap-3 rounded-2xl border border-accent/25 bg-surface-soft p-4">
+                  <Info
+                    className="mt-0.5 h-5 w-5 shrink-0 text-accent"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm leading-relaxed text-ink">
+                    {detail.offeringAdvice}
+                  </p>
+                </div>
+              )}
 
-              {/* Offerings Grid Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+              <div className="grid grid-cols-1 gap-3.5 pt-2 sm:grid-cols-2">
                 {detail.offerings.map((offering) => (
                   <div
                     key={offering.id}
-                    className="p-4 rounded-2xl bg-surface border border-line/80 hover:border-amber-500/40 hover:shadow-sm transition-all flex items-start gap-3.5"
+                    className="flex items-start gap-3.5 rounded-2xl border border-line bg-surface p-4 transition-all hover:border-accent/40 hover:shadow-sm"
                   >
-                    <div className="w-7 h-7 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5 border border-amber-500/20">
-                      <Check className="w-4 h-4 stroke-[2.5]" />
+                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-accent/20 bg-accent-soft text-accent">
+                      <Check className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <strong className="text-sm sm:text-base text-ink font-bold">
+                      <div className="mb-1 flex flex-wrap items-center gap-2">
+                        <strong className="text-sm font-bold text-ink sm:text-base">
                           {offering.name}
                         </strong>
                         {offering.subname && (
-                          <span className="text-xs text-muted italic">
+                          <span className="text-xs italic text-muted">
                             {offering.subname}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs sm:text-sm text-ink/80 leading-relaxed">
+                      <p className="text-xs leading-relaxed text-ink/80 sm:text-sm">
                         {offering.desc}
                       </p>
                     </div>
                   </div>
                 ))}
-                {detail.offerings.length === 0 && <p className="text-sm text-muted italic" role="status">Lễ vật tùy duyên: gia đình chuẩn bị nước sạch tinh khiết, đĩa hoa quả tươi và nén hương mộc theo điều kiện thực tế.</p>}
+                {detail.offerings.length === 0 && (
+                  <p className="text-sm italic text-muted" role="status">
+                    Lễ vật tùy duyên: gia đình chuẩn bị nước sạch tinh khiết,
+                    đĩa hoa quả tươi và nén hương mộc theo điều kiện thực tế.
+                  </p>
+                )}
               </div>
             </ScrollReveal>
 
-            {/* Section 03: Diễn trình các bước thực hành gợi ý */}
+            {/* Section 03: Diễn trình các bước thực hành */}
             <ScrollReveal variant="up" as="section" className="space-y-5">
-              <div className="flex items-center gap-2 mb-2 pb-2 border-b border-line/50">
-                <span className="w-2 h-5 rounded-full bg-amber-600"></span>
-                <h2 className="font-display font-bold text-xl sm:text-2xl text-ink">
+              <div className="mb-2 flex items-center gap-2.5 border-b border-line/60 pb-2">
+                <span className="ritual-detail-section-bar" aria-hidden="true" />
+                <h2 className="font-display text-xl font-bold text-ink sm:text-2xl">
                   Diễn trình các bước thực hành gợi ý
                 </h2>
               </div>
@@ -428,82 +525,98 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
                 {detail.steps.map((st, idx) => (
                   <div
                     key={st.stepNumber}
-                    className="p-5 rounded-2xl bg-surface border border-line/80 hover:border-amber-500/30 transition-all flex flex-col sm:flex-row sm:items-start justify-between gap-4 shadow-2xs"
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-5 shadow-2xs transition-all hover:border-accent/35 sm:flex-row sm:items-start"
                   >
                     <div className="flex items-start gap-3.5">
-                      <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-600 to-amber-700 text-white font-bold font-serif text-sm flex items-center justify-center shrink-0 shadow-xs">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-action font-serif text-sm font-bold text-white shadow-xs">
                         {idx + 1}
                       </div>
                       <div>
-                        <h3 className="font-display font-bold text-base sm:text-lg text-ink mb-1.5">
+                        <h3 className="mb-1.5 font-display text-base font-bold text-ink sm:text-lg">
                           {st.title}
                         </h3>
-                        <p className="text-ink/85 leading-relaxed text-[16px] sm:text-[17px]">
+                        <p className="text-[16px] leading-relaxed text-ink/85 sm:text-[17px]">
                           {st.desc}
                         </p>
                       </div>
                     </div>
-                    <span className="font-serif font-bold text-2xl sm:text-3xl text-amber-500/20 select-none self-end sm:self-start">
+                    <span className="select-none self-end font-serif text-2xl font-bold text-accent/20 sm:self-start sm:text-3xl">
                       {st.stepNumber}
                     </span>
                   </div>
                 ))}
-                {detail.steps.length === 0 && <p className="text-sm text-muted italic" role="status">Diễn trình các bước đang được cập nhật chi tiết theo từng nếp nhà.</p>}
+                {detail.steps.length === 0 && (
+                  <p className="text-sm italic text-muted" role="status">
+                    Diễn trình các bước đang được cập nhật chi tiết theo từng
+                    nếp nhà.
+                  </p>
+                )}
               </div>
             </ScrollReveal>
 
-            {/* Section 04: Sắc thái văn hóa 3 miền */}
-            <ScrollReveal variant="up" as="section" className="space-y-4">
-              <div className="flex items-center gap-2 mb-2 pb-2 border-b border-line/50">
-                <span className="w-2 h-5 rounded-full bg-amber-600"></span>
-                <h2 className="font-display font-bold text-xl sm:text-2xl text-ink">
-                  Sắc thái nếp nhà 3 miền (Bắc - Trung - Nam)
-                </h2>
-              </div>
+            {/* Section 04: Sắc thái nếp nhà 3 miền (Lucide icons, zero emojis!) */}
+            {detail.regionalDetails.length > 0 && (
+              <ScrollReveal variant="up" as="section" className="space-y-4">
+                <div className="mb-2 flex items-center gap-2.5 border-b border-line/60 pb-2">
+                  <span className="ritual-detail-section-bar" aria-hidden="true" />
+                  <h2 className="font-display text-xl font-bold text-ink sm:text-2xl">
+                    Sắc thái nếp nhà 3 miền (Bắc – Trung – Nam)
+                  </h2>
+                </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {detail.regionalDetails.map((item) => (
-                  <div
-                    key={item.region}
-                    className="p-5 rounded-2xl border border-amber-500/20 bg-gradient-to-b from-amber-500/[0.03] to-surface flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="text-base">
-                          {item.region.includes("Bắc")
-                            ? "⛩️"
-                            : item.region.includes("Trung")
-                            ? "🌊"
-                            : "🚣"}
-                        </span>
-                        <h3 className="font-display font-bold text-sm sm:text-base text-amber-900 dark:text-amber-200">
-                          {item.region}
-                        </h3>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  {detail.regionalDetails.map((item) => (
+                    <div
+                      key={item.region}
+                      className="flex flex-col justify-between rounded-2xl border border-line bg-surface-soft p-5"
+                    >
+                      <div>
+                        <div className="mb-2 flex items-center gap-2">
+                          {renderRegionalIcon(item.region)}
+                          <h3 className="font-display text-sm font-bold text-ink sm:text-base">
+                            {item.region}
+                          </h3>
+                        </div>
+                        <p className="text-xs leading-relaxed text-ink/85 sm:text-sm">
+                          {item.desc}
+                        </p>
                       </div>
-                      <p className="text-xs sm:text-sm text-ink leading-relaxed">
-                        {item.desc}
-                      </p>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </ScrollReveal>
+                  ))}
+                </div>
+              </ScrollReveal>
+            )}
 
-            {/* Section 05: An toàn PCCC & Khói lửa nếp nhà */}
-            <ScrollReveal variant="up" as="section" className="p-5 sm:p-6 rounded-3xl bg-surface border border-rose-500/30 shadow-xs space-y-3">
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
-                <Flame className="w-5 h-5 text-rose-600 animate-pulse" />
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            {/* Section 05: An toàn PCCC */}
+            <ScrollReveal
+              variant="up"
+              as="section"
+              className="space-y-3 rounded-3xl border border-rose-500/30 bg-surface p-5 shadow-xs sm:p-6"
+            >
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300 sm:text-sm">
+                <Flame className="h-5 w-5 text-rose-600" aria-hidden="true" />
+                <ShieldCheck
+                  className="h-4 w-4 text-emerald-600"
+                  aria-hidden="true"
+                />
                 <span>Nguyên tắc vàng an toàn PCCC tại chung cư & nhà phố</span>
               </div>
-              <ul className="space-y-2 text-xs sm:text-sm text-ink pl-5 list-disc leading-relaxed">
-                {detail.fireSafetyRules.map((rule, idx) => (
+              <ul className="list-disc space-y-2 pl-5 text-xs leading-relaxed text-ink sm:text-sm">
+                {(detail.fireSafetyRules.length > 0
+                  ? detail.fireSafetyRules
+                  : [
+                      "Đặt lư hương, đèn nến trên bề mặt phẳng không bắt lửa và cách xa rèm cửa, giấy tiền, vật liệu dễ cháy.",
+                      "Hạn chế đốt vàng mã trong không gian kín, chung cư; mở thoáng cửa thông gió khi thắp hương.",
+                      "Luôn tắt nến, kiểm tra tàn hương và giữ thiết bị báo khói hoạt động bình thường trước khi rời nhà hoặc đi ngủ.",
+                    ]
+                ).map((rule, idx) => (
                   <li key={idx}>{rule}</li>
                 ))}
               </ul>
-              <p className="mt-2 text-xs leading-relaxed text-muted pt-2 border-t border-line/50">
-                Tuân thủ quy định PCCC và giữ thiết bị báo khói hoạt động bình thường.
-                Thắp tâm hương an lành, phòng ngừa rủi ro cháy nổ cho tổ ấm.
+              <p className="border-t border-line/60 pt-2 text-xs leading-relaxed text-muted">
+                Tuân thủ quy định PCCC và giữ thiết bị báo khói hoạt động bình
+                thường. Thắp tâm hương an lành, phòng ngừa rủi ro cháy nổ cho tổ
+                ấm.
               </p>
             </ScrollReveal>
 
@@ -515,219 +628,321 @@ const RitualDetailContent: React.FC<RitualDetailLoaderProps> = ({
               />
             </ScrollReveal>
 
-            {/* Section 07: Thẻ triết lý đúc kết */}
+            {/* Section 07: Triết lý đúc kết */}
             {detail.closingQuote && (
               <ScrollReveal variant="scale">
-                <div className="p-6 rounded-3xl bg-gradient-to-r from-amber-500/10 via-amber-500/[0.04] to-transparent border border-amber-500/30 text-center">
-                  <p className="font-serif italic font-bold text-base sm:text-lg text-amber-900 dark:text-amber-200">
+                <div className="rounded-3xl border border-accent/25 bg-accent-soft/45 p-6 text-center">
+                  <p className="font-serif text-base font-bold italic text-ink sm:text-lg">
                     “{detail.closingQuote}”
                   </p>
                 </div>
               </ScrollReveal>
             )}
-
           </div>
 
-          {/* Right Sticky Sidebar: Checklist & Safety */}
+          {/* Right Sticky Sidebar: Checklist */}
           <div className="order-1 lg:order-2 lg:col-span-4">
-            <div className="lg:sticky lg:top-24 space-y-6">
+            <div className="space-y-6 lg:sticky lg:top-24">
               <ScrollReveal variant="fade" delay={100}>
-                {/* Interactive Checklist Card */}
-                <Card className="p-6 rounded-3xl bg-surface border-amber-500/30 shadow-sm relative overflow-hidden">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="font-display font-bold text-lg text-ink flex items-center gap-2">
-                    <span>Sổ tay chuẩn bị</span>
+                <Card className="relative overflow-hidden rounded-3xl border border-line bg-surface p-6 shadow-sm">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-display text-lg font-bold text-ink">
+                      <span>Sổ tay chuẩn bị</span>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="border-accent/25 bg-accent-soft text-xs font-bold text-accent"
+                    >
+                      Tự do
+                    </Badge>
                   </div>
-                  <Badge
-                    variant="outline"
-                    className="text-xs text-amber-800 dark:text-amber-300 border-amber-500/30 bg-amber-500/10 font-bold"
-                  >
-                    Tự do
-                  </Badge>
-                </div>
 
-                <p className="text-xs text-muted leading-relaxed mb-4">
-                  Đánh dấu từng việc để theo dõi tiến độ chuẩn bị.
-                </p>
-
-                {detail.checklists.length === 0 ? (
-                  <p className="text-sm text-muted" role="status">
-                    Hướng dẫn này chưa có checklist được lưu. Vui lòng quay lại sau khi nội dung được cập nhật.
+                  <p className="mb-4 text-xs leading-relaxed text-muted">
+                    Đánh dấu từng việc để theo dõi tiến độ chuẩn bị ngay trên
+                    thiết bị của bạn.
                   </p>
-                ) : (
-                <>
 
-                {reconciledProgress.unmatchedIds.length > 0 && <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200" role="status">
-                  Có {reconciledProgress.unmatchedIds.length} mục tiến độ cũ không thể đối chiếu chắc chắn với checklist hiện tại. Tiến độ cũ vẫn được giữ trên thiết bị nhưng không tính vào tổng hoàn thành; hãy xem lại hoặc đặt lại danh sách nếu muốn xóa.
-                </p>}
-
-                {/* Progress Bar */}
-                <div className="space-y-2 mb-5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-ink">
-                    <span>Tiến độ thực hiện:</span>
-                    <span className="tabular-nums text-amber-600 font-bold">
-                      {completedChecklistCount} / {detail.checklists.length} việc (
-                      {Math.round(
-                        (completedChecklistCount /
-                          Math.max(1, detail.checklists.length)) *
-                          100
-                      )}
-                      %)
-                    </span>
-                  </div>
-                  <div className="h-2 w-full bg-line/60 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-amber-600 to-yellow-500 transition-all duration-300 rounded-full"
-                      style={{
-                        width: `${
-                          (completedChecklistCount /
-                            Math.max(1, detail.checklists.length)) *
-                          100
-                        }%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* Completion Congratulation Banner */}
-                {isAllChecklistDone && (
-                  <div className="mb-4 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2.5 animate-fade-in">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                    <span>
-                      ✦ Tâm thành viên mãn! Bạn đã chuẩn bị chu toàn cho buổi lễ an lành.
-                    </span>
-                  </div>
-                )}
-
-                {/* Checkboxes List */}
-                <div className="space-y-2.5 mb-5 max-h-[380px] overflow-y-auto pr-1">
-                  {detail.checklists.map((chk) => {
-                    const isDone = reconciledProgress.checkedIds.includes(chk.id);
-                    return (
-                      <label
-                        key={chk.id}
-                        className={`flex min-h-11 items-start gap-3 rounded-2xl border p-3 cursor-pointer text-xs sm:text-sm transition-all select-none ${
-                          isDone
-                            ? "bg-amber-500/10 border-amber-500/40 text-amber-900 dark:text-amber-200"
-                            : "bg-surface border-line/70 hover:border-accent/40 text-ink"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isDone}
-                          onChange={() => toggleCheck(chk.id)}
-                          className="mt-0.5 h-4 w-4 shrink-0 rounded accent-amber-600 cursor-pointer"
-                        />
-                        <span
-                          className={`leading-relaxed ${
-                            isDone ? "line-through opacity-80" : ""
-                          }`}
+                  {detail.checklists.length === 0 ? (
+                    <p className="text-sm text-muted" role="status">
+                      Hướng dẫn này chưa có checklist được lưu. Vui lòng quay
+                      lại sau khi nội dung được cập nhật.
+                    </p>
+                  ) : (
+                    <>
+                      {reconciledProgress.unmatchedIds.length > 0 && (
+                        <p
+                          className="mb-3 rounded-xl border border-accent/25 bg-accent-soft/60 p-3 text-xs text-ink"
+                          role="status"
                         >
-                          {chk.label}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
+                          Có {reconciledProgress.unmatchedIds.length} mục tiến
+                          độ cũ không thể đối chiếu chắc chắn với checklist hiện
+                          tại. Tiến độ cũ vẫn được giữ trên thiết bị nhưng không
+                          tính vào tổng hoàn thành; hãy xem lại hoặc đặt lại
+                          danh sách nếu muốn xóa.
+                        </p>
+                      )}
 
-                {/* Reset Checklist Button */}
-                {checkedIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleResetChecklist}
-                    className="w-full py-2 text-xs font-semibold text-muted hover:text-ink flex items-center justify-center gap-1.5 transition-colors cursor-pointer border-t border-line/40 pt-3"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Đặt lại danh sách từ đầu</span>
-                  </button>
-                )}
-                </>
-                )}
-              </Card>
+                      <div className="mb-5 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-semibold text-ink">
+                          <span>Tiến độ thực hiện:</span>
+                          <span className="font-bold tabular-nums text-accent">
+                            {completedChecklistCount} /{" "}
+                            {detail.checklists.length} việc (
+                            {Math.round(
+                              (completedChecklistCount /
+                                Math.max(1, detail.checklists.length)) *
+                                100,
+                            )}
+                            %)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-line/70">
+                          <div
+                            className="h-full rounded-full bg-action transition-all duration-300"
+                            style={{
+                              width: `${
+                                (completedChecklistCount /
+                                  Math.max(1, detail.checklists.length)) *
+                                100
+                              }%`,
+                            }}
+                          />
+                        </div>
+                      </div>
 
-              {/* Serene Tips Box */}
-              <div className="p-5 rounded-3xl bg-amber-500/[0.04] border border-amber-500/25 space-y-2 text-xs text-muted">
-                <div className="font-display font-bold text-amber-900 dark:text-amber-200 text-sm flex items-center gap-1.5">
-                  <Heart className="w-4 h-4 text-amber-600" />
-                  <span>Lời dặn dò nếp nhà</span>
+                      {isAllChecklistDone && (
+                        <div className="mb-4 flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                          <CheckCircle2
+                            className="h-5 w-5 shrink-0 text-emerald-600"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Tâm thành viên mãn! Bạn đã chuẩn bị chu toàn cho buổi
+                            lễ an lành.
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="mb-5 max-h-[380px] space-y-2.5 overflow-y-auto pr-1">
+                        {detail.checklists.map((chk) => {
+                          const isDone = reconciledProgress.checkedIds.includes(
+                            chk.id,
+                          );
+                          return (
+                            <label
+                              key={chk.id}
+                              className={`flex min-h-11 cursor-pointer select-none items-start gap-3 rounded-2xl border p-3 text-xs transition-all sm:text-sm ${
+                                isDone
+                                  ? "border-accent/40 bg-accent-soft/60 text-ink"
+                                  : "border-line bg-surface text-ink hover:border-accent/40"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isDone}
+                                onChange={() => toggleCheck(chk.id)}
+                                className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-[#8b1e24]"
+                              />
+                              <span
+                                className={`leading-relaxed ${
+                                  isDone ? "line-through opacity-75" : ""
+                                }`}
+                              >
+                                {chk.label}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {checkedIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleResetChecklist}
+                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 border-t border-line/60 py-2 pt-3 text-xs font-semibold text-muted transition-colors hover:text-ink"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Đặt lại danh sách từ đầu</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </Card>
+
+                <div className="mt-4 space-y-2 rounded-3xl border border-line bg-surface-soft p-5 text-xs text-muted">
+                  <div className="flex items-center gap-1.5 font-display text-sm font-bold text-ink">
+                    <Heart className="h-4 w-4 text-accent" aria-hidden="true" />
+                    <span>Lời dặn dò nếp nhà</span>
+                  </div>
+                  <p className="leading-relaxed">
+                    Lễ cúng không cốt ở mâm cao cỗ đầy hay vàng mã xa hoa. Điều
+                    quý nhất là tấc lòng hiếu kính, sự sum họp hòa thuận và
+                    khoảng an trú trong lành của cả gia đình.
+                  </p>
                 </div>
-                <p className="leading-relaxed">
-                  Lễ cúng không cốt ở mâm cao cỗ đầy hay vàng mã xa hoa. Điều quý nhất là tấc lòng hiếu kính, sự sum họp hòa thuận và khoảng an trú trong lành của cả gia đình.
-                </p>
-              </div>
-            </ScrollReveal>
+              </ScrollReveal>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Section: Cẩm nang nghi lễ liên quan */}
-      <ScrollReveal variant="up" className="pt-10 border-t border-line/60 mb-12">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="font-display font-bold text-xl sm:text-2xl text-ink">
-              Cẩm nang nghi lễ liên quan dành cho bạn
-            </h2>
-            <button
-              onClick={onBackToRitualList}
-              className="text-xs text-accent font-semibold hover:underline cursor-pointer flex items-center gap-1"
-            >
-              <span>Xem tất cả cẩm nang</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        {/* Thực hành tiếp nối (wires existing App.tsx callbacks!) */}
+        {(continuationCards.length > 0 ||
+          onGoToExperience ||
+          (onGoToRegionalExperience && regionKind)) && (
+          <ScrollReveal
+            variant="up"
+            as="section"
+            className="mb-12 border-t border-line/70 pt-8"
+          >
+            <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-accent">
+                  Gợi ý sau khi chuẩn bị
+                </p>
+                <h2 className="mt-1 font-display text-xl font-bold text-ink sm:text-2xl">
+                  Thực hành tiếp nối
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-accent">
+                {onGoToRegionalExperience && regionKind && (
+                  <button
+                    type="button"
+                    onClick={() => onGoToRegionalExperience(regionKind)}
+                    className="inline-flex cursor-pointer items-center gap-1 underline underline-offset-4"
+                  >
+                    <span>Văn hóa {ritual.region}</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+                {onGoToExperience && (
+                  <button
+                    type="button"
+                    onClick={onGoToExperience}
+                    className="inline-flex cursor-pointer items-center gap-1 underline underline-offset-4"
+                  >
+                    <span>Khám phá trải nghiệm</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {relatedRituals.map((item) => (
-              <Card
-                key={item.id}
-                onClick={() => onSelectRelatedRitual(item.id)}
-                className="rounded-3xl overflow-hidden bg-surface border-line hover:border-amber-500/40 transition-all hover:shadow-md cursor-pointer flex flex-col justify-between group"
+            {continuationCards.length > 0 && (
+              <div className="ritual-continuation-grid">
+                {continuationCards.map((card) => (
+                  <button
+                    key={card.key}
+                    type="button"
+                    onClick={card.onClick}
+                    className="ritual-continuation-card"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-accent">
+                        {card.icon}
+                        <span>{card.eyebrow}</span>
+                      </div>
+                      <h3 className="font-display text-base font-bold text-ink">
+                        {card.title}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-muted">
+                        {card.desc}
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 border-t border-line pt-2.5 text-xs font-semibold text-accent">
+                      <span>Mở ngay</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </ScrollReveal>
+        )}
+
+        {/* Cẩm nang nghi lễ liên quan (real data from loadRituals!) */}
+        {relatedRituals.length > 0 && (
+          <ScrollReveal
+            variant="up"
+            as="section"
+            className="mb-12 border-t border-line/70 pt-8"
+          >
+            <div className="mb-6 flex items-center justify-between gap-3">
+              <h2 className="font-display text-xl font-bold text-ink sm:text-2xl">
+                Cẩm nang nghi lễ liên quan
+              </h2>
+              <button
+                type="button"
+                onClick={onBackToRitualList}
+                className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-accent hover:underline"
               >
-                <div>
-                  <div className="relative h-44 w-full overflow-hidden bg-surface">
-                    <UnverifiedImage
-                      src={item.image}
-                      alt={item.title}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <div className="absolute top-3 left-3">
-                      <span className="px-2.5 py-1 rounded-full text-xs font-bold tracking-wide uppercase bg-black/60 text-white backdrop-blur-xs">
-                        {item.occasion}
-                      </span>
+                <span>Xem tất cả cẩm nang</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              {relatedRituals.map((item) => (
+                <Card
+                  key={item.id}
+                  onClick={() => onSelectRelatedRitual(item.id)}
+                  className="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-3xl border border-line bg-surface transition-all hover:border-accent/45 hover:shadow-md"
+                >
+                  <div>
+                    {item.image ? (
+                      <div className="relative h-44 w-full overflow-hidden bg-surface-soft">
+                        <UnverifiedImage
+                          src={item.image}
+                          alt={item.title}
+                          approvedByContent={item.imageApproved === true}
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                        <div className="absolute left-3 top-3">
+                          <span className="rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white backdrop-blur-xs">
+                            {item.occasion}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="ritual-card-fallback-media">
+                        <Flower2 className="h-6 w-6 opacity-80" aria-hidden="true" />
+                        <span className="text-[11px] font-semibold">
+                          {item.occasion}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="p-5">
+                      <h3 className="mb-2 font-display text-base font-bold leading-snug text-ink transition-colors group-hover:text-accent">
+                        {item.title}
+                      </h3>
+                      <p className="line-clamp-2 text-xs leading-relaxed text-muted">
+                        {item.desc}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="p-5">
-                    <h3 className="font-display font-bold text-base text-ink leading-snug mb-2 group-hover:text-accent transition-colors">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-muted line-clamp-2 leading-relaxed">
-                      {item.desc}
-                    </p>
+                  <div className="flex items-center justify-end gap-1 p-5 pt-0 text-xs font-semibold text-accent">
+                    <span>Xem hướng dẫn</span>
+                    <ArrowRight
+                      className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1"
+                      aria-hidden="true"
+                    />
                   </div>
-                </div>
-
-                <div className="p-5 pt-0 text-xs font-semibold text-accent flex items-center justify-end gap-1">
-                  <span>Xem hướng dẫn</span>
-                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                </div>
-              </Card>
-            ))}
-          </div>
-        </ScrollReveal>
+                </Card>
+              ))}
+            </div>
+          </ScrollReveal>
+        )}
       </main>
     </div>
   );
 };
 
-export const RitualDetailScreen: React.FC<
-  RitualDetailScreenProps
-> = (props) => {
-  const ritualId =
-    props.ritualId ?? "chuan-bi-ngay-ram";
+export const RitualDetailScreen: React.FC<RitualDetailScreenProps> = (props) => {
+  const ritualId = props.ritualId ?? "chuan-bi-ngay-ram";
 
-  const [ritual, setRitual] =
-    useState<RitualGuideItem | null>(null);
-
+  const [ritual, setRitual] = useState<RitualGuideItem | null>(null);
+  const [relatedRituals, setRelatedRituals] = useState<RitualGuideItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -740,32 +955,35 @@ export const RitualDetailScreen: React.FC<
     setError(null);
     setNotFound(false);
     setRitual(null);
+    setRelatedRituals([]);
 
-    void loadRitual(ritualId)
-      .then((remote) => {
+    void Promise.allSettled([loadRitual(ritualId), loadRituals()])
+      .then(([detailResult, listResult]) => {
         if (!active) return;
 
-        setRitual(adaptRemoteRitual(remote));
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
+        if (detailResult.status === "rejected") {
+          const cause: unknown = detailResult.reason;
+          const unavailable =
+            cause instanceof ApiError && cause.status === 404;
+          setNotFound(unavailable);
+          setError(
+            unavailable
+              ? "Hướng dẫn này không còn được phát hành hoặc đường dẫn không tồn tại."
+              : "Chưa tải được hướng dẫn. Bạn hãy kiểm tra kết nối rồi thử lại.",
+          );
+          return;
+        }
 
-        const unavailable =
-          cause instanceof ApiError &&
-          cause.status === 404;
+        const adapted = adaptRemoteRitual(detailResult.value);
+        setRitual(adapted);
 
-        setNotFound(unavailable);
-
-        setError(
-          unavailable
-            ? "Hướng dẫn này không còn được phát hành hoặc đường dẫn không tồn tại."
-            : "Chưa tải được hướng dẫn. Bạn hãy kiểm tra kết nối rồi thử lại.",
-        );
+        if (listResult.status === "fulfilled") {
+          const catalog = listResult.value.map(adaptRemoteRitual);
+          setRelatedRituals(selectRelatedRituals(adapted, catalog, 3));
+        }
       })
       .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       });
 
     return () => {
@@ -776,13 +994,21 @@ export const RitualDetailScreen: React.FC<
   if (loading) {
     return (
       <div className="screen-shell">
-        <main className="page-container">
-          <p
-            role="status"
-            className="py-16 text-center text-muted"
-          >
-            Đang tải hướng dẫn nghi lễ…
-          </p>
+        <main
+          aria-busy="true"
+          aria-label="Đang tải hướng dẫn nghi lễ"
+          className="page-container max-w-6xl space-y-6 pb-20 pt-6"
+        >
+          <div className="h-4 w-56 animate-pulse rounded bg-surface-soft" />
+          <div className="h-10 w-3/4 animate-pulse rounded-xl bg-surface-soft" />
+          <div className="h-64 w-full animate-pulse rounded-3xl bg-surface-soft" />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-8">
+              <div className="h-28 animate-pulse rounded-2xl bg-surface-soft" />
+              <div className="h-28 animate-pulse rounded-2xl bg-surface-soft" />
+            </div>
+            <div className="h-72 animate-pulse rounded-3xl bg-surface-soft lg:col-span-4" />
+          </div>
         </main>
       </div>
     );
@@ -803,14 +1029,9 @@ export const RitualDetailScreen: React.FC<
       <div className="screen-shell">
         <main className="page-container max-w-3xl">
           <section className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
-            <h1 className="page-title mb-3">
-              Chưa tải được hướng dẫn
-            </h1>
+            <h1 className="page-title mb-3">Chưa tải được hướng dẫn</h1>
 
-            <p
-              role="alert"
-              className="text-sm leading-relaxed text-muted"
-            >
+            <p role="alert" className="text-sm leading-relaxed text-muted">
               {error || "Đã xảy ra lỗi khi tải dữ liệu."}
             </p>
 
@@ -853,6 +1074,7 @@ export const RitualDetailScreen: React.FC<
       {...props}
       ritualId={ritualId}
       ritual={ritual}
+      relatedRituals={relatedRituals}
       key={`${ritualId}-${ritual.id}-${props.currentUserEmail || "guest"}`}
     />
   );

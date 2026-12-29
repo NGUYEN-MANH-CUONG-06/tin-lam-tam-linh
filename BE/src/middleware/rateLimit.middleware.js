@@ -16,7 +16,10 @@ function cleanupExpiredBuckets(now) {
 
 function authRateLimit(req, res, next) {
   const now = Date.now();
-  if (now - lastCleanupAt >= AUTH_RATE_LIMIT_WINDOW_MS || buckets.size >= CLEANUP_THRESHOLD) {
+  if (
+    now - lastCleanupAt >= 60_000 &&
+    (now - lastCleanupAt >= AUTH_RATE_LIMIT_WINDOW_MS || buckets.size >= CLEANUP_THRESHOLD)
+  ) {
     cleanupExpiredBuckets(now);
   }
   const key = req.ip || req.socket.remoteAddress || "unknown";
@@ -33,7 +36,7 @@ function authRateLimit(req, res, next) {
 
   current.count += 1;
   if (current.count > AUTH_RATE_LIMIT_MAX) {
-    res.set("Retry-After", Math.ceil((current.resetAt - now) / 1000));
+    res.set("Retry-After", String(Math.ceil((current.resetAt - now) / 1000)));
     return res.status(429).json({ success: false, message: "Too many authentication attempts", errors: [] });
   }
   return next();

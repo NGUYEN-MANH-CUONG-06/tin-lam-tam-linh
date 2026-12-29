@@ -60,6 +60,15 @@ export function useJadeDecoration(email?: string) {
   const lockRef = useRef(false);
 
   useEffect(() => {
+    if (!email) return;
+    const handleCommerceUpdated = () => setReload((value) => value + 1);
+    window.addEventListener("tltl:commerce-updated", handleCommerceUpdated);
+    return () => {
+      window.removeEventListener("tltl:commerce-updated", handleCommerceUpdated);
+    };
+  }, [email]);
+
+  useEffect(() => {
     const version = ++versionRef.current;
 
     const scope = new AbortController();

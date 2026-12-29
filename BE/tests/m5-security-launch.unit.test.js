@@ -114,7 +114,7 @@ test("deleteAccount enforces role, email, password, and audit-log guards before 
       makeDb(member),
       async () => false,
     ),
-    (err) => err.statusCode === 401,
+    (err) => err.statusCode === 400,
   );
 
   await assert.rejects(
@@ -129,6 +129,7 @@ test("deleteAccount enforces role, email, password, and audit-log guards before 
     makeDb(member, 0),
   );
   assert.deepEqual(googleRes, { deleted: true, email: "user@x.vn" });
+  assert.ok(deletedTables.some(([table]) => table === "membership_interests"));
   assert.ok(deletedTables.some(([table]) => table === "refresh_tokens"));
   assert.ok(deletedTables.some(([table]) => table === "family_trees"));
   assert.ok(deletedTables.some(([table]) => table === "users"));

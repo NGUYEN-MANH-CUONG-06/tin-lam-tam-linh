@@ -14,6 +14,7 @@ const loaderBar = document.getElementById('loaderBar');
 const loaderStatus = document.getElementById('loaderStatus');
 const loaderFallback = document.getElementById('loaderFallback');
 const retryBootBtn = document.getElementById('retryBootBtn');
+const saverBootBtn = document.getElementById('saverBootBtn');
 
 const hint = document.getElementById('hint');
 const incenseBtn = document.getElementById('incense');
@@ -133,18 +134,32 @@ function syncAudioControls() {
 
 syncAudioControls();
 
-function unlockAudioOnce() {
-  audio.unlock();
+const UNLOCK_EVENTS = ['click', 'pointerup', 'touchend', 'keydown'];
+let audioUnlockListenersRemoved = false;
+
+function removeUnlockListeners() {
+  if (audioUnlockListenersRemoved) return;
+  audioUnlockListenersRemoved = true;
+  for (const evtName of UNLOCK_EVENTS) {
+    window.removeEventListener(evtName, unlockAudioOnce, { capture: true });
+  }
 }
 
-// Bắt mọi thao tác tương tác hợp lệ (click/pointerup/touchend/keydown) ở pha capture để mở khóa nhạc thiền ngay lập tức trên Chrome/Safari
-for (const evtName of ['click', 'pointerup', 'touchend', 'keydown']) {
+function unlockAudioOnce(event) {
+  if (event?.target instanceof Element && event.target.closest('#soundToggleBtn')) {
+    return;
+  }
+  audio.unlock();
+  removeUnlockListeners();
+}
+
+// Bắt thao tác tương tác hợp lệ đầu tiên để mở khóa âm thanh trên Chrome/Safari rồi gỡ listener
+for (const evtName of UNLOCK_EVENTS) {
   window.addEventListener(evtName, unlockAudioOnce, { capture: true, passive: true });
 }
 
 if (soundToggleBtn) {
   soundToggleBtn.addEventListener('click', () => {
-    audio.unlock();
     audio.toggleMuted();
     syncAudioControls();
   });
@@ -215,7 +230,11 @@ function wireModalDialog(openBtn, closeBtn, dialog) {
   if (dialog) {
     dialog.addEventListener('click', (event) => {
       if (event.target === dialog) {
-        dialog.close?.();
+        if (typeof dialog.close === 'function') {
+          dialog.close();
+        } else {
+          dialog.removeAttribute('open');
+        }
       }
     });
   }
@@ -244,6 +263,17 @@ if (retryBootBtn) {
   });
 }
 
+if (saverBootBtn) {
+  saverBootBtn.addEventListener('click', () => {
+    try {
+      localStorage.setItem(PERF_MODE_STORAGE_KEY, 'saver');
+    } catch {
+      // Ignore storage failures in restricted browsing modes.
+    }
+    window.location.reload();
+  });
+}
+
 window.addEventListener('temple:boot-progress', (event) => {
   if (bootFailed) return;
   const percent = Math.max(8, Math.min(100, Number(event.detail?.percent) || 10));
@@ -268,11 +298,12 @@ window.addEventListener('temple:3d-ready', () => {
   void syncSanhAccount().then((result) => {
     renderAccountBox(result);
     if (result?.authenticated && result.user) {
+      window.__SANH_SYNCED_ACCOUNT__ = {
+        email: result.user.email,
+        name: result.user.name,
+      };
       window.dispatchEvent(new CustomEvent('temple:account-synced', {
-        detail: {
-          email: result.user.email,
-          name: result.user.name,
-        }
+        detail: window.__SANH_SYNCED_ACCOUNT__
       }));
     }
   });
@@ -282,7 +313,7 @@ window.addEventListener('temple:3d-unavailable', (event) => {
   const isContextLost = event?.detail?.reason === 'context-lost';
   showBootFailure(
     isContextLost
-      ? 'Trình duyệt tạm thu hồi bộ nhớ đồ họa 3D. Nhấn “Thử tải lại 3D” hoặc bật Chế độ mượt máy yếu trong menu Không gian.'
+      ? 'Trình duyệt tạm thu hồi bộ nhớ đồ họa 3D. Nhấn “Thử tải lại 3D” hoặc bấm “Bật chế độ mượt máy yếu & tải lại” bên dưới.'
       : 'Thiết bị hoặc trình duyệt hiện chưa mở được không gian 3D. Bạn có thể tải lại hoặc dùng giao diện Web nhanh.'
   );
 });

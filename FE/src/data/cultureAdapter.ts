@@ -59,7 +59,16 @@ export function toCultureArticle(item: RemoteContentItem): CultureArticle {
       imageSource: typeof provenance.imageSource === "string" ? provenance.imageSource : undefined,
       imageCredit: typeof provenance.imageCredit === "string" ? provenance.imageCredit : undefined,
       imageRightsBasis: typeof provenance.imageRightsBasis === "string" ? provenance.imageRightsBasis : undefined,
-      usageRights: review?.rightsConfirmed === true && (review?.usageRights === "confirmed" || review?.usageRights === "public-domain") ? { status: review.usageRights, note: typeof provenance.imageRightsBasis === "string" ? provenance.imageRightsBasis : "" } : undefined,
+      usageRights:
+        review?.rightsConfirmed === true &&
+        (review?.usageRights === "confirmed" ||
+          review?.usageRights === "public-domain" ||
+          review?.usageRights === "group-authored")
+          ? {
+              status: review.usageRights,
+              note: typeof provenance.imageRightsBasis === "string" ? provenance.imageRightsBasis : "",
+            }
+          : undefined,
       editorialNote: groupAuthored ? "Nội dung do nhóm biên soạn." : "Trạng thái nguồn không thay thế thẩm định nội dung.",
     },
   };

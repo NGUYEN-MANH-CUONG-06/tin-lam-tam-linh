@@ -156,7 +156,7 @@ export const SignalResultScreen: React.FC<SignalResultScreenProps> = ({
       reason: "Một hướng tìm hiểu không gian sinh hoạt và ký ức cộng đồng.",
     },
     study: {
-      articleId: "bai-choi-hoi-an",
+      articleId: "dien-hon-chen",
       reason: "Tìm hiểu cách nghệ thuật dân gian được truyền dạy và tiếp nối.",
     },
     work: {
@@ -321,7 +321,7 @@ export const SignalResultScreen: React.FC<SignalResultScreenProps> = ({
             <div>
               {/* Header bức trướng: Badge triện & Kiểm định */}
               <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-accent bg-accent/8 px-3 py-1 rounded-full border border-accent/15">
+                <span id="reflection-scroll-title" className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-accent bg-accent/8 px-3 py-1 rounded-full border border-accent/15">
                   <Flower2 className="w-3.5 h-3.5" />
                   <span>{signal.badge || "Chiêm nghiệm tâm an"}</span>
                 </span>
@@ -449,11 +449,18 @@ export const SignalResultScreen: React.FC<SignalResultScreenProps> = ({
                     <span>
                       {copyState === "copying"
                         ? "Đang sao chép..."
-                        : "Sao chép liên kết"}
+                        : copyState === "error"
+                          ? "Không thể sao chép"
+                          : "Sao chép liên kết"}
                     </span>
                   </>
                 )}
               </button>
+              {copyState === "error" && (
+                <p role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1">
+                  Trình duyệt chưa cho phép sao chép. Vui lòng chép liên kết từ thanh địa chỉ.
+                </p>
+              )}
             </div>
           </section>
 

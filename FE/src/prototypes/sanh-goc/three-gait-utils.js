@@ -58,9 +58,9 @@ export function getHumanFootPose({ mode = 'idle', phase = 0, blend = 1 } = {}) {
   const pose = getFootPlantingPose(safePhase);
   const step = pose.step;
   return {
-    hipRotationX: -step * 0.48 * amount,
+    hipRotationX: step * 0.48 * amount,
     kneeRotationX: pose.kneeFlex * amount,
-    footRotationX: (step * 0.22 - pose.kneeFlex * 0.65) * amount,
+    footRotationX: (-step * 0.22 - pose.kneeFlex * 0.35) * amount,
     footLift: pose.footLift * amount,
     planted: pose.isStance
   };
@@ -80,8 +80,8 @@ export function getHumanUpperPose({ kneelBlend = 0, bowAmount = 0 } = {}) {
   const kneel = Number.isFinite(kneelBlend) ? Math.min(1, Math.max(0, kneelBlend)) : 0;
   const bow = Number.isFinite(bowAmount) ? Math.min(1, Math.max(0, bowAmount)) : 0;
   return {
-    torsoLean: -(kneel * 0.2 + bow * 0.72),
-    headCounter: kneel * 0.06 + bow * 0.16,
+    torsoLean: kneel * 0.2 + bow * 0.72,
+    headCounter: -(kneel * 0.06 + bow * 0.16),
     armReach: -(kneel * 0.7 + bow * 0.12),
     armOpen: kneel * 0.08 + bow * 0.34
   };

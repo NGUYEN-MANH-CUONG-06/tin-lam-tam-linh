@@ -12,7 +12,14 @@ const {
 } = require("./payment-environment.service");
 const {
   recordVoidNotification,
+  recordMultipleApprovedPayments,
 } = require("./payment-alert.service");
+
+function extractRawTransactionId(storedNo) {
+  if (typeof storedNo !== "string") return null;
+  const raw = storedNo.replace(/^SEPAY:[^:]+:/, "").trim();
+  return raw || null;
+}
 
 const PLAN_MONTHS = {
   TAM_AN_MONTHLY: 1,
@@ -130,7 +137,7 @@ async function processSePayIpn(body) {
     throw new ApiError(422, "Số tiền thanh toán không khớp.");
   }
 
-  return prisma.$transaction(async (tx) => {
+  const txResult = await prisma.$transaction(async (tx) => {
     await assertPaymentEnvironment(tx);
 
     await tx.$queryRaw`
@@ -151,6 +158,10 @@ async function processSePayIpn(body) {
       where: { id },
     });
 
+    if (!current) {
+      throw new ApiError(404, "Không tìm thấy đơn.");
+    }
+
     if (
       current.payment_provider !== "SEPAY" ||
       current.payment_environment !== env.SEPAY_ENV
@@ -160,10 +171,12 @@ async function processSePayIpn(body) {
 
     if (current.status === "PAID") {
       if (current.transaction_no !== transactionNo) {
-        throw new ApiError(
-          409,
-          "Đơn đã được xác nhận bằng giao dịch khác."
-        );
+        return {
+          duplicateConflict: {
+            existingTransactionId: extractRawTransactionId(current.transaction_no),
+            incomingTransactionId: transactionId,
+          },
+        };
       }
 
       return { success: true, replayed: true };
@@ -289,6 +302,23 @@ async function processSePayIpn(body) {
 
     return { success: true, replayed: false };
   });
+
+  if (txResult?.duplicateConflict) {
+    const { existingTransactionId, incomingTransactionId } = txResult.duplicateConflict;
+    if (
+      typeof recordMultipleApprovedPayments === "function" &&
+      existingTransactionId &&
+      incomingTransactionId
+    ) {
+      await recordMultipleApprovedPayments(id, [
+        { id: existingTransactionId },
+        { id: incomingTransactionId },
+      ]).catch(() => {});
+    }
+    throw new ApiError(409, "Đơn đã được xác nhận bằng giao dịch khác.");
+  }
+
+  return txResult;
 }
 
 module.exports = {

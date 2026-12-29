@@ -1,15 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import "../styles/CulturalMapScreen.css";
 import {
-  ArrowLeft,
   ArrowRight,
   Compass,
+  ExternalLink,
   MapPin,
+  Search,
   ShieldCheck,
+  X,
 } from "lucide-react";
-import { Button } from "@/src/components/ui/button";
-import { Badge } from "@/src/components/ui/badge";
-import { Card } from "@/src/components/ui/card";
+import { loadCultureArticles } from "../data/contentService";
 import { getMapProvinceName, HERITAGE_SITES } from "../data/heritageSites";
+import {
+  cleanSpiritualRelevance,
+  countHeritageByRegion,
+  filterMapHeritageSites,
+  formatHeritageSourceHost,
+  groupHeritageByMapProvince,
+} from "../data/culturalMapData";
 import {
   VIETNAM_CENTRAL_PATHS,
   VIETNAM_NORTH_PATHS,
@@ -162,19 +170,6 @@ const ISLAND_OUTLINES = [
   "M-4.7-1.8 C-2.2-4.1-.7-2.2 1-3.4 C3.4-3.1 5.2-1 4.1.4 C4.7 2.6 1.8 3.8-.2 2.9 C-2.1 4.3-5.4 1.2-4.7-1.8Z",
 ] as const;
 
-const cleanSpiritualRelevance = (category: string, spiritual: string) => {
-  if (!spiritual) return category;
-  const catLower = category.toLowerCase().trim();
-  const parts = spiritual.split("/").map((s) => s.trim()).filter(Boolean);
-  const uniqueParts = parts.filter(
-    (p) => !catLower.includes(p.toLowerCase()) && !p.toLowerCase().includes(catLower),
-  );
-  if (uniqueParts.length === 0) {
-    return `${category} · Di sản tâm linh`;
-  }
-  return `${category} · ${uniqueParts.join(" · ")}`;
-};
-
 export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
   onBackToCulture,
   onSelectRegion,
@@ -185,7 +180,11 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
   const [selectedArchipelago, setSelectedArchipelago] = useState<string | null>(
     null,
   );
+  const [searchQuery, setSearchQuery] = useState("");
   const [heritagePage, setHeritagePage] = useState(1);
+  const [articleCountByRegion, setArticleCountByRegion] = useState<
+    Record<string, number>
+  >({});
   const [provincePositions, setProvincePositions] = useState<
     Record<string, ProvincePosition>
   >({});
@@ -206,54 +205,70 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
     setProvincePositions(positions);
   }, []);
 
-  const sitesByProvince = useMemo(
-    () =>
-      HERITAGE_SITES.reduce<Record<string, typeof HERITAGE_SITES>>(
-        (groups, site) => {
-          (groups[site.province_legacy] ??= []).push(site);
-          return groups;
-        },
-        {},
-      ),
+  useEffect(() => {
+    let active = true;
+    void loadCultureArticles()
+      .then((items) => {
+        if (!active) return;
+        const counts: Record<string, number> = {};
+        for (const item of items) {
+          if (item.verified !== true) continue;
+          const region = typeof item.region === "string" ? item.region : "";
+          if (region) counts[region] = (counts[region] ?? 0) + 1;
+        }
+        setArticleCountByRegion(counts);
+      })
+      .catch(() => {
+        // Không chặn trải nghiệm bản đồ nếu BE tạm thời chưa phản hồi.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const sitesByMapProvince = useMemo(
+    () => groupHeritageByMapProvince(HERITAGE_SITES, getMapProvinceName),
     [],
   );
-  const regionSites = HERITAGE_SITES.filter(
-    (site) => site.region === current.title,
+
+  const regionSiteCounts = useMemo(
+    () => countHeritageByRegion(HERITAGE_SITES),
+    [],
   );
-  const geometryGaps = [
-    ...new Set(
-      regionSites
-        .map((site) => site.province_legacy)
-        .filter((province) => !getMapProvinceName(province)),
-    ),
-  ];
-  const filteredHeritageSites = regionSites
-    .filter(
-      (site) => !selectedProvince || site.province_legacy === selectedProvince,
-    )
-    .sort(
-      (left, right) =>
-        left.province_legacy.localeCompare(right.province_legacy, "vi") ||
-        left.name.localeCompare(right.name, "vi"),
-    );
+
+  const filteredHeritageSites = useMemo(
+    () =>
+      filterMapHeritageSites(HERITAGE_SITES, {
+        regionTitle: current.title,
+        selectedMapProvince: selectedProvince,
+        searchQuery,
+        resolveProvince: getMapProvinceName,
+      }),
+    [current.title, selectedProvince, searchQuery],
+  );
+
+  const pageSize = 4;
   const heritagePageCount = Math.max(
     1,
-    Math.ceil(filteredHeritageSites.length / 3),
+    Math.ceil(filteredHeritageSites.length / pageSize),
   );
   const visibleHeritageSites = filteredHeritageSites.slice(
-    (heritagePage - 1) * 3,
-    heritagePage * 3,
+    (heritagePage - 1) * pageSize,
+    heritagePage * pageSize,
   );
   const selectedIslandGroup = ARCHIPELAGOS.find(
     (archipelago) => archipelago.name === selectedArchipelago,
   );
+  const regionArticleCount = articleCountByRegion[current.title] ?? 0;
 
   const chooseRegion = (region: CultureRegionSlug) => {
     setActiveRegion(region);
     setSelectedProvince(null);
     setSelectedArchipelago(null);
+    setSearchQuery("");
     setHeritagePage(1);
   };
+
   const onRegionKeyDown = (
     event: React.KeyboardEvent<SVGGElement>,
     region: CultureRegionSlug,
@@ -266,98 +281,96 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
 
   return (
     <div className="screen-shell">
-      <main className="page-container max-w-screen-2xl">
-        <div className="mb-5 flex items-center justify-between gap-3 text-xs text-muted">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onBackToCulture}
-            className="min-h-11 gap-2 px-2"
-          >
-            <ArrowLeft className="h-4 w-4" /> Khám phá văn hóa
-          </Button>
-          <Badge
-            variant="outline"
-            className="hidden border-accent/30 text-accent sm:inline-flex"
-          >
-            Ba miền · Một dòng chảy
-          </Badge>
+      <main className="page-container max-w-screen-2xl py-4 sm:py-5 space-y-4">
+        {/* Top Breadcrumb & Real Stats Pill */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-muted">
+          <nav aria-label="Đường dẫn" className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onBackToCulture}
+              className="hover:text-accent cursor-pointer transition-colors"
+            >
+              Khám phá
+            </button>
+            <span aria-hidden="true">/</span>
+            <span className="text-accent font-semibold">
+              Bản đồ di sản ba miền
+            </span>
+          </nav>
+
+          <div className="inline-flex items-center gap-2 self-start sm:self-auto rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink tabular-nums">
+            <span
+              className="w-1.5 h-1.5 rounded-full bg-accent"
+              aria-hidden="true"
+            />
+            <span>3 miền · {HERITAGE_SITES.length} di sản đối chiếu</span>
+          </div>
         </div>
 
-        <header className="relative mb-7 overflow-hidden rounded-[1.75rem] border border-[#e7d4c1] bg-[linear-gradient(110deg,#fffaf3_0%,#f7ecdf_58%,#f1e4d7_100%)] px-5 py-6 shadow-[0_12px_35px_rgba(87,44,29,0.08)] dark:border-[#594345] dark:bg-[linear-gradient(110deg,#21191b_0%,#2a2022_58%,#342426_100%)] sm:mb-9 sm:px-9 sm:py-8">
+        {/* Compact Header (keeps Vietnam SVG map above the fold) */}
+        <header className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
+          <div className="space-y-1">
+            <h1
+              tabIndex={-1}
+              className="map-page-title font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink"
+            >
+              Một dải đất, ba miền di sản
+            </h1>
+            <p className="text-sm text-muted leading-relaxed">
+              Chọn miền, tỉnh thành hoặc quần đảo trên bản đồ để tra cứu di sản
+              và nguồn đối chiếu chính thống.
+            </p>
+          </div>
+
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full border border-[#cda35b]/25 sm:right-12 sm:-top-44 sm:h-[26rem] sm:w-[26rem]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-2 -top-14 h-56 w-56 rounded-full border border-[#cda35b]/20 sm:right-24 sm:-top-32 sm:h-[21rem] sm:w-[21rem]"
-          />
-          <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-            <div className="max-w-3xl">
-              <span className="inline-flex items-center gap-2 rounded-full border border-[#9b1c28]/15 bg-white/65 px-3 py-1.5 text-[11px] font-bold tracking-[0.12em] text-[#8b1a26] dark:border-accent/30 dark:bg-[#21191b]/70 dark:text-[#ffaaa0] sm:text-xs">
-                <Compass className="h-3.5 w-3.5" /> BẮC · TRUNG · NAM
-              </span>
-              <h1 className="page-title mb-2 mt-3 font-display text-3xl font-bold leading-tight text-[#301c19] dark:text-[#f7f0e9] sm:text-5xl">
-                Một dải đất,
-                <br className="sm:hidden" /> ba miền di sản
-              </h1>
-              <p className="max-w-2xl text-sm leading-relaxed text-[#69564d] dark:text-[#d3c7be] sm:text-base">
-                Theo dấu những lớp văn hóa trên bản đồ Việt Nam. Chọn một miền
-                để gặp các di sản và câu chuyện văn hóa.
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-3 self-start rounded-2xl border border-white/80 bg-white/65 px-4 py-3 shadow-sm dark:border-white/10 dark:bg-[#21191b]/70 sm:self-auto">
-              <span className="font-display text-3xl font-bold leading-none text-[#9b1c28] dark:text-[#ffaaa0]">
-                03
-              </span>
-              <span className="max-w-24 text-xs font-semibold leading-snug text-[#69564d] dark:text-[#d3c7be]">
-                miền văn hóa
-                <br />
-                trên một bản đồ
-              </span>
-            </div>
+            className="flex gap-2 overflow-x-auto pb-0.5"
+            aria-label="Chọn miền văn hóa"
+          >
+            {REGION_ORDER.map((region) => {
+              const isActive = activeRegion === region;
+              const title = REGIONS[region].title;
+              const count = regionSiteCounts[title] ?? 0;
+              return (
+                <button
+                  key={region}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => chooseRegion(region)}
+                  className={`map-region-tab ${
+                    isActive ? "map-region-tab--active" : ""
+                  }`}
+                >
+                  <span>{title}</span>
+                  <span className="map-region-count">({count})</span>
+                </button>
+              );
+            })}
           </div>
         </header>
 
-        <div
-          className="mb-5 flex gap-2 overflow-x-auto pb-1"
-          aria-label="Chọn miền văn hóa"
-        >
-          {REGION_ORDER.map((region) => (
-            <Button
-              key={region}
-              type="button"
-              variant={activeRegion === region ? "default" : "outline"}
-              aria-pressed={activeRegion === region}
-              onClick={() => chooseRegion(region)}
-              className="min-h-11 shrink-0"
-            >
-              {REGIONS[region].title}
-            </Button>
-          ))}
-        </div>
-
         <div className="culture-map-layout">
-          <Card className="w-full min-w-0 overflow-hidden border-line bg-surface p-3 shadow-[0_16px_45px_rgba(69,37,27,0.10)] sm:p-5 lg:sticky lg:top-6 lg:self-start">
-            <div className="mb-4 flex items-center justify-between gap-2 border-b border-line pb-3">
-              <div className="flex items-center gap-2 font-display text-base font-bold text-ink">
-                <Compass className="h-4 w-4 text-accent" /> Bản đồ văn hóa
+          {/* Left: Interactive Vietnam SVG Map */}
+          <section className="map-panel w-full min-w-0 lg:sticky lg:top-20 lg:self-start space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+              <div className="flex items-center gap-2 font-display text-base font-semibold text-ink">
+                <Compass
+                  className="h-4 w-4 text-accent"
+                  aria-hidden="true"
+                />
+                <span>Bản đồ văn hóa</span>
               </div>
-              <span className="rounded-full bg-surface-soft px-3 py-1.5 text-xs font-medium text-muted">
-                Chạm vào miền để khám phá
+              <span className="rounded-full bg-surface-soft px-3 py-1 text-xs font-medium text-muted">
+                Chạm miền, tỉnh hoặc quần đảo
               </span>
             </div>
-            <div className="relative mx-auto aspect-[4/5] w-full max-h-[980px] overflow-hidden rounded-[1.25rem] border border-[#dac5af] bg-[radial-gradient(ellipse_at_48%_40%,#fffdf9_0%,#f5eee4_72%,#eee4d8_100%)] p-2 shadow-inner dark:border-[#554244] dark:bg-[radial-gradient(ellipse_at_48%_40%,#393032_0%,#302829_72%,#282223_100%)] sm:p-3">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 opacity-40 [background-image:linear-gradient(rgba(130,91,69,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(130,91,69,.07)_1px,transparent_1px)] [background-size:34px_34px] dark:opacity-25 dark:[background-image:linear-gradient(rgba(255,255,255,.06)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.06)_1px,transparent_1px)]"
-              />
-              <div className="pointer-events-none absolute left-4 top-4 z-10 rounded-lg border border-[#eadbc9] bg-[#fffaf1]/90 px-3 py-2 shadow-sm backdrop-blur-sm dark:border-[#594345] dark:bg-[#21191b]/90">
-                <p className="text-[10px] font-bold tracking-[0.14em] text-[#927a66] dark:text-[#d3c7be]">
+
+            <div className="map-canvas-frame">
+              <div aria-hidden="true" className="map-canvas-grid" />
+              <div className="pointer-events-none absolute left-3.5 top-3.5 z-10 rounded-lg border border-line bg-surface/90 px-3 py-1.5 shadow-sm backdrop-blur-sm">
+                <p className="text-[10px] font-bold tracking-[0.14em] text-muted">
                   VIỆT NAM
                 </p>
-                <p className="mt-0.5 font-display text-sm font-bold text-[#462b23] dark:text-[#f7f0e9]">
+                <p className="font-display text-sm font-semibold text-ink">
                   Dải đất di sản
                 </p>
               </div>
@@ -373,7 +386,7 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                 </title>
                 <desc id="culture-map-desc">
                   Chọn Bắc Bộ, Trung Bộ hoặc Nam Bộ trên bản đồ để xem các điểm
-                  xem thông tin di sản.
+                  thông tin di sản.
                 </desc>
                 <defs>
                   <linearGradient
@@ -424,7 +437,7 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                   x="1050"
                   y="610"
                   textAnchor="middle"
-                  className="fill-[#9a8874] font-display text-[14px] font-semibold tracking-[0.2em] dark:fill-[#d3c7be]"
+                  className="map-sea-label font-display"
                 >
                   BIỂN ĐÔNG
                 </text>
@@ -444,14 +457,8 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                       filter={active ? "url(#selected-region-glow)" : undefined}
                     >
                       {region.paths.map((province) => {
-                        const count = Object.entries(sitesByProvince).reduce(
-                          (total, [legacyName, sites]) =>
-                            total +
-                            (getMapProvinceName(legacyName) === province.name
-                              ? sites.length
-                              : 0),
-                          0,
-                        );
+                        const count =
+                          sitesByMapProvince[province.name]?.length ?? 0;
                         return (
                           <path
                             key={province.id}
@@ -477,7 +484,18 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                             strokeOpacity={count ? 0.95 : active ? 0.78 : 0.58}
                             strokeWidth={count ? 1.55 : active ? 1.15 : 0.85}
                             strokeLinejoin="round"
-                            className="transition-opacity duration-200 hover:opacity-100"
+                            className={`transition-opacity duration-200 hover:opacity-100 ${count ? "cursor-pointer" : ""}`}
+                            onClick={
+                              count
+                                ? (event) => {
+                                    event.stopPropagation();
+                                    setActiveRegion(slug);
+                                    setSelectedArchipelago(null);
+                                    setSelectedProvince(province.name);
+                                    setHeritagePage(1);
+                                  }
+                                : undefined
+                            }
                           >
                             <title>
                               {province.name}
@@ -554,11 +572,7 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                       textAnchor="start"
                       fontSize="11"
                       fontWeight="700"
-                      fill="#245d67"
-                      paintOrder="stroke"
-                      stroke="#fffaf1"
-                      strokeWidth="3"
-                      strokeLinejoin="round"
+                      className="map-archipelago-title"
                     >
                       {archipelago.name}
                     </text>
@@ -568,11 +582,7 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                       textAnchor="start"
                       fontSize="8"
                       fontWeight="600"
-                      fill="#766359"
-                      paintOrder="stroke"
-                      stroke="#fffaf1"
-                      strokeWidth="2.5"
-                      strokeLinejoin="round"
+                      className="map-archipelago-sub"
                     >
                       {archipelago.administration}
                     </text>
@@ -582,27 +592,25 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                     </title>
                   </g>
                 ))}
-                {Object.entries(sitesByProvince).flatMap(
-                  ([province, sites]) => {
-                    const mapProvinceName = getMapProvinceName(province);
-                    const position = mapProvinceName
-                      ? provincePositions[mapProvinceName]
-                      : undefined;
+                {Object.entries(sitesByMapProvince).flatMap(
+                  ([mapProvinceName, sites]) => {
+                    const position = provincePositions[mapProvinceName];
                     if (!position) return [];
                     const provinceRegion = sites[0]?.region;
                     const regionSlug = REGION_ORDER.find(
                       (slug) => REGIONS[slug].title === provinceRegion,
                     );
                     if (!regionSlug) return [];
+                    const isSelected = selectedProvince === mapProvinceName;
                     return [
                       <g
-                        key={province}
+                        key={mapProvinceName}
                         role="button"
                         tabIndex={0}
-                        aria-label={`${province}, ${sites.length} di sản`}
+                        aria-label={`${mapProvinceName}, ${sites.length} di sản`}
                         onClick={() => {
                           setActiveRegion(regionSlug);
-                          setSelectedProvince(province);
+                          setSelectedProvince(mapProvinceName);
                           setSelectedArchipelago(null);
                           setHeritagePage(1);
                         }}
@@ -610,7 +618,7 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault();
                             setActiveRegion(regionSlug);
-                            setSelectedProvince(province);
+                            setSelectedProvince(mapProvinceName);
                             setSelectedArchipelago(null);
                             setHeritagePage(1);
                           }
@@ -620,29 +628,35 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                         <circle
                           cx={position.x}
                           cy={position.y}
-                          r={selectedProvince === province ? Math.min(16, 9 + sites.length) : Math.min(13, 6 + sites.length)}
-                          fill={selectedProvince === province ? "#c2410c" : (activeRegion === regionSlug ? "#9b1c28" : "#854d0e")}
-                          fillOpacity={activeRegion === regionSlug ? 1 : 0.75}
-                          stroke={
-                            selectedProvince === province
-                              ? "#fef08a"
-                              : "#fffaf0"
+                          r={
+                            isSelected
+                              ? Math.min(16, 9 + sites.length)
+                              : Math.min(13, 6 + sites.length)
                           }
-                          strokeWidth={selectedProvince === province ? 3.5 : 2}
+                          fill={
+                            isSelected
+                              ? "#c2410c"
+                              : activeRegion === regionSlug
+                                ? "#9b1c28"
+                                : "#854d0e"
+                          }
+                          fillOpacity={activeRegion === regionSlug ? 1 : 0.75}
+                          stroke={isSelected ? "#fef08a" : "#fffaf0"}
+                          strokeWidth={isSelected ? 3.5 : 2}
                           className="transition-all duration-200"
                         />
                         <text
                           x={position.x}
                           y={position.y + 3.5}
                           textAnchor="middle"
-                          fontSize={selectedProvince === province ? "9" : "8"}
+                          fontSize={isSelected ? "9" : "8"}
                           fontWeight="700"
                           fill="#fffaf0"
                         >
                           {sites.length}
                         </text>
                         <title>
-                          {province}: {sites.length} di sản
+                          {mapProvinceName}: {sites.length} di sản
                         </title>
                       </g>,
                     ];
@@ -650,13 +664,14 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                 )}
               </svg>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-surface-soft px-3 py-2.5 text-xs">
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface-soft/70 px-3 py-2 text-xs">
               {REGION_ORDER.map((slug) => (
                 <button
                   key={slug}
                   type="button"
                   onClick={() => chooseRegion(slug)}
-                  className="inline-flex min-h-8 items-center gap-2 rounded px-1 font-medium text-ink hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                  className="inline-flex min-h-8 items-center gap-2 rounded px-1 font-medium text-ink hover:text-accent cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <span
                     className="h-3 w-3 rounded-full border border-black/15"
@@ -666,46 +681,62 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                 </button>
               ))}
               <span className="ml-auto inline-flex items-center gap-1.5 text-muted">
-                <MapPin className="h-3.5 w-3.5 text-accent" /> Tỉnh có di sản ·
-                số trong chấm là số mục
+                <MapPin className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span>Số trên chấm là số mục di sản</span>
               </span>
             </div>
-            <p className="mt-3 text-xs leading-relaxed text-muted">
-              Bản đồ mang tính ước lệ văn hóa và gợi mở không gian di sản tâm linh dân tộc, không dùng làm bản đồ đo đạc địa giới hành chính.
-            </p>
-          </Card>
 
-          <Card className="w-full min-w-0 overflow-hidden border-line bg-surface shadow-[0_16px_45px_rgba(69,37,27,0.10)]">
-            <div className="relative h-48 overflow-hidden bg-surface-soft sm:h-56">
+            <p className="text-xs leading-relaxed text-muted">
+              Bản đồ mang tính ước lệ văn hóa và gợi mở không gian di sản tâm
+              linh dân tộc, không dùng làm bản đồ đo đạc địa giới hành chính.
+            </p>
+          </section>
+
+          {/* Right: Region Details, Quick Search & Official Sources */}
+          <section className="map-panel w-full min-w-0 overflow-hidden p-0">
+            <div className="relative h-44 sm:h-48 overflow-hidden bg-surface-soft">
               <img
                 src={current.image}
                 alt={`Ảnh minh họa ${current.title}`}
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover object-center"
               />
-              <Badge className="absolute left-4 top-4 border-white/60 bg-black/50 text-white backdrop-blur-xs font-semibold text-xs">
+              <span className="absolute left-4 top-4 rounded-full border border-white/40 bg-black/55 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs">
                 {current.title}
-              </Badge>
+              </span>
             </div>
-            <div className="space-y-4 p-5 sm:p-7">
+
+            <div className="space-y-4 p-5 sm:p-6">
               <div>
-                <h2 className="font-display text-2xl font-bold text-ink sm:text-[26px] leading-snug">
+                <h2 className="font-display text-xl sm:text-2xl font-semibold text-ink leading-snug">
                   {current.subtitle}
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">
                   {current.description}
                 </p>
               </div>
+
               {!selectedArchipelago && (
-                <section aria-labelledby="heritage-points-heading">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <section
+                  aria-labelledby="heritage-points-heading"
+                  className="space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 text-accent" />
+                      <MapPin
+                        className="h-4 w-4 text-accent"
+                        aria-hidden="true"
+                      />
                       <h3
                         id="heritage-points-heading"
-                        className="font-display font-bold text-ink"
+                        className="font-display text-base font-semibold text-ink"
                       >
-                        {selectedProvince ? `Di sản tại ${selectedProvince}` : "Điểm đến văn hóa"}
+                        {selectedProvince
+                          ? `Di sản tại ${selectedProvince}`
+                          : `Điểm đến di sản · ${current.title}`}
                       </h3>
+                      <span className="rounded-full border border-line bg-surface-soft px-2 py-0.5 text-[11px] font-medium text-muted tabular-nums">
+                        {filteredHeritageSites.length}
+                      </span>
                     </div>
                     {selectedProvince && (
                       <button
@@ -714,133 +745,259 @@ export const CulturalMapScreen: React.FC<CulturalMapScreenProps> = ({
                           setSelectedProvince(null);
                           setHeritagePage(1);
                         }}
-                        className="text-xs font-semibold text-accent hover:underline flex items-center gap-1 cursor-pointer bg-accent/10 px-2.5 py-1 rounded-full transition-colors hover:bg-accent/20"
+                        className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-1 text-xs font-semibold text-accent hover:bg-accent/20 cursor-pointer transition-colors"
                       >
-                        <span>✕ Hiện tất cả {current.title}</span>
+                        <X className="w-3 h-3" aria-hidden="true" />
+                        <span>Hiện tất cả {current.title}</span>
                       </button>
                     )}
                   </div>
-                  <div className="space-y-3">
-                    {filteredHeritageSites.length ? (
+
+                  {/* Quick Heritage Search */}
+                  <div className="relative">
+                    <Search
+                      className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      aria-label="Tìm di sản hoặc tỉnh thành"
+                      value={searchQuery}
+                      onChange={(event) => {
+                        setSearchQuery(event.target.value);
+                        setHeritagePage(1);
+                      }}
+                      placeholder="Tìm tên di sản hoặc tỉnh thành (cũ / mới)…"
+                      className="map-search-input"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        aria-label="Xóa từ khóa tìm kiếm di sản"
+                        onClick={() => {
+                          setSearchQuery("");
+                          setHeritagePage(1);
+                        }}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface-soft hover:text-ink cursor-pointer transition-colors absolute right-2 top-1/2 -translate-y-1/2"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {filteredHeritageSites.length > 0 ? (
                       <>
-                        {visibleHeritageSites.map((site) => (
-                          <article
-                            key={site.id}
-                            className="rounded-xl border border-line bg-surface-soft p-4 transition-all duration-200 hover:border-accent/40 hover:shadow-xs"
-                          >
-                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                              <div>
-                                {site.province_legacy === site.province_current ? (
-                                  <p className="text-sm font-semibold text-ink flex items-center gap-1.5">
-                                    <MapPin className="w-3.5 h-3.5 text-accent" />
-                                    <span>Địa bàn: {site.province_current}</span>
-                                  </p>
-                                ) : (
-                                  <>
-                                    <p className="text-xs font-semibold text-muted">
-                                      Hồ sơ gốc: {site.province_legacy}
+                        {visibleHeritageSites.map((site) => {
+                          const sourceHost = formatHeritageSourceHost(
+                            site.source_url,
+                          );
+                          return (
+                            <article key={site.id} className="map-site-card space-y-2">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="text-xs">
+                                  {site.province_legacy ===
+                                  site.province_current ? (
+                                    <p className="inline-flex items-center gap-1 font-semibold text-ink">
+                                      <MapPin
+                                        className="w-3.5 h-3.5 text-accent shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>{site.province_current}</span>
                                     </p>
-                                    <p className="mt-0.5 text-sm font-semibold text-ink flex items-center gap-1.5">
-                                      <MapPin className="w-3.5 h-3.5 text-accent" />
-                                      <span>Hiện thuộc: {site.province_current}</span>
+                                  ) : (
+                                    <p className="text-muted leading-snug">
+                                      <span>Hồ sơ gốc: {site.province_legacy}</span>
+                                      <span className="mx-1.5" aria-hidden="true">
+                                        →
+                                      </span>
+                                      <strong className="text-ink">
+                                        {site.province_current}
+                                      </strong>
                                     </p>
-                                  </>
-                                )}
+                                  )}
+                                </div>
+                                <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-semibold text-accent">
+                                  Di sản
+                                </span>
                               </div>
-                              <Badge variant="outline" className="border-accent/30 text-accent font-semibold text-xs">
-                                Di sản
-                              </Badge>
-                            </div>
-                            <h4 className="border-t border-line/70 pt-3 font-semibold text-ink text-base">
-                              {site.name}
-                            </h4>
-                            <p className="mt-1 text-xs leading-relaxed text-muted">
-                              {cleanSpiritualRelevance(site.category, site.spiritual_relevance)}
-                            </p>
-                          </article>
-                        ))}
+
+                              <h4 className="font-semibold text-ink text-sm sm:text-[15px] leading-snug">
+                                {site.name}
+                              </h4>
+
+                              <p className="text-xs leading-relaxed text-muted">
+                                {cleanSpiritualRelevance(
+                                  site.category,
+                                  site.spiritual_relevance,
+                                )}
+                              </p>
+
+                              {sourceHost && (
+                                <div className="pt-1.5 border-t border-line/60 flex items-center justify-between gap-2 text-[11px] text-muted">
+                                  <span className="truncate">
+                                    Nguồn: {site.source_name || sourceHost}
+                                  </span>
+                                  <a
+                                    href={site.source_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex shrink-0 items-center gap-1 font-semibold text-accent hover:underline"
+                                  >
+                                    <span>Đối chiếu</span>
+                                    <ExternalLink
+                                      className="w-3 h-3"
+                                      aria-hidden="true"
+                                    />
+                                  </a>
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
+
                         {heritagePageCount > 1 && (
                           <nav
                             aria-label="Phân trang di sản"
-                            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-soft p-3"
+                            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-soft/50 px-3 py-2"
                           >
-                            <Button
+                            <button
                               type="button"
-                              variant="outline"
-                              className="min-h-10"
                               disabled={heritagePage <= 1}
                               onClick={() =>
                                 setHeritagePage((page) => Math.max(1, page - 1))
                               }
+                              className="tltl-btn-secondary min-h-10 px-3.5 text-xs disabled:opacity-50"
                             >
                               Trang trước
-                            </Button>
-                            <span className="text-sm font-medium text-muted">
+                            </button>
+                            <span className="text-xs font-medium text-muted tabular-nums">
                               Trang {heritagePage} / {heritagePageCount}
                             </span>
-                            <Button
+                            <button
                               type="button"
-                              variant="outline"
-                              className="min-h-10"
                               disabled={heritagePage >= heritagePageCount}
                               onClick={() =>
                                 setHeritagePage((page) =>
                                   Math.min(heritagePageCount, page + 1),
                                 )
                               }
+                              className="tltl-btn-secondary min-h-10 px-3.5 text-xs disabled:opacity-50"
                             >
                               Trang sau
-                            </Button>
+                            </button>
                           </nav>
                         )}
                       </>
                     ) : (
-                      <p className="rounded-xl border border-line bg-surface-soft p-4 text-sm text-muted">
-                        Chưa có di sản nào cho miền này trong dữ liệu đã nạp.
-                      </p>
+                      <div className="rounded-xl border border-dashed border-line bg-surface-soft/35 p-4 text-center space-y-2.5">
+                        <p className="text-sm text-muted">
+                          Không tìm thấy di sản khớp với lựa chọn hiện tại.
+                        </p>
+                        {(searchQuery || selectedProvince) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery("");
+                              setSelectedProvince(null);
+                              setHeritagePage(1);
+                            }}
+                            className="tltl-btn-secondary min-h-9 px-3.5 text-xs"
+                          >
+                            Xóa bộ lọc
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </section>
               )}
+
               {selectedIslandGroup && (
                 <section
                   aria-labelledby="archipelago-heading"
-                  className="rounded-xl border border-[#b8d0cf] bg-[#edf5f2] p-4 text-[#234c50] dark:border-[#35585b] dark:bg-[#1d3335] dark:text-[#d5e7e2]"
+                  className="map-archipelago-card space-y-3"
                 >
-                  <h3
-                    id="archipelago-heading"
-                    className="font-display font-bold"
-                  >
-                    {selectedIslandGroup.name}
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#526c69] dark:text-[#b6cfca]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3
+                        id="archipelago-heading"
+                        className="font-display text-lg font-semibold"
+                      >
+                        {selectedIslandGroup.name}
+                      </h3>
+                      <p className="text-xs font-medium opacity-85 mt-0.5">
+                        {selectedIslandGroup.administration} ·{" "}
+                        {selectedIslandGroup.islands.length} đảo, đá & bãi tiêu
+                        biểu
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedArchipelago(null)}
+                      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold underline cursor-pointer"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+
+                  <p className="text-xs leading-relaxed opacity-90">
                     Vị trí các đảo, đá và bãi tiêu biểu được thể hiện theo tọa
-                    độ địa lý. Đây là địa danh biển đảo, không phải mục di sản
-                    trong dữ liệu.
+                    độ địa lý. Đây là địa danh biển đảo, không tính chung vào
+                    số lượng mục di sản đất liền.
                   </p>
-                  <p className="mt-2 text-sm font-semibold">
-                    {selectedIslandGroup.administration}
-                  </p>
+
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-2 border-t border-current/15 text-xs">
+                    <a
+                      href={selectedIslandGroup.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold underline"
+                    >
+                      <span>{selectedIslandGroup.source}</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                    <a
+                      href={selectedIslandGroup.administrativeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold underline"
+                    >
+                      <span>{selectedIslandGroup.administrativeSource}</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </div>
                 </section>
               )}
-              <div className="flex items-start gap-3 rounded-xl border border-line bg-surface-soft p-4 text-sm text-muted">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                <p>Vị trí được trình bày theo địa danh và ranh giới địa lý.</p>
+
+              <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-soft/50 p-3.5 text-xs text-muted leading-relaxed">
+                <ShieldCheck
+                  className="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                  aria-hidden="true"
+                />
+                <p>
+                  Địa danh giữ song song tên hồ sơ gốc và tên tỉnh/thành hiện
+                  hành sau sáp nhập 2025 để thuận tiện tra cứu.
+                </p>
               </div>
+
               <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-sm text-muted">
-                  Mở chuyên đề {current.title}
+                <span className="text-xs sm:text-sm text-muted tabular-nums">
+                  {regionArticleCount > 0
+                    ? `Có ${regionArticleCount} bài viết chuyên đề · ${current.title}`
+                    : `Mở chuyên đề ${current.title}`}
                 </span>
-                <Button
+                <button
                   type="button"
                   onClick={() => onSelectRegion(activeRegion)}
-                  className="min-h-11 gap-2"
+                  className="tltl-btn-primary min-h-11 px-5 shrink-0"
                 >
-                  Khám phá miền này <ArrowRight className="h-4 w-4" />
-                </Button>
+                  <span>Khám phá miền này</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
               </div>
             </div>
-          </Card>
+          </section>
         </div>
       </main>
     </div>

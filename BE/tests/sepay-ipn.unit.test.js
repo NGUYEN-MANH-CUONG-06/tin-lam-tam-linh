@@ -45,6 +45,7 @@ function setup(options = {}) {
     },
     grants: 0,
     voids: 0,
+    multiplePaymentAlerts: [],
   };
 
   function readOrder({ where }) {
@@ -157,6 +158,9 @@ function setup(options = {}) {
       async recordVoidNotification() {
         state.voids += 1;
         return { success: true, reviewRequired: true };
+      },
+      async recordMultipleApprovedPayments(orderId, transactions) {
+        state.multiplePaymentAlerts.push({ orderId, transactions });
       },
     },
   };
@@ -289,6 +293,10 @@ test("Đơn PAID nhận giao dịch khác không cấp lần hai", async () => {
   );
 
   assert.equal(service.state.grants, 1);
+  assert.equal(service.state.multiplePaymentAlerts.length, 1);
+  assert.equal(service.state.multiplePaymentAlerts[0].orderId, ORDER_ID);
+  assert.equal(service.state.multiplePaymentAlerts[0].transactions[0].id, "test_transaction_001");
+  assert.equal(service.state.multiplePaymentAlerts[0].transactions[1].id, "test_transaction_002");
 });
 
 test("Lỗi cấp vật phẩm rollback trạng thái đơn và cho phép thử lại", async () => {

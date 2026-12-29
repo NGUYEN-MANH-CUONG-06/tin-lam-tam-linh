@@ -126,6 +126,14 @@ async function updateUserStatus(
   }
 
   return db.$transaction(async (tx) => {
+    if (typeof tx.$queryRaw === "function") {
+      await tx.$queryRaw`
+        SELECT id FROM users
+        WHERE id = ${id}::uuid
+        FOR UPDATE
+      `;
+    }
+
     const target = await tx.users.findUnique({
       where: { id },
       select: {
@@ -143,6 +151,10 @@ async function updateUserStatus(
 
     if (target.role === ROLE.ADMIN) {
       throw new ApiError(422, "Không thể thay đổi trạng thái tài khoản Quản trị viên tại đây.");
+    }
+
+    if (target.status === "PENDING_EMAIL_VERIFICATION" && status === "ACTIVE") {
+      throw new ApiError(422, "Tài khoản chưa xác thực email không thể kích hoạt thủ công.");
     }
 
     if (target.status === status) {

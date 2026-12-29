@@ -156,7 +156,8 @@ router.post(
 
     const result = await reconcileSePayOrder(
       order.user_id,
-      id
+      id,
+      { allowPaidAudit: true }
     );
 
     return sendSuccess(res, { data: result });

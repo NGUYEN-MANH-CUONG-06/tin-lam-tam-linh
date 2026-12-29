@@ -99,15 +99,15 @@ return (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div className="p-3 rounded-2xl bg-surface-soft border border-line">
               <strong className="text-ink block mb-0.5">Không mê tín dị đoan</strong>
-              <span className="text-stone-500 text-[11px]">Không gieo rắc sợ hãi hay định đoạt số phận bi quan.</span>
+              <span className="text-stone-500 dark:text-stone-400 text-[11px]">Không gieo rắc sợ hãi hay định đoạt số phận bi quan.</span>
             </div>
             <div className="p-3 rounded-2xl bg-surface-soft border border-line">
               <strong className="text-ink block mb-0.5">Không kinh doanh bùa ngải</strong>
-              <span className="text-stone-500 text-[11px]">Không bán vật phẩm cầu may, hóa giải tai ương vụ lợi.</span>
+              <span className="text-stone-500 dark:text-stone-400 text-[11px]">Không bán vật phẩm cầu may, hóa giải tai ương vụ lợi.</span>
             </div>
             <div className="p-3 rounded-2xl bg-surface-soft border border-line">
               <strong className="text-ink block mb-0.5">Tôn trọng quyền riêng tư</strong>
-              <span className="text-stone-500 text-[11px]">Không lưu trữ hay truyền tải ngày sinh và hình ảnh của bạn.</span>
+              <span className="text-stone-500 dark:text-stone-400 text-[11px]">Chiêm nghiệm theo năm (AI) chỉ dùng ngày sinh khi bạn chủ động kích hoạt và lưu trong lịch sử tài khoản của riêng bạn; bạn có thể xóa bất cứ lúc nào trong Cài đặt.</span>
             </div>
           </div>
         </section>

@@ -36,8 +36,9 @@ app.get("/api/health", async (_req, res) => {
 });
 
 // /api/v1 is canonical. Keep the old prefix during FE and client migration.
-app.use("/api/v1", apiRateLimit, routes);
-app.use("/api", apiRateLimit, routes);
+app.use("/api", apiRateLimit);
+app.use("/api/v1", routes);
+app.use("/api", routes);
 app.use(notFound);
 app.use(errorHandler);
 

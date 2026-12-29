@@ -1,37 +1,57 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import "../styles/XinKeoScreen.css";
 import { KeoReading } from "../components/XamReading";
+import { SchoolSupportNotice } from "../components/SchoolSupportNotice";
 import { isReadingAiEnabledInBuild } from "../lib/xamReading";
 import { getSessionGeneration } from "../lib/api";
 import {
-  ArrowLeft,
-  Sparkles,
+  ArrowRight,
+  ArrowUp,
   BookOpen,
-  Info,
+  Briefcase,
   Check,
+  Copy,
+  Flower2,
+  History,
+  Home,
+  Info,
+  Lightbulb,
+  LogIn,
   RotateCcw,
-  Compass,
-  Heart,
-  HelpCircle,
+  Sparkles,
+  Trash2,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
-import { Button } from "@/src/components/ui/button";
-import { Badge } from "@/src/components/ui/badge";
-import { Card } from "@/src/components/ui/card";
 import {
   castXinKeo,
-  createXinKeoSession,
+  createXinKeoSession,
   loadXinKeoOutcomeCatalog,
   loadXinKeoSession,
+  loadXinKeoSessions,
 } from "../data/reflectionService";
 import type {
   XinKeoCast,
   XinKeoOutcomeCatalogItem,
+  XinKeoSession,
 } from "../data/reflectionService";
+import {
+  KEO_TOPICS,
+  formatKeoSessionDate,
+  formatKeoShareText,
+  getKeoTopicOption,
+  getKeoTopicPrompts,
+  parseKeoSessionQuestion,
+  type KeoTopicId,
+} from "../data/xinKeoScreenData";
+import { orderedKeo } from "../lib/keoHistory";
 
 interface XinKeoScreenProps {
   onBackToExperience: () => void;
   onGoToCulture?: () => void;
   onGoToHome?: () => void;
   onGoToLogin?: () => void;
+  onGoToMembership?: () => void;
   drawId?: string | null;
   isLoggedIn?: boolean;
 }
@@ -44,7 +64,12 @@ const KEO_BADGE_COLORS: Record<XinKeoCast["type"], string> = {
   "nhi-am": "bg-surface-soft text-muted border border-line",
 };
 
-import { orderedKeo } from "../lib/keoHistory";
+const KEO_TOPIC_ICONS: Record<KeoTopicId, React.FC<{ className?: string }>> = {
+  hoctap: BookOpen,
+  congviec: Briefcase,
+  giadinh: Home,
+  binhan: Flower2,
+};
 
 const toKeoOutcome = (cast: XinKeoCast): KeoOutcome => ({
   ...cast,
@@ -52,32 +77,6 @@ const toKeoOutcome = (cast: XinKeoCast): KeoOutcome => ({
   badgeColor: KEO_BADGE_COLORS[cast.type],
 });
 
-function cleanKeoInterpretationText(text: string): string {
-  if (!text) return "";
-  return text
-    .replace(/(?:quẻ|kết quả)\s+(?:xin keo\s+)?thuận lợi\s*\(\s*YES\s*\)/gi, "thế quẻ Âm Dương Hòa Hợp (Đắc keo)")
-    .replace(/(?:quẻ|kết quả)\s+(?:xin keo\s+)?bất lợi\s*\(\s*NO\s*\)/gi, "thế quẻ Nhị Âm (Chưa thuận)")
-    .replace(/(?:quẻ|kết quả)\s+(?:xin keo\s+)?không rõ\s*\(\s*UNCLEAR\s*\)/gi, "thế quẻ Nhị Dương (Keo Tiếu)")
-    .replace(/\(\s*YES\s*\)/gi, "(Đắc keo)")
-    .replace(/\(\s*NO\s*\)/gi, "(Chưa thuận)")
-    .replace(/\(\s*UNCLEAR\s*\)/gi, "(Keo Tiếu)")
-    .replace(/\bYES\b/g, "Đắc keo")
-    .replace(/\bNO\b/g, "Chưa thuận")
-    .replace(/\bUNCLEAR\b/g, "Keo Tiếu")
-    .replace(
-      /các đấng bề trên hoặc thế giới tâm linh,\s*cho thấy con đường phía trước có sự nâng đỡ,\s*thuận buồm xuôi gió/gi,
-      "sự tương hòa giữa thiên thời và nhân tâm, là lời động viên tinh thần để bạn thêm tự tin vững bước",
-    )
-    .replace(/các đấng bề trên hoặc thế giới tâm linh/gi, "triết lý văn hóa âm dương")
-    .replace(/thế giới tâm linh/gi, "triết lý nhân sinh");
-}
-
-const KEO_TOPICS = [
-  { id: "hoctap", label: "Học tập & Thi cử" },
-  { id: "congviec", label: "Công việc & Sự nghiệp" },
-  { id: "giadinh", label: "Gia đình & Người thân" },
-  { id: "binhan", label: "Bình an & Tâm trí" },
-];
 // SVG Crescent Moon Divination Piece
 // Keo âm dương — hình lưỡi liềm gỗ hương đỏ cổ truyền
 // Hình dạng: crescent nằm ngang, dày ở giữa, 2 đầu bo tròn
@@ -107,6 +106,13 @@ const CrescentKeoPiece: React.FC<{
   onSettle,
 }) => {
   // Keo thật là nửa bầu dục dựng đứng: mép ngoài tròn, mép trong cắt cong.
+  const uid = useId().replace(/:/g, "");
+  const gradDuongId = `rw_duong_${uid}`;
+  const gradAmId = `rw_am_${uid}`;
+  const domeHlId = `dome_hl_${uid}`;
+  const glossId = `gloss_${uid}`;
+  const grainId = `grain_${uid}`;
+  const kshadowId = `kshadow_${uid}`;
   const outerPath = "M 96,10 C 140,18 164,52 162,94 C 160,137 133,166 98,172";
   const innerReturn =
     "C 86,174 77,166 80,151 C 89,115 88,64 78,28 C 75,15 83,7 96,10 Z";
@@ -129,14 +135,14 @@ const CrescentKeoPiece: React.FC<{
         <svg viewBox="0 0 180 180" className="w-full h-full overflow-visible">
           <defs>
             {/* ── Base rosewood gradient ─────────────── */}
-            <linearGradient id="rw_duong" x1="30%" y1="0%" x2="70%" y2="100%">
+            <linearGradient id={gradDuongId} x1="30%" y1="0%" x2="70%" y2="100%">
               <stop offset="0%" stopColor="#d8835e" />
               <stop offset="30%" stopColor="#a9472d" />
               <stop offset="70%" stopColor="#6e2419" />
               <stop offset="100%" stopColor="#3b120d" />
             </linearGradient>
 
-            <linearGradient id="rw_am" x1="20%" y1="0%" x2="80%" y2="100%">
+            <linearGradient id={gradAmId} x1="20%" y1="0%" x2="80%" y2="100%">
               <stop offset="0%" stopColor="#f0ba82" />
               <stop offset="45%" stopColor="#d98d60" />
               <stop offset="80%" stopColor="#b96340" />
@@ -145,7 +151,7 @@ const CrescentKeoPiece: React.FC<{
 
             {/* ── Convex dome highlight (Dương) ──────── */}
             <radialGradient
-              id="dome_hl"
+              id={domeHlId}
               cx="50%"
               cy="30%"
               r="60%"
@@ -159,7 +165,7 @@ const CrescentKeoPiece: React.FC<{
             </radialGradient>
 
             {/* Gloss lacquer overlay (Dương) */}
-            <radialGradient id="gloss" cx="50%" cy="22%" r="55%">
+            <radialGradient id={glossId} cx="50%" cy="22%" r="55%">
               <stop offset="0%" stopColor="#ffffff" stopOpacity="0.32" />
               <stop offset="45%" stopColor="#ff9aaa" stopOpacity="0.12" />
               <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
@@ -167,7 +173,7 @@ const CrescentKeoPiece: React.FC<{
 
             {/* ── Wood grain pattern (Âm face) ───────── */}
             <pattern
-              id="grain"
+              id={grainId}
               width="28"
               height="28"
               patternUnits="userSpaceOnUse"
@@ -221,7 +227,7 @@ const CrescentKeoPiece: React.FC<{
             </pattern>
 
             {/* ── Drop shadow filter ──────────────────── */}
-            <filter id="kshadow" x="-12%" y="-20%" width="124%" height="150%">
+            <filter id={kshadowId} x="-12%" y="-20%" width="124%" height="150%">
               <feDropShadow
                 dx="0"
                 dy="7"
@@ -237,7 +243,7 @@ const CrescentKeoPiece: React.FC<{
             className={side === "duong" ? "" : "hidden"}
           >
             {/* Mặt úp (dương): lưng gỗ cong, phủ sơn bóng. */}
-            <g filter="url(#kshadow)">
+            <g filter={`url(#${kshadowId})`}>
               {/* Phần thành/rìa dày tối ở mép dưới (hiệu ứng 3D chiều dày) */}
               <path
                 d="M 98,172 C 133,166 160,137 162,94 L 168,100
@@ -248,14 +254,14 @@ const CrescentKeoPiece: React.FC<{
               {/* Thân chính — mặt lưng cong */}
               <path
                 d={fullPath}
-                fill="url(#rw_duong)"
+                fill={`url(#${gradDuongId})`}
                 stroke="#1e0306"
                 strokeWidth="1.5"
               />
               {/* Radial dome highlight — tạo cảm giác vòm tròn 3D */}
-              <path d={fullPath} fill="url(#dome_hl)" />
+              <path d={fullPath} fill={`url(#${domeHlId})`} />
               {/* Gloss lacquer */}
-              <path d={fullPath} fill="url(#gloss)" />
+              <path d={fullPath} fill={`url(#${glossId})`} />
               {/* Đường gân sáng dọc theo sống lưng vòm */}
               <path
                 d="M 101,20 C 134,28 151,57 150,92"
@@ -272,7 +278,7 @@ const CrescentKeoPiece: React.FC<{
             className={side === "am" ? "" : "hidden"}
           >
             {/* Mặt ngửa (âm): mặt gỗ phẳng với thớ gỗ rõ nét. */}
-            <g filter="url(#kshadow)">
+            <g filter={`url(#${kshadowId})`}>
               {/* Viền rìa/thành mỏng tối bên dưới (cho thấy chiều dày gỗ) */}
               <path
                 d="M 98,172 C 133,166 160,137 162,94 L 168,100
@@ -283,12 +289,12 @@ const CrescentKeoPiece: React.FC<{
               {/* Mặt phẳng chính */}
               <path
                 d={fullPath}
-                fill="url(#rw_am)"
+                fill={`url(#${gradAmId})`}
                 stroke="#280408"
                 strokeWidth="1.5"
               />
               {/* Thớ gỗ nổi rõ trên mặt phẳng */}
-              <path d={fullPath} fill="url(#grain)" opacity="0.95" />
+              <path d={fullPath} fill={`url(#${grainId})`} opacity="0.95" />
               {/* Vòng tuổi gỗ tự nhiên (annual rings) trên mặt xẻ */}
               <path
                 d="M 96,38 Q 126,63 151,100"
@@ -374,6 +380,8 @@ const CrescentKeoPiece: React.FC<{
   );
 };
 
+let sharedKeoAudioCtx: AudioContext | null = null;
+
 // Web Audio API: Giả lập âm thanh hai mảnh gỗ gieo lách cách chân thực
 const playKeoClackSounds = () => {
   try {
@@ -382,11 +390,15 @@ const playKeoClackSounds = () => {
       (window as unknown as { webkitAudioContext: typeof AudioContext })
         .webkitAudioContext;
     if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
+    if (!sharedKeoAudioCtx || sharedKeoAudioCtx.state === "closed") {
+      sharedKeoAudioCtx = new AudioContextClass();
+    }
+    const ctx = sharedKeoAudioCtx;
     if (ctx.state === "suspended") {
       void ctx.resume().catch(() => {});
     }
 
+    const activeOscs: OscillatorNode[] = [];
     const playWoodTick = (
       time: number,
       freq: number,
@@ -407,6 +419,7 @@ const playKeoClackSounds = () => {
       gain.connect(ctx.destination);
       osc.start(time);
       osc.stop(time + decay);
+      activeOscs.push(osc);
     };
 
     const now = ctx.currentTime;
@@ -420,7 +433,11 @@ const playKeoClackSounds = () => {
 
     // Nhịp 3: Trượt yên vị êm ái (t ~ 2.40s)
     playWoodTick(now + 2.4, 920, 0.05, 0.12);
-    return () => { void ctx.close().catch(() => {}); };
+    return () => {
+      activeOscs.forEach((osc) => {
+        try { osc.stop(); } catch {}
+      });
+    };
   } catch {
     // Không làm gián đoạn trải nghiệm nếu trình duyệt chặn tự phát âm thanh
   }
@@ -429,17 +446,23 @@ const playKeoClackSounds = () => {
 export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
   onBackToExperience,
   onGoToCulture,
-  onGoToHome,
   onGoToLogin,
+  onGoToMembership,
   drawId,
   isLoggedIn = false,
 }) => {
-  const [selectedTopic, setSelectedTopic] = useState<string>("binhan");
-  const selectedTopicLabel =
-    KEO_TOPICS.find((topic) => topic.id === selectedTopic)?.label ||
-    "Bình an & Tâm trí";
+  const [selectedTopic, setSelectedTopic] = useState<KeoTopicId>("binhan");
+  const selectedTopicOption = getKeoTopicOption(selectedTopic);
+  const selectedTopicLabel = selectedTopicOption.label;
+  const topicPrompts = getKeoTopicPrompts(selectedTopic);
   const requiresLogin = !isLoggedIn;
   const [reflectionText, setReflectionText] = useState("");
+  const [showPromptSuggestions, setShowPromptSuggestions] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">(
+    "idle",
+  );
+  const copyTimerRef = useRef<number | null>(null);
   const [outcomeCatalog, setOutcomeCatalog] = useState<
     XinKeoOutcomeCatalogItem[]
   >([]);
@@ -450,26 +473,40 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
   // Chốt quẻ trước khi tung. Nhờ vậy mặt nhìn thấy trong lúc xoay chính là
   // mặt sẽ chạm đĩa, không bị thay hình ở khoảnh khắc animation kết thúc.
   const [landingResult, setLandingResult] = useState<KeoOutcome | null>(null);
-  const motionRef = useRef<{ cancel: () => void; settle: (side: string) => void } | null>(null);
+  const motionRef = useRef<{
+    cancel: () => void;
+    settle: (side: string) => void;
+  } | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [throwCount, setThrowCount] = useState(0);
   const [requestError, setRequestError] = useState("");
   const requestLockRef = useRef(false);
-
   const [isRequestingKeo, setIsRequestingKeo] = useState(false);
-
   const [sessionLoading, setSessionLoading] = useState(false);
-
   const [sessionReady, setSessionReady] = useState(!isLoggedIn);
-
   const [sessionReload, setSessionReload] = useState(0);
-
   const sessionVersionRef = useRef(0);
-
   const keoAttemptRef = useRef<{
     sessionId: string;
     requestId: string;
   } | null>(null);
+  const [recentSessions, setRecentSessions] = useState<XinKeoSession[]>([]);
+  const [recentLoading, setRecentLoading] = useState(false);
+
+  const isSessionLocked =
+    isCasting ||
+    isRequestingKeo ||
+    sessionLoading ||
+    Boolean(sessionId) ||
+    throwCount > 0;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -487,6 +524,29 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!isLoggedIn) {
+      setRecentSessions([]);
+      setRecentLoading(false);
+      return;
+    }
+    let active = true;
+    setRecentLoading(true);
+    void loadXinKeoSessions()
+      .then((items) => {
+        if (active) setRecentSessions(items);
+      })
+      .catch(() => {
+        // Không chặn luồng gieo keo nếu tải lịch sử gặp lỗi tạm thời.
+      })
+      .finally(() => {
+        if (active) setRecentLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isLoggedIn, drawId, castHistory.length, sessionId]);
+
+  useEffect(() => {
     const version = ++sessionVersionRef.current;
 
     requestLockRef.current = false;
@@ -500,7 +560,9 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     setIsRequestingKeo(false);
     setRequestError("");
 
-    const savedSessionId = new URLSearchParams(window.location.search).get("keoSessionId");
+    const savedSessionId = new URLSearchParams(window.location.search).get(
+      "keoSessionId",
+    );
 
     const canRestoreSession = isLoggedIn;
     setSessionLoading(Boolean(canRestoreSession && savedSessionId));
@@ -530,15 +592,9 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
           setSessionId(session.id);
           setThrowCount(session.throws.length);
 
-          const topicLine = session.question.split(/\r?\n/, 1)[0].trim();
-          const topicName = topicLine.replace(/^Chủ đề:\s*/i, "").trim();
-          const restoredTopic = KEO_TOPICS.find((topic) => topic.label === topicName);
-          setSelectedTopic(restoredTopic?.id || "binhan");
-          setReflectionText(
-            session.question
-              .match(/(?:^|\n)Mong muốn:\s*([\s\S]*)$/i)?.[1]
-              ?.trim() || "",
-          );
+          const parsedQuestion = parseKeoSessionQuestion(session.question);
+          setSelectedTopic(parsedQuestion.topicId);
+          setReflectionText(parsedQuestion.wish);
 
           const previous = orderedKeo(session.throws).map(toKeoOutcome);
           setCastHistory(previous);
@@ -546,11 +602,8 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
 
           if (last) {
             const restored = toKeoOutcome(last);
-
             setLandingResult(restored);
             setCastResult(restored);
-
-
           }
 
           setSessionReady(true);
@@ -577,16 +630,25 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     };
   }, [drawId, isLoggedIn, sessionReload]);
 
+  const matchingRecentSessions = recentSessions
+    .filter(
+      (item) =>
+        (item.drawId || null) === (drawId || null) &&
+        Array.isArray(item.throws) &&
+        item.throws.length > 0,
+    )
+    .slice(0, 6);
+
   const handleNewSession = () => {
     if (requestLockRef.current || sessionLoading) return;
 
     keoAttemptRef.current = null;
     setReflectionText("");
     setSelectedTopic("binhan");
+    setShowPromptSuggestions(false);
 
     const url = new URL(window.location.href);
     url.searchParams.delete("keoSessionId");
-
 
     window.history.replaceState(
       window.history.state,
@@ -595,6 +657,71 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     );
 
     setSessionReload((value) => value + 1);
+  };
+
+  const handleSelectRecentSession = (targetSessionId: string) => {
+    if (
+      requestLockRef.current ||
+      isCasting ||
+      isRequestingKeo ||
+      sessionLoading
+    ) {
+      return;
+    }
+
+    if (targetSessionId === sessionId) {
+      const resultEl = document.getElementById("keo-result");
+      if (resultEl) {
+        resultEl.scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? "instant"
+            : "smooth",
+          block: "start",
+        });
+      }
+      return;
+    }
+
+    keoAttemptRef.current = null;
+    setShowPromptSuggestions(false);
+
+    const url = new URL(window.location.href);
+    url.searchParams.set("keoSessionId", targetSessionId);
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+
+    setSessionReload((value) => value + 1);
+  };
+
+  const handleCopyResult = async () => {
+    if (!castResult) return;
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    const text = formatKeoShareText({
+      topicLabel: selectedTopicLabel,
+      wish: reflectionText,
+      cast: castResult,
+    });
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("error");
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyStatus("idle");
+      copyTimerRef.current = null;
+    }, 2400);
   };
 
   const handleCastKeo = async () => {
@@ -637,12 +764,9 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
     try {
       if (isLoggedIn) {
         if (!nextSessionId) {
-          const topicLabel =
-            KEO_TOPICS.find((item) => item.id === selectedTopic)?.label ||
-            "Bình an";
           const wish = reflectionText.trim();
           const sessionQuestion = [
-            `Chủ đề: ${topicLabel}`,
+            `Chủ đề: ${selectedTopicLabel}`,
             wish ? `Mong muốn: ${wish}` : "",
           ]
             .filter(Boolean)
@@ -745,7 +869,7 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
       setLandingResult(null);
       setIsCasting(true);
       const settled = new Set<string>();
-      const stopSound = playKeoClackSounds();
+      const stopSound = soundOn ? playKeoClackSounds() : undefined;
       const landing = window.setTimeout(() => {
         if (motionRef.current === motion) setLandingResult(outcome);
       }, 1820);
@@ -793,31 +917,25 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
 
   return (
     <div className="screen-shell">
-      <main className="page-container max-w-6xl">
-        {/* Top Breadcrumb & Status Ribbon */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 text-xs text-muted">
-          <div className="flex items-center gap-2">
+      <main className="page-container max-w-6xl py-5 sm:py-6 space-y-5">
+        {/* Top Breadcrumb & Session Status */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-muted">
+          <nav aria-label="Đường dẫn" className="flex items-center gap-2">
             <button
-              onClick={onGoToHome}
-              className="hover:text-accent cursor-pointer transition-colors"
-            >
-              Hôm nay
-            </button>
-            <span>/</span>
-            <button
+              type="button"
               onClick={onBackToExperience}
               className="hover:text-accent cursor-pointer transition-colors"
             >
               Trải nghiệm
             </button>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
             <span className="text-accent font-semibold">Xin keo âm dương</span>
-          </div>
+          </nav>
 
-          <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-line text-xs font-semibold text-ink shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-              <span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface border border-line text-xs font-medium text-ink">
+              <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+              <span className="tabular-nums">
                 {sessionLoading
                   ? "Đang khôi phục phiên…"
                   : isRequestingKeo
@@ -831,9 +949,9 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                 type="button"
                 disabled={isCasting || isRequestingKeo}
                 onClick={handleNewSession}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-accent/10 hover:bg-accent/20 border border-accent/30 text-accent font-semibold text-xs transition-colors cursor-pointer"
+                className="tltl-btn-secondary min-h-10 px-3.5 text-xs"
               >
-                <RotateCcw className="w-3 h-3" />
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Bắt đầu phiên mới</span>
               </button>
             )}
@@ -842,232 +960,347 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setSessionReload((value) => value + 1)}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface border border-line text-muted hover:text-ink text-xs font-semibold transition-colors cursor-pointer"
+                className="tltl-btn-secondary min-h-10 px-3.5 text-xs"
               >
-                <RotateCcw className="w-3 h-3" />
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Tải lại</span>
               </button>
             )}
           </div>
         </div>
 
+        {/* Header Title */}
+        <header className="space-y-1.5">
+          <h1
+            tabIndex={-1}
+            className="xinkeo-page-title font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink"
+          >
+            Xin keo âm dương
+          </h1>
+          <p className="text-sm sm:text-base text-muted leading-relaxed max-w-2xl">
+            Chọn điều bạn muốn suy ngẫm và gieo hai mảnh keo. Mỗi phiên có tối
+            đa 3 lượt; kết quả chỉ mang tính tham khảo văn hóa.
+          </p>
+        </header>
+
         {requestError && (
           <p
             role="status"
-            className="mb-5 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted"
+            className="rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-sm text-ink"
           >
             {requestError}
           </p>
         )}
         {drawId && isLoggedIn && (
-          <p className="mb-5 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+          <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
             Bạn đang mở xin keo từ một lượt xin xăm. Máy chủ sẽ kiểm tra quyền
             truy cập khi tạo phiên liên kết.
           </p>
         )}
 
-        {/* Top Badge */}
-        <div className="hidden sm:block mb-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-line text-xs font-semibold text-accent shadow-2xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block" />
-            <span>Chiêm nghiệm âm dương • Lắng nghe tâm tư</span>
-          </div>
-        </div>
-
-        {/* Header Title Section */}
-        <div className="mb-8 sm:mb-10">
-          <h1 className="page-title mb-3 flex items-center gap-2.5 text-2xl sm:text-3xl text-ink font-display">
-            <span
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-amber-700 to-amber-900 text-amber-100 font-serif font-bold text-base shadow-xs"
-              aria-hidden="true"
-            >
-              卦
-            </span>
-            <span>Xin keo âm dương</span>
-          </h1>
-          <p className="text-sm sm:text-base text-muted leading-relaxed max-w-3xl">
-            Chọn điều bạn muốn suy ngẫm. Mỗi phiên có tối đa 3 lượt gieo. Kết quả chỉ để tham khảo.
-          </p>
-        </div>
-
-        {/* Two Column Layout: Left (Step 1 Form) | Right (Step 2 Sacred Altar) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-10 items-start mb-8">
-          {/* Left Column (5 cols): Step 1 Form */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="p-4 sm:p-7 rounded-2xl bg-surface border border-line shadow-xs">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent mb-3">
-                <span className="w-5 h-5 rounded-full bg-action text-white flex items-center justify-center text-xs font-bold">
-                  1
-                </span>
-                <span>KHỞI TÂM TỊNH NIỆM</span>
+        {/* Two Column Layout: Left (Khởi tâm) | Right (Khay keo) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+          {/* Left Column (5 cols) */}
+          <div className="lg:col-span-5 space-y-4">
+            <section className="xinkeo-panel space-y-4">
+              <div className="space-y-1">
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  {requiresLogin ? "Chủ đề chiêm nghiệm" : "Khởi tâm tịnh niệm"}
+                </h2>
+                <p className="text-sm text-muted leading-relaxed">
+                  {requiresLogin
+                    ? "Bốn chủ đề gợi mở sẵn có khi bạn mở phiên gieo keo."
+                    : "Chọn chủ đề và ghi lại điều bạn đang trăn trở trước khi gieo."}
+                </p>
               </div>
 
-              <h2 className="font-display font-bold text-lg text-ink mb-1">
-                {requiresLogin ? "Các chủ đề gieo keo" : "Chọn chủ đề chính"}
-              </h2>
-              <p className="text-sm text-muted leading-relaxed mb-4">
-                {requiresLogin ? "Đăng nhập để chọn chủ đề và viết điều bạn mong muốn." : "Chọn điều bạn muốn tập trung trong lượt gieo này:"}
-              </p>
-
-              {/* Topic Buttons Grid */}
-              <div className="grid grid-cols-2 gap-2.5 mb-5">
-                {KEO_TOPICS.map((t) => {
-                  if (requiresLogin) {
-                    return (
-                      <span key={t.id} className="rounded-xl bg-surface-soft px-3 py-2 text-sm text-ink">
-                        {t.label}
-                      </span>
-                    );
-                  }
-                  const isSelected = selectedTopic === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      disabled={
-                        isCasting ||
-                        isRequestingKeo ||
-                        sessionLoading ||
-                        Boolean(sessionId) ||
-                        throwCount > 0
-                      }
-                      onClick={() => setSelectedTopic(t.id)}
-                      className={`p-3.5 rounded-xl border text-left text-xs font-semibold transition-all flex items-center justify-between cursor-pointer ${
-                        isSelected
-                          ? "bg-accent/10 border-accent text-accent shadow-2xs"
-                          : "bg-surface border-line text-ink hover:border-accent/40"
-                      }`}
-                    >
-                      <span>{t.label}</span>
-                      {isSelected && (
-                        <Check className="w-3.5 h-3.5 text-accent" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Guests can preview topics before entering a personal wish. */}
               {requiresLogin ? (
-                <button
-                  type="button"
-                  onClick={onGoToLogin}
-                  disabled={!onGoToLogin}
-                  className="w-full min-h-12 rounded-full bg-action px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
-                >
-                  Đăng nhập để bắt đầu
-                </button>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2.5">
+                    {KEO_TOPICS.map((topic) => {
+                      const TopicIcon = KEO_TOPIC_ICONS[topic.id];
+                      return (
+                        <div key={topic.id} className="xinkeo-topic-preview">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-accent border border-line">
+                            <TopicIcon
+                              className="w-4 h-4"
+                              aria-hidden="true"
+                            />
+                          </span>
+                          <span className="text-sm font-medium leading-snug">
+                            {topic.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <ul className="space-y-2 rounded-xl border border-line bg-surface-soft/45 px-3.5 py-3 text-xs text-muted leading-relaxed">
+                    <li className="flex items-start gap-2">
+                      <Check
+                        className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Lưu trọn vẹn phiên gieo tối đa 3 lượt để xem lại bất kỳ
+                        lúc nào.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check
+                        className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Có thể liên kết trực tiếp với một lượt rút thẻ Xin xăm.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check
+                        className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Nhận 1 lượt góc nhìn từ AI miễn phí mỗi ngày sau khi mở
+                        kết quả.
+                      </span>
+                    </li>
+                  </ul>
+
+                  <button
+                    type="button"
+                    onClick={onGoToLogin}
+                    disabled={!onGoToLogin}
+                    className="tltl-btn-primary w-full min-h-12 disabled:opacity-50"
+                  >
+                    <LogIn className="w-4 h-4" aria-hidden="true" />
+                    <span>Đăng nhập để bắt đầu gieo keo</span>
+                  </button>
+                </div>
               ) : (
-              <div>
-                <label
-                  htmlFor="keo-reflection"
-                  className="block text-xs font-semibold text-ink mb-1.5"
-                >
-                  Điều bạn mong muốn{" "}
-                  <span className="font-normal text-muted">
-                    (không bắt buộc)
-                  </span>
-                </label>
-                <textarea
-                  id="keo-reflection"
-                  rows={3}
-                  maxLength={1800}
-                  value={reflectionText}
-                  onChange={(e) => setReflectionText(e.target.value)}
-                  disabled={
-                    isCasting ||
-                    isRequestingKeo ||
-                    sessionLoading ||
-                    Boolean(sessionId) ||
-                    throwCount > 0
-                  }
-                  placeholder={
-                    selectedTopic === "giadinh"
-                      ? "Ví dụ: Mong gia đình luôn mạnh khỏe, bình an."
-                      : selectedTopic === "hoctap"
-                        ? "Ví dụ: Mong kỳ thi tới làm bài tốt, đạt mục tiêu điểm số."
-                        : selectedTopic === "congviec"
-                          ? "Ví dụ: Mong công việc ổn định và có cơ hội phát triển."
-                          : "Ví dụ: Mong lòng bớt lo và tìm được sự bình an."
-                  }
-                  className="w-full p-3.5 rounded-panel border border-line focus:border-accent focus:ring-1 focus:ring-accent text-base outline-none resize-y bg-surface/70 placeholder:text-subtle text-ink leading-relaxed"
-                />
-              </div>
+                <div className="space-y-4">
+                  {/* Topic Selector */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {KEO_TOPICS.map((topic) => {
+                      const isSelected = selectedTopic === topic.id;
+                      const TopicIcon = KEO_TOPIC_ICONS[topic.id];
+                      return (
+                        <button
+                          key={topic.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          disabled={isSessionLocked}
+                          onClick={() => setSelectedTopic(topic.id)}
+                          className={`xinkeo-topic-card ${
+                            isSelected ? "xinkeo-topic-card--active" : ""
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <TopicIcon
+                              className="w-4 h-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span className="text-xs sm:text-sm font-medium leading-snug">
+                              {topic.label}
+                            </span>
+                          </span>
+                          {isSelected && (
+                            <Check
+                              className="w-4 h-4 shrink-0 text-accent"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Wish Input & Quick Prompts */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="keo-reflection"
+                        className="text-sm font-medium text-ink"
+                      >
+                        Điều bạn mong muốn{" "}
+                        <span className="font-normal text-muted text-xs">
+                          (không bắt buộc)
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        disabled={isSessionLocked}
+                        onClick={() =>
+                          setShowPromptSuggestions((value) => !value)
+                        }
+                        aria-expanded={showPromptSuggestions}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-accent hover:bg-accent/10 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {showPromptSuggestions ? "Ẩn gợi ý" : "Gợi ý nhanh"}
+                        </span>
+                      </button>
+                    </div>
+
+                    {showPromptSuggestions && !isSessionLocked && (
+                      <div className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface-soft/50 p-2.5">
+                        {topicPrompts.map((prompt) => (
+                          <button
+                            key={prompt.id}
+                            type="button"
+                            onClick={() => {
+                              setReflectionText(prompt.wish);
+                              setShowPromptSuggestions(false);
+                            }}
+                            className="rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs hover:border-accent/45 transition-colors cursor-pointer"
+                          >
+                            <span className="block font-semibold text-ink">
+                              {prompt.label}
+                            </span>
+                            <span className="mt-0.5 block text-muted leading-relaxed">
+                              {prompt.wish}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <textarea
+                      id="keo-reflection"
+                      rows={3}
+                      maxLength={1800}
+                      value={reflectionText}
+                      onChange={(e) => setReflectionText(e.target.value)}
+                      disabled={isSessionLocked}
+                      placeholder={selectedTopicOption.placeholder}
+                      className="xinkeo-textarea"
+                    />
+
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                      <span className="tabular-nums">
+                        {reflectionText.length}/1800 ký tự
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isSessionLocked || !reflectionText.length}
+                        onClick={() => setReflectionText("")}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 font-medium text-muted hover:text-accent hover:bg-accent/5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Xóa nội dung</span>
+                      </button>
+                    </div>
+
+                    <SchoolSupportNotice text={reflectionText} />
+                  </div>
+                </div>
               )}
-            </div>
+            </section>
 
             {/* Cultural Context Box */}
-            <details className="p-4 rounded-2xl bg-surface/60 border border-line lg:hidden"><summary className="cursor-pointer text-sm font-semibold text-accent">Vì sao dùng hai mảnh keo?</summary><p className="mt-2 text-sm text-muted">Hai mảnh keo có mặt cong và mặt phẳng, tượng trưng cho âm và dương.</p>{onGoToCulture && <button type="button" onClick={onGoToCulture} className="min-h-11 text-sm text-accent">Tìm hiểu tục gieo keo →</button>}</details>
-            <div className="hidden p-5 rounded-2xl bg-surface/60 border border-line lg:flex items-start gap-3.5">
+            <details className="rounded-2xl bg-surface/70 border border-line p-4 lg:hidden">
+              <summary className="cursor-pointer text-sm font-semibold text-accent">
+                Vì sao dùng hai mảnh keo?
+              </summary>
+              <p className="mt-2 text-sm text-muted leading-relaxed">
+                Hai mảnh keo có mặt cong và mặt phẳng, tượng trưng cho âm và
+                dương trong văn hóa dân gian.
+              </p>
+              {onGoToCulture && (
+                <button
+                  type="button"
+                  onClick={onGoToCulture}
+                  className="tltl-btn-ghost mt-2 px-0 text-sm text-accent"
+                >
+                  <span>Tìm hiểu tục gieo keo</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
+            </details>
+
+            <div className="hidden rounded-2xl bg-surface/70 border border-line p-5 lg:flex items-start gap-3.5">
               <div className="w-9 h-9 rounded-xl bg-surface border border-line flex items-center justify-center text-accent shrink-0 mt-0.5">
-                <BookOpen className="w-4 h-4 text-accent" />
+                <BookOpen className="w-4 h-4" aria-hidden="true" />
               </div>
-              <div className="text-xs">
-                <h4 className="font-display font-bold text-sm text-ink mb-1">
+              <div className="space-y-1.5 text-xs">
+                <h3 className="font-display font-semibold text-sm text-ink">
                   Triết lý âm dương trong văn hóa Việt
-                </h4>
-                <p className="text-muted leading-relaxed mb-2.5">
-                  Hai mảnh keo gỗ mít hình trăng khuyết thể hiện sự vận động
-                  không ngừng của trời đất và lòng người.
+                </h3>
+                <p className="text-muted leading-relaxed">
+                  Hai mảnh keo gỗ hình trăng khuyết thể hiện sự vận động không
+                  ngừng của trời đất và lòng người.
                 </p>
                 {onGoToCulture && (
                   <button
+                    type="button"
                     onClick={onGoToCulture}
-                    className="text-accent font-semibold hover:underline cursor-pointer flex items-center gap-1"
+                    className="tltl-btn-ghost h-auto min-h-0 px-0 py-1 text-xs font-semibold text-accent"
                   >
-                    <span>Khảo cứu chuyên sâu về tục gieo keo</span>
-                    <span>→</span>
+                    <span>Tìm hiểu tục gieo keo</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Right Column (7 cols): Step 2 Sacred Open Altar */}
+          {/* Right Column (7 cols): Sacred Altar Tray */}
           <div className="min-w-0 lg:col-span-7 lg:sticky lg:top-24 self-start">
-            <div className="p-3 sm:p-8 rounded-2xl bg-surface border border-line shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent">
-                  <span className="w-5 h-5 rounded-full bg-action text-white flex items-center justify-center text-xs font-bold">
-                    2
+            <section className="xinkeo-panel space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  Khay keo âm dương
+                </h2>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={soundOn}
+                    onClick={() => setSoundOn((value) => !value)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-ink hover:border-accent/45 transition-colors cursor-pointer"
+                  >
+                    {soundOn ? (
+                      <Volume2
+                        className="w-3.5 h-3.5 text-accent"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <VolumeX
+                        className="w-3.5 h-3.5 text-muted"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{soundOn ? "Âm thanh gỗ · Bật" : "Âm thanh gỗ · Tắt"}</span>
+                  </button>
+
+                  <span
+                    className={`inline-flex min-h-10 items-center rounded-full border px-3 text-xs font-medium transition-colors ${
+                      castResult
+                        ? "border-accent/35 bg-accent/10 text-accent"
+                        : "border-line bg-surface-soft/50 text-muted"
+                    }`}
+                  >
+                    {isRequestingKeo
+                      ? "Đang xác nhận…"
+                      : isCasting
+                        ? "Đang gieo keo…"
+                        : castResult
+                          ? `${castResult.statusLabel} · Lượt ${castResult.throwNumber}/3`
+                          : "Tĩnh lặng"}
                   </span>
-                  <span>KHAI TÂM ĐỊNH TRÍ • Không gian gieo keo</span>
                 </div>
-                <Badge
-                  variant="outline"
-                  className={`text-xs border-line transition-colors ${
-                    castResult
-                      ? "border-accent/40 bg-accent/10 text-accent font-semibold"
-                      : "text-muted"
-                  }`}
-                >
-                  Trạng thái:{" "}
-                  {isRequestingKeo
-                    ? "Đang xác nhận…"
-                    : isCasting
-                    ? "Đang gieo keo…"
-                    : castResult
-                      ? `${castResult.statusLabel} • Lượt ${castResult.throwNumber}/3`
-                      : "Tĩnh lặng"}
-                </Badge>
               </div>
 
-              {/* Sacred Altar Tray with Ambient Aura */}
+              {/* Sacred Altar Tray */}
               <div
                 id="keo-altar-tray"
-                className={`relative rounded-3xl overflow-visible py-3 sm:py-8 px-2 sm:px-6 bg-gradient-to-b from-surface-soft/90 via-surface/70 to-surface-soft border border-amber-600/25 ring-1 ring-amber-500/10 text-center mb-6 transition-all duration-700 shadow-sm ${
-                  isCasting ? "border-amber-500/60 shadow-xl shadow-amber-500/15" : ""
+                className={`xinkeo-altar-tray ${
+                  isCasting ? "xinkeo-altar-tray--casting" : ""
                 }`}
               >
-                {/* Ambient Golden Glow Aura */}
                 <div
-                  className={`absolute inset-0 bg-radial from-amber-500/20 via-orange-500/5 to-transparent pointer-events-none rounded-2xl transition-opacity duration-700 ${isCasting ? "opacity-100" : "opacity-60"}`}
-                />
-
-                {/* Circular Stone/Woven Mat Platform */}
-                <div
-                  className={`relative mx-auto max-w-lg rounded-2xl border border-accent/25 bg-surface/90 backdrop-blur-xs p-5 sm:p-7 shadow-inner ${isCasting ? "anim-keo-tray-impact" : ""}`}
+                  className={`xinkeo-mat ${isCasting ? "anim-keo-tray-impact" : ""}`}
                 >
                   <div
                     className="flex items-center justify-center gap-3 sm:gap-6 py-2"
@@ -1114,158 +1347,203 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   </div>
 
                   <div className="h-px w-24 mx-auto bg-line/80 my-3.5" />
-                  <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-muted">
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.6)]" />
-                      <span>
-                        <strong className="text-ink">
-                          Mặt cong (Dương / Úp):
-                        </strong>{" "}
-                        Lưng vòm cong
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-muted">
+                    <div className="flex items-center justify-center gap-2 rounded-full border border-line/70 bg-surface-soft/55 px-3 py-1.5">
+                      <span
+                        className="w-2 h-2 shrink-0 rounded-full bg-rose-500"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">
+                        <strong className="text-ink">Mặt cong (Dương / Úp)</strong>
                       </span>
-                    </span>
-                    <span className="text-line">•</span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.6)]" />
-                      <span>
-                        <strong className="text-ink">
-                          Mặt phẳng (Âm / Ngửa):
-                        </strong>{" "}
-                        Thớ gỗ phẳng
+                    </div>
+                    <div className="flex items-center justify-center gap-2 rounded-full border border-line/70 bg-surface-soft/55 px-3 py-1.5">
+                      <span
+                        className="w-2 h-2 shrink-0 rounded-full bg-amber-400"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">
+                        <strong className="text-ink">Mặt phẳng (Âm / Ngửa)</strong>
                       </span>
-                    </span>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Primary Action Button */}
-              <div className="text-center">
-                <button
-                  type="button"
-                  id="keo-cast-action"
-                  onClick={requiresLogin ? onGoToLogin : handleCastKeo}
-                  disabled={
-                    isCasting ||
-                    isRequestingKeo ||
-                    sessionLoading ||
-                    !sessionReady ||
-                    throwCount >= 3 ||
-                    (requiresLogin && !onGoToLogin)
-                  }
-                  className="w-full h-13 sm:h-14 rounded-full font-bold text-sm sm:text-base text-white bg-gradient-to-r from-amber-800 via-amber-700 to-amber-800 hover:from-amber-700 hover:to-amber-700 shadow-md shadow-amber-950/20 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 transition-all active:scale-[0.99] relative overflow-hidden group"
-                >
-                  <Sparkles
-                    className={`w-5 h-5 text-amber-200 ${isCasting ? "animate-spin" : ""}`}
-                  />
-                  <span>
-                    {isRequestingKeo
-                      ? "Đang xác nhận lượt gieo…"
-                      : isCasting
-                      ? "Đang gieo keo…"
-                      : requiresLogin
-                        ? "Đăng nhập để gieo"
-                        : castResult
-                          ? throwCount < 3
-                            ? `Gieo tiếp lượt ${throwCount + 1}/3`
-                            : "Đã gieo đủ 3 lượt"
-                          : "Gieo keo âm dương"}
-                  </span>
-                </button>
-                <p className="text-xs text-muted mt-2.5">
-                  {requiresLogin ? "Bạn cần đăng nhập để bắt đầu một phiên gieo." : throwCount >= 3 ? "Xem kết quả bên dưới hoặc chọn Bắt đầu phiên mới." : "Hít một hơi sâu và thả lỏng trước khi gieo."}
-                </p>
-              </div>
-            </div>
+              {/* Action Control */}
+              {requiresLogin ? (
+                <div className="space-y-2.5 text-center">
+                  <p className="text-xs text-muted leading-relaxed">
+                    Bạn cần đăng nhập ở bên trái để bắt đầu phiên 3 lượt và mở
+                    luận giải AI.
+                  </p>
+                  <button
+                    type="button"
+                    id="keo-cast-action"
+                    onClick={onGoToLogin}
+                    disabled={!onGoToLogin}
+                    className="tltl-btn-secondary w-full min-h-12 disabled:opacity-50"
+                  >
+                    <LogIn className="w-4 h-4" aria-hidden="true" />
+                    <span>Đăng nhập để mở phiên gieo</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5 text-center">
+                  <button
+                    type="button"
+                    id="keo-cast-action"
+                    onClick={handleCastKeo}
+                    disabled={
+                      isCasting ||
+                      isRequestingKeo ||
+                      sessionLoading ||
+                      !sessionReady ||
+                      throwCount >= 3
+                    }
+                    className="tltl-btn-primary w-full min-h-13 text-sm sm:text-base disabled:opacity-55 disabled:cursor-not-allowed"
+                  >
+                    <Sparkles
+                      className={`w-4 h-4 ${isCasting ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {isRequestingKeo
+                        ? "Đang xác nhận lượt gieo…"
+                        : isCasting
+                          ? "Đang gieo keo…"
+                          : castResult
+                            ? throwCount < 3
+                              ? `Gieo tiếp lượt ${throwCount + 1}/3`
+                              : "Đã gieo đủ 3 lượt"
+                            : "Gieo keo âm dương"}
+                    </span>
+                  </button>
+                  <p className="text-xs text-muted">
+                    {throwCount >= 3
+                      ? "Xem kết quả bên dưới hoặc chọn Bắt đầu phiên mới."
+                      : "Hít một hơi sâu và thả lỏng trước khi gieo."}
+                  </p>
+                </div>
+              )}
+            </section>
           </div>
         </div>
 
-        {/* Step 3: Result Display or Reference of 3 States */}
+        {/* Result or Reference of 3 Outcomes */}
         <section
           id="keo-result"
           aria-live="polite"
-          className="mb-12 scroll-mt-24"
+          className="scroll-mt-24 pt-1"
         >
           {castResult ? (
-            /* ================= ACTIVE RESULT: SEAMLESS LITERARY ESSAY ================= */
-            <div className="p-4 sm:p-8 rounded-3xl bg-surface border-2 border-amber-600/30 shadow-card relative overflow-hidden">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-line mb-6">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-accent">
-                  <span className="w-5 h-5 rounded-full bg-action text-white flex items-center justify-center text-xs font-bold">
-                    3
-                  </span>
-                  <span>Kết quả phiên gieo</span>
-                </div>
-                <Badge
-                  className={`text-xs px-3.5 py-1 font-semibold ${castResult.badgeColor}`}
+            <div className="xinkeo-result-card space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-line">
+                <h2 className="font-display text-xl font-semibold text-ink">
+                  Kết quả phiên gieo
+                </h2>
+                <span
+                  className={`inline-flex items-center self-start sm:self-auto rounded-full px-3.5 py-1 text-xs font-semibold ${castResult.badgeColor}`}
                 >
                   {castResult.statusLabel}
-                </Badge>
+                </span>
               </div>
 
-              <div className="mb-6">
-                <p className="mb-3 text-sm text-muted">
-                  {castHistory.length > 1 ? "Chọn một lượt để xem lại kết quả và hai mặt keo." : "Các lượt gieo trong phiên sẽ được lưu tại đây."}
+              <div className="space-y-2.5">
+                <p className="text-sm text-muted">
+                  {castHistory.length > 1
+                    ? "Chọn một lượt để xem lại kết quả và hai mặt keo."
+                    : "Các lượt gieo trong phiên sẽ được lưu tại đây."}
                 </p>
-                <div role="group" aria-label="Lịch sử gieo keo" className="grid gap-2 sm:grid-cols-3">
-                  {castHistory.map(item => {
+                <div
+                  role="group"
+                  aria-label="Lịch sử gieo keo"
+                  className="grid gap-2 sm:grid-cols-3"
+                >
+                  {castHistory.map((item) => {
                     const selected = item.id === castResult.id;
-                    const label = item.type === "nhi-am" ? "Nhị Âm" : item.type === "nhi-duong" ? "Nhị Dương" : "Âm Dương";
+                    const label =
+                      item.type === "nhi-am"
+                        ? "Nhị Âm"
+                        : item.type === "nhi-duong"
+                          ? "Nhị Dương"
+                          : "Âm Dương";
                     return (
-                      <button key={item.id} type="button" aria-pressed={selected}
-                        disabled={isCasting || isRequestingKeo || sessionLoading}
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={
+                          isCasting || isRequestingKeo || sessionLoading
+                        }
                         onClick={() => {
                           if (requestLockRef.current) return;
                           setCastResult(item);
                           setLandingResult(item);
                         }}
-                        className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${selected ? "border-accent bg-accent/10 text-accent" : "border-line text-ink hover:border-accent/60"}`}>
-                        <span className="text-xs">Lượt {item.throwNumber}</span>
+                        className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 ${
+                          selected
+                            ? "border-accent bg-accent/10 text-accent"
+                            : "border-line text-ink hover:border-accent/60"
+                        }`}
+                      >
+                        <span className="text-xs tabular-nums">
+                          Lượt {item.throwNumber}
+                        </span>
                         <strong>{label}</strong>
-                        {selected && <Check aria-hidden="true" className="ml-auto size-4 shrink-0" />}
+                        {selected && (
+                          <Check
+                            aria-hidden="true"
+                            className="ml-auto size-4 shrink-0"
+                          />
+                        )}
                       </button>
                     );
                   })}
                 </div>
               </div>
-              <div className="max-w-3xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+
+              <div className="max-w-3xl space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-baseline gap-2.5">
                     <h3 className="font-display font-bold text-2xl sm:text-3xl text-ink">
                       {castResult.title}
                     </h3>
-                    <span className="text-xs text-muted font-medium">
-                      {castResult.subTitle ? `(${castResult.subTitle})` : null}
-                    </span>
+                    {castResult.subTitle ? (
+                      <span className="text-xs text-muted font-medium">
+                        ({castResult.subTitle})
+                      </span>
+                    ) : null}
                   </div>
 
-                  {/* Triện son phong thủy (Seal Stamp) - Dòng chảy tự nhiên, không bị đè */}
-                  <div className="inline-flex items-center justify-center select-none rotate-2">
-                    <div className="px-3 py-1 rounded-xl border-2 border-red-700/70 bg-red-700/[0.05] shadow-2xs">
-                      <div className="border border-dashed border-red-700/50 rounded-lg px-2.5 py-0.5 flex items-center gap-2">
-                        <span className="font-serif font-black text-xs text-red-700 tracking-widest uppercase">
-                          {castResult.type === "nhat-am-nhat-duong"
-                            ? "ĐẮC KEO"
-                            : castResult.type === "nhi-duong"
-                              ? "KEO TIẾU"
-                              : "TỊNH TRÍ"}
-                        </span>
-                        <span className="w-1 h-1 rounded-full bg-red-700/50" />
-                        <span className="text-[10px] font-serif font-bold text-red-700/80 tracking-wider">
-                          {castResult.type === "nhat-am-nhat-duong"
-                            ? "HÒA HỢP"
-                            : castResult.type === "nhi-duong"
-                              ? "HOAN HỶ"
-                              : "QUY TÂM"}
-                        </span>
-                      </div>
+                  <div className="xinkeo-seal-stamp" aria-hidden="true">
+                    <div className="xinkeo-seal-stamp-inner font-serif">
+                      <span>
+                        {castResult.type === "nhat-am-nhat-duong"
+                          ? "ĐẮC KEO"
+                          : castResult.type === "nhi-duong"
+                            ? "KEO TIẾU"
+                            : "TỊNH TRÍ"}
+                      </span>
+                      <span className="w-1 h-1 rounded-full bg-current opacity-60" />
+                      <span>
+                        {castResult.type === "nhat-am-nhat-duong"
+                          ? "HÒA HỢP"
+                          : castResult.type === "nhi-duong"
+                            ? "HOAN HỶ"
+                            : "QUY TÂM"}
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Poetic Couplet / Seal Message */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/[0.04] to-transparent border-l-4 border-amber-600 mb-6">
-                  <div className="flex items-center gap-2 mb-1.5 text-xs font-serif font-bold uppercase tracking-wider text-accent">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                {/* Message Couplet */}
+                <div className="rounded-2xl border-l-4 border-amber-600 bg-gradient-to-r from-amber-500/10 via-amber-500/[0.04] to-transparent p-4 sm:p-5 space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs font-serif font-semibold text-accent">
+                    <Sparkles
+                      className="w-3.5 h-3.5 text-amber-600"
+                      aria-hidden="true"
+                    />
                     <span>Thông điệp khai mở</span>
                   </div>
                   <p className="font-serif text-base sm:text-lg text-ink font-medium leading-relaxed italic">
@@ -1277,34 +1555,31 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   </p>
                 </div>
 
-                {/* Sacred Intention & Reflection Box */}
-                <div className="p-5 sm:p-6 rounded-2xl bg-surface-soft border border-line/80 shadow-2xs text-sm sm:text-base text-ink leading-relaxed mb-6 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-3">
-                    <span className="text-xs font-semibold text-muted flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                      <span>
-                        Chủ đề chiêm nghiệm:{" "}
-                        <strong className="text-ink">{selectedTopicLabel}</strong>
-                      </span>
+                {/* Intention & Guidance */}
+                <div className="rounded-2xl border border-line bg-surface-soft/50 p-5 sm:p-6 text-sm text-ink leading-relaxed space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3 text-xs text-muted">
+                    <span>
+                      Chủ đề chiêm nghiệm:{" "}
+                      <strong className="text-ink">{selectedTopicLabel}</strong>
                     </span>
-                    <span className="text-xs text-muted font-serif">
+                    <span className="tabular-nums">
                       Đang xem lượt {castResult.throwNumber}/3
                     </span>
                   </div>
 
                   {reflectionText.trim() && (
-                    <div className="p-3.5 rounded-xl bg-surface border border-line text-xs sm:text-sm text-ink/90 leading-relaxed">
-                      <span className="text-accent font-bold block mb-1">
-                        Nỗi niềm bạn gửi gắm:
+                    <div className="rounded-xl border border-line bg-surface p-3.5 text-xs sm:text-sm leading-relaxed">
+                      <span className="font-semibold text-accent block mb-1">
+                        Tâm nguyện bạn gửi gắm:
                       </span>
-                      <p className="italic text-ink/80 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      <p className="italic text-ink/85 whitespace-pre-wrap [overflow-wrap:anywhere]">
                         “{reflectionText.trim()}”
                       </p>
                     </div>
                   )}
 
-                  <div className="pt-1">
-                    <strong className="text-accent font-bold block mb-1 font-serif text-sm">
+                  <div>
+                    <strong className="font-serif text-sm font-semibold text-accent block mb-1">
                       Gợi mở từ kết quả và chủ đề:
                     </strong>
                     <p className="text-sm text-ink/90 leading-relaxed">
@@ -1313,9 +1588,9 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   </div>
 
                   {castResult.proverb && (
-                    <div className="mt-4 pt-3.5 border-t border-line/60">
-                      <strong className="text-accent font-bold block mb-1 font-serif text-xs uppercase tracking-wider">
-                        Lời vàng tiền nhân (Thành ngữ / Ca dao):
+                    <div className="border-t border-line/70 pt-3.5">
+                      <strong className="font-serif text-xs font-semibold text-accent block mb-1">
+                        Ca dao / Thành ngữ tham chiếu:
                       </strong>
                       <blockquote className="italic font-serif text-ink text-sm sm:text-base">
                         “{castResult.proverb.content}”
@@ -1331,74 +1606,102 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   import.meta.env.PROD,
                   import.meta.env.VITE_READING_AI_ENABLED,
                 ) &&
-                  isLoggedIn && sessionReady && sessionId &&
-                  !isCasting && !isRequestingKeo && !sessionLoading && (
-                    <div className="mb-5">
-                      <KeoReading sessionId={sessionId} throwId={castResult.id}
-                        generation={getSessionGeneration()}
-                        initialReading={castResult.aiExplanation} />
-                    </div>
+                  isLoggedIn &&
+                  sessionReady &&
+                  sessionId &&
+                  !isCasting &&
+                  !isRequestingKeo &&
+                  !sessionLoading && (
+                    <KeoReading
+                      sessionId={sessionId}
+                      throwId={castResult.id}
+                      generation={getSessionGeneration()}
+                      initialReading={castResult.aiExplanation}
+                      onGoToMembership={onGoToMembership}
+                    />
                   )}
 
-                {/* Secondary Actions (Non-duplicated) */}
-                <div className="flex flex-wrap items-center gap-3 mb-6">
+                {/* Actions */}
+                <div className="flex flex-wrap items-center gap-3">
                   {throwCount >= 3 ? (
-                    <Button
-                      variant="default"
-                      size="sm"
+                    <button
+                      type="button"
                       onClick={handleNewSession}
                       disabled={isCasting || isRequestingKeo}
-                      className="h-11 px-5 rounded-full text-xs sm:text-sm font-semibold gap-2 bg-action text-white cursor-pointer shadow-xs"
+                      className="tltl-btn-primary disabled:opacity-55"
                     >
-                      <RotateCcw className="w-4 h-4" />
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" />
                       <span>Bắt đầu phiên mới</span>
-                    </Button>
+                    </button>
                   ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
+                    <button
+                      type="button"
                       onClick={() => {
-                        const trayEl = document.getElementById("keo-cast-action");
+                        const trayEl =
+                          document.getElementById("keo-cast-action");
                         if (trayEl) {
                           trayEl.focus({ preventScroll: true });
                           trayEl.scrollIntoView({
-                            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+                            behavior: window.matchMedia(
+                              "(prefers-reduced-motion: reduce)",
+                            ).matches
+                              ? "instant"
+                              : "smooth",
                             block: "center",
                           });
                         }
                       }}
-                      className="h-11 px-5 rounded-full text-xs sm:text-sm font-semibold gap-2 border-accent/40 bg-accent/5 hover:bg-accent/10 text-accent cursor-pointer shadow-2xs"
+                      className="tltl-btn-secondary"
                     >
-                      <Sparkles className="w-4 h-4 text-accent" />
-                      <span>Về khay gieo · Lượt {throwCount + 1}/3 ↑</span>
-                    </Button>
+                      <ArrowUp className="w-4 h-4" aria-hidden="true" />
+                      <span>Về khay gieo · Lượt {throwCount + 1}/3</span>
+                    </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={handleCopyResult}
+                    className="tltl-btn-secondary"
+                  >
+                    {copyStatus === "copied" ? (
+                      <Check
+                        className="w-4 h-4 text-emerald-600"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Copy className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {copyStatus === "copied"
+                        ? "Đã chép kết quả"
+                        : copyStatus === "error"
+                          ? "Không chép được"
+                          : "Chép kết quả"}
+                    </span>
+                  </button>
 
                   {onGoToCulture && (
-                    <Button
-                      variant="outline"
-                      size="sm"
+                    <button
+                      type="button"
                       onClick={onGoToCulture}
-                      className="h-11 px-5 rounded-full text-xs sm:text-sm font-semibold border-line text-ink hover:text-accent cursor-pointer shadow-2xs"
+                      className="tltl-btn-ghost"
                     >
-                      <BookOpen className="w-4 h-4 text-accent" />
+                      <BookOpen className="w-4 h-4" aria-hidden="true" />
                       <span>Đọc bài khảo cứu tục gieo keo</span>
-                    </Button>
+                    </button>
                   )}
                 </div>
-
-                
               </div>
             </div>
           ) : (
-            <div className="p-6 sm:p-8 rounded-card bg-surface border border-line shadow-xs">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent mb-3">
-                <span className="w-5 h-5 rounded-full bg-accent/15 text-accent flex items-center justify-center">
-                  <BookOpen className="w-3 h-3" />
-                </span>
-                <span>KIẾN THỨC DÂN GIAN • Ý NGHĨA BA THẾ KEO</span>
+            <div className="xinkeo-panel space-y-4">
+              <div className="flex items-center gap-2 text-accent">
+                <BookOpen className="w-4 h-4" aria-hidden="true" />
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  Ý nghĩa ba thế keo
+                </h2>
               </div>
-              <p className="text-sm text-muted leading-relaxed mb-6">
+              <p className="text-sm text-muted leading-relaxed">
                 Mỗi lượt gieo tạo thành một trong ba thế keo theo quy ước dân
                 gian để bạn tự soi chiếu.
               </p>
@@ -1411,24 +1714,24 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
                   Đang tải nội dung các thế keo…
                 </p>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {outcomeCatalog.map((outcome) => (
                     <div
                       key={outcome.result}
-                      className="p-5 rounded-panel border border-line bg-surface/80"
+                      className="xinkeo-catalog-card space-y-2.5"
                     >
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <h4 className="font-display font-bold text-sm text-ink">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-display font-semibold text-sm text-ink">
                           {outcome.title}
-                        </h4>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-soft text-muted border border-line">
-                          {outcome.subTitle || outcome.statusLabel}
+                        </h3>
+                        <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-surface text-muted border border-line">
+                          {outcome.statusLabel}
                         </span>
                       </div>
-                      <p className="text-xs text-ink/80 leading-relaxed">
+                      <p className="text-xs text-ink/85 leading-relaxed">
                         {outcome.meaning}
                       </p>
-                      <p className="text-xs text-muted leading-relaxed mt-3">
+                      <p className="text-xs text-muted leading-relaxed">
                         {outcome.guidance}
                       </p>
                     </div>
@@ -1439,11 +1742,80 @@ export const XinKeoScreen: React.FC<XinKeoScreenProps> = ({
           )}
         </section>
 
-        {/* Disclaimer / Transparency Box */}
-        <div className="p-4 rounded-panel bg-surface/80 border border-line flex items-start gap-3.5 text-xs text-muted leading-relaxed mb-10">
-          <Info className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+        {/* Recent Sessions History (Signed-in Members) */}
+        {isLoggedIn && matchingRecentSessions.length > 0 && (
+          <section className="xinkeo-panel space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-accent">
+                <History className="w-4 h-4" aria-hidden="true" />
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  Các phiên xin keo gần đây
+                </h2>
+              </div>
+              {recentLoading && (
+                <span className="text-xs text-muted">Đang cập nhật…</span>
+              )}
+            </div>
+            <p className="text-xs sm:text-sm text-muted">
+              Chọn một phiên để xem lại toàn bộ lượt gieo và góc nhìn từ AI đã
+              lưu (không tốn thêm lượt).
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {matchingRecentSessions.map((item) => {
+                const parsed = parseKeoSessionQuestion(item.question);
+                const formattedDate = formatKeoSessionDate(item.createdAt);
+                const isActive = item.id === sessionId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={isCasting || isRequestingKeo || sessionLoading}
+                    aria-current={isActive ? "true" : undefined}
+                    onClick={() => handleSelectRecentSession(item.id)}
+                    className={`xinkeo-history-card ${
+                      isActive ? "xinkeo-history-card--active" : ""
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-accent truncate">
+                        {parsed.topicLabel}
+                      </span>
+                      <span className="shrink-0 rounded-full border border-line bg-surface-soft/70 px-2 py-0.5 text-[11px] font-medium text-muted tabular-nums">
+                        {item.throws.length}/3 lượt
+                      </span>
+                    </div>
+                    {parsed.wish ? (
+                      <p className="text-xs text-ink/85 line-clamp-2 leading-relaxed">
+                        “{parsed.wish}”
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted italic">
+                        Không ghi kèm tâm nguyện
+                      </p>
+                    )}
+                    <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-[11px] text-muted">
+                      <span>{formattedDate || "Phiên đã lưu"}</span>
+                      {isActive && (
+                        <span className="font-semibold text-accent">
+                          Đang mở
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Calm Transparency Note */}
+        <div className="rounded-2xl border border-line bg-surface/80 p-4 flex items-start gap-3 text-xs text-muted leading-relaxed">
+          <Info
+            className="w-4 h-4 text-accent shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
           <div>
-            <span className="font-bold text-ink">
+            <span className="font-semibold text-ink">
               Lưu ý từ Tin Lắm Tâm Linh:{" "}
             </span>
             Đây là hoạt động tương tác mang tính biểu tượng văn hóa dân gian.

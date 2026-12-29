@@ -90,22 +90,34 @@ test("cancelPendingOrder marks PENDING order EXPIRED, protects PAID, and rejects
   const db = { $transaction: async (fn) => fn(tx) };
 
   await assert.rejects(
-    cancelPendingOrder(USER_ID, "bad-id", db, NOW),
+    cancelPendingOrder(USER_ID, "bad-id", db, NOW, { assertEnv: async () => {}, sepayEnv: "sandbox" }),
     (err) => err.statusCode === 404,
   );
   await assert.rejects(
-    cancelPendingOrder(USER_ID, DIGITAL_ORDER_ID, db, NOW),
+    cancelPendingOrder(USER_ID, DIGITAL_ORDER_ID, db, NOW, { assertEnv: async () => {}, sepayEnv: "sandbox" }),
     (err) => err.statusCode === 404,
   );
 
-  const closed = await cancelPendingOrder(USER_ID, ORDER_ID, db, NOW);
+  const closed = await cancelPendingOrder(
+    USER_ID,
+    ORDER_ID,
+    db,
+    NOW,
+    { assertEnv: async () => {}, sepayEnv: "sandbox" },
+  );
   assert.equal(closed.status, "EXPIRED");
   assert.equal(closed.closed, true);
   assert.equal(state.order.status, "EXPIRED");
   assert.equal(state.order.expires_at.getTime(), NOW.getTime());
 
   state.order.status = "PAID";
-  const protectedPaid = await cancelPendingOrder(USER_ID, ORDER_ID, db, NOW);
+  const protectedPaid = await cancelPendingOrder(
+    USER_ID,
+    ORDER_ID,
+    db,
+    NOW,
+    { assertEnv: async () => {}, sepayEnv: "sandbox" },
+  );
   assert.equal(protectedPaid.status, "PAID");
   assert.equal(protectedPaid.alreadyPaid, true);
   assert.equal(state.order.status, "PAID");

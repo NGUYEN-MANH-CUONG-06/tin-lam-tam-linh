@@ -46,12 +46,18 @@ function redactSensitive(value, depth = 0, seen = new WeakSet()) {
 function log(level, message, context = {}) {
   if (priorities[level] < priorities[env.LOG_LEVEL]) return;
   const safeContext = redactSensitive(context);
-  const entry = JSON.stringify({
-    level,
-    timestamp: new Date().toISOString(),
-    message,
-    ...(safeContext && typeof safeContext === "object" ? safeContext : {}),
-  });
+  const contextFields = safeContext && typeof safeContext === "object" ? safeContext : {};
+  const { message: contextMessage, ...restContext } = contextFields;
+  const entry = JSON.stringify(
+    {
+      ...restContext,
+      ...(contextMessage !== undefined ? { errorMessage: contextMessage } : {}),
+      level,
+      timestamp: new Date().toISOString(),
+      message,
+    },
+    (_key, val) => (typeof val === "bigint" ? val.toString() : val),
+  );
   if (level === "error") console.error(entry);
   else if (level === "warn") console.warn(entry);
   else console.log(entry);

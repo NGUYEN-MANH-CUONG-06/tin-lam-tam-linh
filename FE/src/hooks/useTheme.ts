@@ -61,9 +61,29 @@ export const useTheme = () => {
   }, [themePreference]);
 
   useEffect(() => {
+    const syncStorage = (event: StorageEvent) => {
+      if (event.key !== THEME_KEY) return;
+      if (
+        event.newValue === "light" ||
+        event.newValue === "dark" ||
+        event.newValue === "system"
+      ) {
+        setThemePreference(event.newValue);
+      }
+    };
+    window.addEventListener("storage", syncStorage);
+    return () => window.removeEventListener("storage", syncStorage);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.classList.toggle("light", !dark);
     document.documentElement.style.colorScheme =
       dark ? "dark" : "light";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", dark ? "#161210" : "#f7f1e4");
+    }
   }, [dark]);
 
   const toggleTheme = () => {

@@ -3,13 +3,25 @@ import { useEffect, useRef, useState } from "react";
 import { apiRequest, ApiError, isSessionCurrent } from "../lib/api";
 import { canReadDraw, parseReading, readingError, watchReading } from "../lib/xamReading";
 
-type Props = { drawId: string; generation: number; topic: string; question?: string };
+type Props = {
+  drawId: string;
+  generation: number;
+  topic: string;
+  question?: string;
+  onGoToMembership?: () => void;
+};
 
 export function XamReading(props: Props) {
   return <ReadingPanel key={JSON.stringify([props.generation, props.drawId, props.topic, props.question])} {...props} />;
 }
 
-type KeoProps = { sessionId: string; throwId: string; generation: number; initialReading?: unknown };
+type KeoProps = {
+  sessionId: string;
+  throwId: string;
+  generation: number;
+  initialReading?: unknown;
+  onGoToMembership?: () => void;
+};
 
 export function KeoReading(props: KeoProps) {
   const readingAiEnabled = import.meta.env.VITE_READING_AI_ENABLED === "true";
@@ -88,7 +100,11 @@ function ReadingPanel(props: Props | KeoProps) {
   return (
     <section className="space-y-3 rounded-2xl border border-accent/30 bg-accent/5 p-5">
       <h3 className="font-display text-xl text-ink">Góc nhìn từ AI</h3>
-      <ReadingBalance generation={generation} busy={busy} />
+      <ReadingBalance
+        generation={generation}
+        busy={busy}
+        onGoToMembership={props.onGoToMembership}
+      />
       {!reading && <p className="text-sm text-muted">{keo ? "Khi bạn yêu cầu, máy chủ có thể gửi tâm nguyện và hai mặt keo cho dịch vụ AI. Lời giải mới được lưu thành công sẽ dùng 1 lượt. Xem lại lời giải đã lưu không tốn lượt." : "Khi bạn bấm yêu cầu, máy chủ có thể gửi nội dung thẻ, chủ đề và câu hỏi cho dịch vụ AI, rồi lưu lời giải cùng lượt rút."}</p>}
       <div role="status" className="text-sm text-muted">
         {busy ? (slow ? (keo ? "AI đang xử lý lượt gieo. Bạn có thể xem lại hai mặt keo trong lúc chờ." : "AI đang cần thêm thời gian. Bạn có thể đọc tiếp thẻ xăm trong lúc chờ.") : "Đang luận giải…")
@@ -107,8 +123,12 @@ function ReadingPanel(props: Props | KeoProps) {
         </details>
       ))}
       {!reading && (!error || error.retry) && (
-        <button type="button" disabled={busy} onClick={request}
-          className="min-h-11 rounded-full bg-action px-5 py-2 text-sm font-semibold text-on-action hover:bg-action-hover cursor-pointer disabled:opacity-60">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={request}
+          className="tltl-btn-primary disabled:opacity-55 disabled:cursor-not-allowed"
+        >
           {busy ? "Đang xử lý…" : error ? "Thử lại luận giải" : "Yêu cầu AI luận giải"}
         </button>
       )}

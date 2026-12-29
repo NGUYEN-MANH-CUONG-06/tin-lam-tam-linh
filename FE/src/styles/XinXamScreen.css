@@ -1,0 +1,298 @@
+/* ==========================================================================
+   TIN LẮM TÂM LINH — XIN XĂM VĂN HÓA (ĐỒNG BỘ DESIGN SYSTEM MÀN 1–5)
+   ========================================================================== */
+
+.xinxam-page-title:focus,
+.xinxam-page-title:focus-visible {
+  outline: none;
+}
+
+/* 1. THANH TIẾN TRÌNH 3 BƯỚC */
+.xinxam-step-track {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.xinxam-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.28rem 0.72rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ui-muted);
+}
+
+.xinxam-step-pill--active {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+  color: var(--ui-accent);
+  font-weight: 600;
+}
+
+.xinxam-step-pill--done {
+  border-color: color-mix(in srgb, #10b981 36%, var(--ui-line));
+  background: color-mix(in srgb, #10b981 9%, var(--ui-surface));
+  color: #047857;
+}
+
+/* 2. KHUNG FORM & TEXTAREA */
+.xinxam-panel {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 32%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+  padding: clamp(1.15rem, 2.6vw, 1.65rem);
+}
+
+.xinxam-textarea {
+  width: 100%;
+  resize: vertical;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 38%, var(--ui-surface));
+  padding: 0.875rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.xinxam-textarea::placeholder {
+  color: color-mix(in srgb, var(--ui-muted) 75%, transparent);
+}
+
+.xinxam-textarea:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  background: var(--ui-surface);
+}
+
+/* 3. THẺ CHỌN CHỦ ĐỀ, SKELETON & BÁO LỖI BE */
+.xinxam-topic-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1rem 0.65rem;
+  text-align: center;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.xinxam-topic-card:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+}
+
+.xinxam-topic-card:has(input:focus-visible) {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.xinxam-topic-card--active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  color: var(--ui-accent);
+  box-shadow: 0 8px 20px -14px rgba(143, 32, 43, 0.25);
+}
+
+.xinxam-topic-icon {
+  display: inline-flex;
+  height: 2.5rem;
+  width: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ui-surface-soft);
+  color: var(--ui-muted);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.xinxam-topic-card--active .xinxam-topic-icon {
+  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-surface));
+  color: var(--ui-accent);
+}
+
+.xinxam-topic-skeleton {
+  height: 5.75rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface)) 0%,
+    color-mix(in srgb, var(--ui-surface-soft) 95%, var(--ui-surface)) 50%,
+    color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface)) 100%
+  );
+  background-size: 200% 100%;
+  animation: xinxamShimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes xinxamShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.xinxam-error-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 32%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-surface));
+  padding: 1rem 1.15rem;
+}
+
+/* 4. THẺ ĐỒNG HÀNH CỘT PHẢI (BƯỚC 1) */
+.xinxam-companion-card {
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+}
+
+.xinxam-tube-stage {
+  position: relative;
+  display: flex;
+  min-height: 225px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(217, 165, 71, 0.22) 0%, rgba(143, 32, 43, 0.08) 44%, rgba(24, 16, 12, 0.04) 100%),
+    linear-gradient(180deg, #f8f1e6 0%, #ede2d0 100%);
+  padding: 1.25rem 1rem 1rem;
+}
+
+.xinxam-tube-stage svg {
+  height: 185px;
+  width: auto;
+}
+
+.xinxam-tube-caption {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 35%, var(--ui-line));
+  background: rgba(255, 251, 245, 0.86);
+  backdrop-filter: blur(6px);
+  padding: 0.24rem 0.72rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #4a3525;
+  white-space: nowrap;
+}
+
+/* 5. NGUYÊN TẮC BƯỚC 2 & THẺ KẾT QUẢ BƯỚC 3 */
+.xinxam-principle-card {
+  border-radius: 18px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1.15rem 1.25rem;
+  text-align: left;
+}
+
+.xinxam-sacred-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 44%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 14px 36px -20px rgba(32, 18, 11, 0.24);
+  padding: clamp(1.25rem, 2.8vw, 1.85rem);
+  text-align: center;
+}
+
+.xinxam-ai-invite-card {
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-surface));
+  padding: 1.25rem;
+}
+
+.xinxam-keo-bridge {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 26%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-surface));
+  padding: 0.9rem 1rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.xinxam-keo-bridge:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+}
+
+/* 6. ĐỒNG BỘ DARK MODE */
+.dark .xinxam-step-pill--done {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.38);
+  background: rgba(6, 78, 59, 0.28);
+}
+
+.dark .xinxam-panel,
+.dark .xinxam-companion-card,
+.dark .xinxam-principle-card,
+.dark .xinxam-sacred-card {
+  border-color: rgba(140, 108, 92, 0.45);
+}
+
+.dark .xinxam-topic-card--active {
+  border-color: rgba(235, 194, 118, 0.68);
+  background: rgba(143, 32, 43, 0.32);
+  color: #fde68a;
+}
+
+.dark .xinxam-topic-card--active .xinxam-topic-icon {
+  background: rgba(235, 194, 118, 0.16);
+  color: #fde68a;
+}
+
+.dark .xinxam-tube-stage {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(217, 165, 71, 0.24) 0%, rgba(143, 32, 43, 0.16) 46%, rgba(16, 12, 10, 0.85) 100%),
+    linear-gradient(180deg, #211813 0%, #150f0c 100%);
+}
+
+.dark .xinxam-tube-caption {
+  background: rgba(18, 12, 8, 0.72);
+  border-color: rgba(235, 194, 118, 0.32);
+  color: #fde68a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xinxam-topic-skeleton {
+    animation: none;
+  }
+
+  .xinxam-textarea,
+  .xinxam-topic-card,
+  .xinxam-topic-icon,
+  .xinxam-keo-bridge {
+    transition: none;
+  }
+}

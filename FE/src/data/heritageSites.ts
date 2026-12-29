@@ -76,12 +76,13 @@ export const HERITAGE_SITES: HeritageSite[] = sourceRecords.map((record) => ({
 const normalizeProvince = (value: string) => value
   .normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "")
-  .replace(/[Đđ]/g, "d")
+  .replace(/[ĐđÐð]/g, "d")
   .replace(/[^a-z0-9]/gi, "")
   .toLowerCase();
 
 const MAP_NAME_ALIASES: Record<string, string> = {
-  "TP. Hồ Chí Minh": "Hồ Chí Minh city",
+  "TP. Hồ Chí Minh": "TP. Hồ Chí Minh",
+  "Thành phố Hồ Chí Minh": "TP. Hồ Chí Minh",
 };
 
 const mapProvinceNames = [

@@ -1,376 +1,183 @@
 /* ==========================================================================
-   TIN LẮM TÂM LINH — EXPERIENCE SCREEN 10/10 STYLES
-   Vườn Trải Nghiệm Tâm An — Thẻ Bài Di Sản & Không Gian Thực Hành Đa Giác Quan
+   TIN LẮM TÂM LINH — TRANG TRẢI NGHIỆM (ĐỒNG BỘ DESIGN SYSTEM MÀN 1)
    ========================================================================== */
 
-/* 1. DẤU TRIỆN SON "NGHIỆM" (驗) & TIÊU ĐỀ */
-.experience-seal-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #8b1e28 0%, #68131b 100%);
-  border: 1.5px solid rgba(245, 195, 110, 0.7);
-  box-shadow: 0 3px 10px rgba(139, 30, 40, 0.32);
-  color: #fde8c4;
-  font-family: "Noto Serif", Georgia, serif;
-  font-weight: 700;
-  font-size: 16px;
-  line-height: 1;
-  margin-right: 12px;
-  vertical-align: middle;
-  user-select: none;
-}
-
-/* Triệt tiêu hoàn toàn viền focus outline đỏ bao quanh tiêu đề */
-h1.experience-page-title,
-.experience-page-title,
-.experience-page-title:focus,
-.experience-page-title:focus-visible,
-.experience-page-title:active {
-  outline: none !important;
-  box-shadow: none !important;
-  border: none !important;
-}
-
-/* 2. THẺ BÀI TRẢI NGHIỆM GẤM LỤA (EXPERIENCE CARDS) */
-.experience-card {
+.exp-card {
   position: relative;
-  isolation: isolate;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  border-radius: 20px;
-  border: 1px solid rgba(215, 185, 150, 0.45);
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(255, 253, 248, 0.98) 0%,
-    rgba(252, 245, 234, 0.92) 100%
-  );
-  box-shadow:
-    0 4px 18px rgba(45, 25, 15, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
   overflow: hidden;
-  transition: all 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
 }
 
-.experience-card:hover {
-  transform: translateY(-5px);
-  border-color: rgba(185, 135, 75, 0.8);
-  box-shadow:
-    0 12px 30px rgba(60, 30, 15, 0.1),
-    0 0 16px rgba(217, 155, 65, 0.18);
+.exp-card:hover {
+  border-color: color-mix(in srgb, var(--ui-gold) 58%, var(--ui-line));
+  box-shadow: 0 12px 28px -18px rgba(45, 25, 15, 0.24);
 }
 
-/* Nẹp chỉ vàng đồng trên đỉnh thẻ */
-.experience-card-golden-rim {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3.5px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(215, 175, 75, 0.4) 15%,
-    rgba(235, 195, 105, 1) 50%,
-    rgba(215, 175, 75, 0.4) 85%,
-    transparent 100%
-  );
-  box-shadow: 0 1px 6px rgba(212, 175, 55, 0.4);
-  z-index: 10;
-}
-
-/* Họa tiết hoa văn góc thẻ */
-.experience-card-corner {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  color: rgba(195, 155, 110, 0.35);
-  pointer-events: none;
-  transition: color 220ms ease;
-  z-index: 10;
-}
-
-.experience-card:hover .experience-card-corner {
-  color: rgba(185, 125, 55, 0.75);
-}
-
-.experience-card-corner--tl { top: 6px; left: 6px; }
-.experience-card-corner--br { bottom: 6px; right: 6px; transform: rotate(180deg); }
-
-/* Khung ảnh đại diện chân thực */
-.experience-card-image-box {
+.exp-card__media {
   position: relative;
   width: 100%;
-  height: 165px;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: #140d0a;
+  background-color: var(--ui-surface-soft);
 }
 
-.experience-card-img {
+.exp-card__img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
-  display: block;
+  transition: transform 480ms ease;
 }
 
-.experience-card:hover .experience-card-img {
-  transform: scale(1.06);
+.exp-card:hover .exp-card__img {
+  transform: scale(1.035);
 }
 
-.experience-card-badge {
-  position: absolute;
-  top: 12px;
-  right: 12px;
+.exp-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 1.25rem;
+}
+
+.exp-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.exp-card__icon {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+  color: var(--ui-accent);
+}
+
+.exp-card__title {
+  margin: 0;
+  font-family: var(--font-display, "Fraunces", "Noto Serif", serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--ui-ink);
+}
+
+.exp-card__desc {
+  margin: 0.55rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--ui-muted);
+}
+
+.exp-card__saved {
+  margin: 0.7rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ui-accent);
+}
+
+.exp-ai-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  background: rgba(20, 14, 12, 0.75);
+  gap: 0.3rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 42%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-gold-soft) 72%, var(--ui-surface));
+  padding: 0.2rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #7c4d08;
+}
+
+.dark .exp-ai-chip {
+  border-color: rgba(235, 194, 118, 0.42);
+  background: rgba(217, 155, 65, 0.16);
+  color: #fde68a;
+}
+
+.exp-status-pill {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(223, 189, 125, 0.35);
-  color: #fde8c4;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  z-index: 5;
 }
 
-/* Khối nội dung thẻ bài */
-.experience-card-body {
-  padding: 20px 22px 18px;
-  display: flex;
-  flex-direction: column;
-  flex-grow: 1;
-  justify-content: space-between;
+.exp-status-pill--ready {
+  border: 1px solid rgba(110, 231, 183, 0.45);
+  background: rgba(12, 46, 35, 0.8);
+  color: #d1fae5;
 }
 
-.experience-card-icon-wrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: rgba(139, 30, 40, 0.08);
-  border: 1px solid rgba(139, 30, 40, 0.16);
-  color: #8b1e28;
-  margin-bottom: 12px;
-  transition: all 240ms ease;
+.exp-status-pill--pending {
+  border: 1px solid rgba(253, 224, 71, 0.4);
+  background: rgba(38, 28, 12, 0.82);
+  color: #fef3c7;
 }
 
-.experience-card:hover .experience-card-icon-wrap {
-  background: #8b1e28;
-  color: #fff6eb;
-  border-color: #8b1e28;
-  transform: scale(1.05);
+.exp-featured-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
 }
 
-.experience-card-title {
-  font-family: "Fraunces", "Noto Serif", Georgia, serif;
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--ui-ink, #24140b);
-  letter-spacing: -0.015em;
-  line-height: 1.25;
-  margin: 0 0 8px;
-  transition: color 200ms ease;
+@media (min-width: 1024px) {
+  .exp-featured-card {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
 }
 
-.experience-card:hover .experience-card-title {
-  color: #8b1e28;
-}
-
-.experience-card-desc {
-  font-size: 13.5px;
-  color: var(--ui-muted, #624b3c);
-  line-height: 1.55;
-  margin: 0 0 16px;
-}
-
-/* Nút mở trải nghiệm mạ viền đồng */
-.experience-card-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
+.exp-featured-card__media {
+  position: relative;
   width: 100%;
-  height: 42px;
-  padding: 0 16px;
-  border-radius: 11px;
-  border: 1px solid rgba(185, 145, 95, 0.4);
-  background: rgba(255, 252, 247, 0.8);
-  color: #8b1e28;
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 220ms ease;
-  margin-top: auto;
-}
-
-.experience-card-btn:hover {
-  background: #ffffff;
-  border-color: #8b1e28;
-  box-shadow: 0 3px 12px rgba(139, 30, 40, 0.12);
-  transform: translateY(-1px);
-}
-
-/* 3. BANNER CẦU NỐI VĂN HÓA (BOTTOM CULTURE BRIDGE) */
-.experience-culture-bridge {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  border-radius: 22px;
-  border: 1px solid rgba(215, 185, 140, 0.5);
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(255, 252, 246, 0.98) 0%,
-    rgba(250, 243, 230, 0.92) 100%
-  );
-  box-shadow: 0 6px 26px rgba(45, 25, 15, 0.05);
-  padding: clamp(1.75rem, 4vw, 2.5rem);
+  aspect-ratio: 16 / 10;
   overflow: hidden;
+  background-color: var(--ui-surface-soft);
 }
 
-.experience-bridge-rim {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3.5px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(215, 175, 75, 0.4) 15%,
-    rgba(235, 195, 105, 1) 50%,
-    rgba(215, 175, 75, 0.4) 85%,
-    transparent 100%
-  );
+@media (min-width: 1024px) {
+  .exp-featured-card__media {
+    aspect-ratio: auto;
+    min-height: 260px;
+  }
 }
 
-.experience-primary-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: 48px;
-  padding: 0 28px;
-  overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid rgba(135, 28, 20, 0.95);
-  background:
-    radial-gradient(120% 140% at 50% 0%, rgba(255, 140, 110, 0.25), transparent 55%),
-    linear-gradient(180deg, #b3342a 0%, #9a2219 55%, #841812 100%);
-  box-shadow:
-    0 4px 16px rgba(130, 30, 20, 0.3),
-    inset 0 1px 0 rgba(255, 215, 180, 0.35);
-  color: #fff6ed;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 200ms ease;
-  white-space: nowrap;
+.exp-featured-card__media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
 }
 
-.experience-primary-btn:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 6px 22px rgba(130, 30, 20, 0.42);
-  transform: translateY(-1px);
+.dark .exp-card,
+.dark .exp-featured-card {
+  border-color: rgba(120, 88, 92, 0.48);
 }
 
-.experience-btn-sheen {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-  pointer-events: none;
-  transform: translateX(-110%);
-  transition: transform 700ms ease;
-}
-
-.experience-primary-btn:hover .experience-btn-sheen {
-  transform: translateX(110%);
-}
-
-/* ==========================================================================
-   DARK MODE ADAPTATIONS
-   ========================================================================== */
-.dark .experience-card {
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(38, 29, 32, 0.98) 0%,
-    rgba(28, 22, 24, 0.92) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.55);
-  box-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.dark .experience-card:hover {
-  border-color: rgba(223, 189, 125, 0.6);
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.5),
-    0 0 18px rgba(223, 189, 125, 0.15);
-}
-
-.dark .experience-card-corner {
-  color: rgba(223, 189, 125, 0.35);
-}
-
-.dark .experience-card:hover .experience-card-corner {
-  color: rgba(223, 189, 125, 0.8);
-}
-
-.dark .experience-card-title {
-  color: #f7f0e9;
-}
-
-.dark .experience-card:hover .experience-card-title {
-  color: #f18a83;
-}
-
-.dark .experience-card-desc {
-  color: #d3c7be;
-}
-
-.dark .experience-card-icon-wrap {
-  background: rgba(241, 138, 131, 0.12);
-  border-color: rgba(241, 138, 131, 0.25);
-  color: #f18a83;
-}
-
-.dark .experience-card:hover .experience-card-icon-wrap {
-  background: #f18a83;
-  color: #24140b;
-}
-
-.dark .experience-card-btn {
-  background: rgba(45, 36, 38, 0.85);
-  border-color: rgba(95, 65, 70, 0.7);
-  color: #dfbd7d;
-}
-
-.dark .experience-card-btn:hover {
-  background: rgba(55, 42, 45, 0.95);
-  border-color: #f18a83;
-  color: #f18a83;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-}
-
-.dark .experience-culture-bridge {
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(38, 29, 32, 0.98) 0%,
-    rgba(28, 22, 24, 0.92) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.4);
+.dark .exp-card:hover {
+  border-color: rgba(223, 189, 125, 0.55);
+  box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.55);
 }

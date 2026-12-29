@@ -136,3 +136,20 @@ test("ritual admin listing includes category so its card does not reuse the occa
   await repository.listRituals({ page: 1 });
   assert.equal(listArgs.select.category, true);
 });
+
+test("prayer admin listing selects schema-backed editorial_metadata instead of content_provenance", async (context) => {
+  const prisma = require("../src/config/prisma");
+  const repository = require("../src/repositories/admin.repository");
+  const original = prisma.prayers;
+  let listArgs;
+  prisma.prayers = {
+    findMany: async (args) => { listArgs = args; return []; },
+    count: async () => 0,
+    groupBy: async () => [],
+  };
+  context.after(() => { prisma.prayers = original; });
+
+  await repository.listPrayers({ page: 1 });
+  assert.equal(listArgs.select.editorial_metadata, true);
+  assert.equal("content_provenance" in listArgs.select, false);
+});

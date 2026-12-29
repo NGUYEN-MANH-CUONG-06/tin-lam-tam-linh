@@ -23,6 +23,7 @@ import { Badge } from "../components/ui/badge";
 import { Card } from "../components/ui/card";
 import type { MoodKey, MoodContextKey, SignalData } from "../data/moodTypes";
 import { SavedItemActions } from "../components/SavedItemActions";
+import { SavedReadingList } from "../components/SavedReadingList";
 import { AppDialog } from "../components/AppDialog";
 
 export interface SavedSignalItem {
@@ -85,6 +86,8 @@ interface AccountScreenProps {
   onGoToWish: () => void;
   onGoToMood: () => void;
   onGoToHome: () => void;
+  onOpenCultureArticle?: (id: string) => void;
+  onOpenRitualDetail?: (id: string) => void;
 }
 
 const normalizeSearchText = (value: string): string =>
@@ -126,6 +129,8 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   onGoToWish,
   onGoToMood,
   onGoToHome,
+  onOpenCultureArticle,
+  onOpenRitualDetail,
 }) => {
   // 3 Primary Tabs
   const [activeTab, setActiveTab] = useState<
@@ -1140,6 +1145,12 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
       {/* =========================================================================
           MODAL 3: MỞ THẺ XĂM CHI TIẾT
          ========================================================================= */}
+      <SavedReadingList
+        email={currentUser?.email}
+        onOpenCulture={onOpenCultureArticle}
+        onOpenRitual={onOpenRitualDetail}
+      />
+
       {openedXam && (
         <AppDialog
           labelledBy="saved-xam-title"

@@ -1,42 +1,61 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowRight,
-  Compass,
-  Flower2,
+  BookOpen,
+  Coins,
+  Crown,
   Heart,
   Landmark,
   PenLine,
   ScrollText,
   Sparkles,
+  SunMoon,
   Wind,
-  BookOpen,
-  Sparkle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { apiRequest, getSessionGeneration, isSessionCurrent } from "../lib/api";
+import {
+  loadXinXamAvailability,
+  type XinXamAvailability,
+} from "../data/reflectionService";
+import {
+  formatPersonalSavedHint,
+  formatXamAvailabilityBadge,
+  type XamStatusBadge,
+} from "../data/experienceHomeData";
+import type { Status as MembershipStatus } from "../components/MembershipCheckout";
 import { UnverifiedImage } from "../components/UnverifiedImage";
-import "../styles/ExperienceScreen.css";
 import { Sanh3DGatewayBanner } from "../components/Sanh3DGatewayBanner";
+import "../styles/ExperienceScreen.css";
 
 interface ExperienceScreenProps {
+  accountId?: string;
+  savedWishCount?: number;
+  savedXamCount?: number;
   onGoToXinXam: () => void;
   onGoToWish: () => void;
   onGoToZen: () => void;
   onGoToGratitude: () => void;
   onGoToXinKeo: () => void;
+  onGoToHoroscope?: () => void;
   onGoToAstrology: () => void;
   onGoToAncestorAltar: () => void;
+  onGoToMembership?: () => void;
   onGoToCulture: () => void;
 }
 
-interface ExperienceItem {
+interface ExperienceCardItem {
   id: string;
   title: string;
   description: string;
-  label: string;
+  buttonLabel: string;
   icon: LucideIcon;
   image: string;
-  badge: string;
-  tag: string;
+  objectPosition: string;
+  verifiedRegistry: boolean;
+  aiSupported?: boolean;
+  statusBadge?: XamStatusBadge | null;
+  savedHint?: string | null;
   onClick: () => void;
 }
 
@@ -44,261 +63,293 @@ interface ExperienceGroup {
   id: string;
   title: string;
   description: string;
-  items: ExperienceItem[];
+  items: ExperienceCardItem[];
 }
 
 export const ExperienceScreen: React.FC<ExperienceScreenProps> = ({
+  accountId,
+  savedWishCount = 0,
+  savedXamCount = 0,
   onGoToXinXam,
   onGoToWish,
   onGoToZen,
   onGoToGratitude,
   onGoToXinKeo,
+  onGoToHoroscope,
   onGoToAstrology,
   onGoToAncestorAltar,
+  onGoToMembership,
   onGoToCulture,
 }) => {
+  const [xamAvailability, setXamAvailability] = useState<XinXamAvailability | null>(null);
+  const [membershipStatus, setMembershipStatus] = useState<MembershipStatus | null>(null);
+
+  // Kiểm tra trạng thái kho Xin xăm thực tế từ BE
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    void loadXinXamAvailability("Toàn quốc", "Bình an", { signal: controller.signal })
+      .then((res) => {
+        if (active) setXamAvailability(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
+
+  // Nạp trạng thái Hội viên & lượt AI còn lại cho thành viên đã đăng nhập
+  useEffect(() => {
+    setMembershipStatus(null);
+    if (!accountId) return;
+
+    let active = true;
+    const generation = getSessionGeneration();
+    const fetchStatus = () => {
+      void apiRequest<MembershipStatus>("/membership/status", { method: "GET" })
+        .then((status) => {
+          if (active && isSessionCurrent(generation)) {
+            setMembershipStatus(status);
+          }
+        })
+        .catch(() => {});
+    };
+
+    fetchStatus();
+    window.addEventListener("tltl:commerce-updated", fetchStatus);
+    return () => {
+      active = false;
+      window.removeEventListener("tltl:commerce-updated", fetchStatus);
+    };
+  }, [accountId]);
+
+  const xamBadge = formatXamAvailabilityBadge(xamAvailability);
+  const wishSavedHint = accountId ? formatPersonalSavedHint("wish", savedWishCount) : null;
+  const xamSavedHint = accountId ? formatPersonalSavedHint("xam", savedXamCount) : null;
+
+  const hasActiveMembership = Boolean(membershipStatus?.subscription);
+  const aiRemaining = membershipStatus?.aiUsage?.successfulRemaining;
+  const aiLimit = membershipStatus?.aiUsage?.successfulLimit;
+
   const groups: ExperienceGroup[] = [
     {
       id: "quiet-moments",
-      title: "Một khoảng nghỉ cho mình",
+      title: "Tĩnh tâm & Nguyện ước",
       description:
-        "Thực hành tĩnh tâm nhẹ nhàng, tìm lại điểm tựa an lành giữa nhịp sống bận rộn.",
+        "Những khoảng dừng nhẹ nhàng để thở chậm, lắng nghe bản thân và gửi gắm điều lành.",
       items: [
         {
           id: "zen",
           title: "Thiền ngắn an tịnh",
           description:
-            "Dành vài phút chú ý đến hơi thở trong không gian yên tĩnh với âm thanh tổng hợp tùy chọn.",
-          label: "Mở phiên thiền",
+            "Ngồi yên vài phút theo nhịp hơi thở và tiếng chuông xoay dịu nhẹ để thả lỏng thân tâm.",
+          buttonLabel: "Mở phiên thiền",
           icon: Wind,
           image: "/images/zen_meditation.jpg",
-          badge: "Tĩnh tâm 3 phút",
-          tag: "Chuông xoay · Hơi thở",
+          objectPosition: "50% 50%",
+          verifiedRegistry: true,
           onClick: onGoToZen,
         },
         {
           id: "wish",
           title: "Lời nguyện hoa đăng",
           description:
-            "Viết điều bạn mong mỏi và chọn lưu vào nhật ký; thao tác buông bỏ được thể hiện bằng một hiệu ứng biểu tượng.",
-          label: "Viết lời nguyện",
+            "Viết điều bạn gửi gắm lên giấy dó, thả hoa đăng nhẹ lòng và giữ lại trong nhật ký riêng.",
+          buttonLabel: "Viết lời nguyện",
           icon: PenLine,
-          image: "/images/do_paper_still_life.jpg",
-          badge: "Lời nguyện",
-          tag: "Giấy dó · Nguyện ước",
+          image: "/images/experience-hoa-dang.jpg",
+          objectPosition: "50% 50%",
+          verifiedRegistry: false,
+          savedHint: wishSavedHint,
           onClick: onGoToWish,
         },
         {
           id: "gratitude",
           title: "Một lời biết ơn",
           description:
-            "Gửi gắm lời tri ân chân thành tới bậc sinh thành, người đồng hành hoặc điều nhỏ bé bạn trân quý.",
-          label: "Gửi lời tri ân",
+            "Dành một khoảnh khắc tri ân gia đình, người đồng hành hoặc những điều bình dị hôm nay.",
+          buttonLabel: "Gửi lời tri ân",
           icon: Heart,
           image: "/images/tea_bowl.jpg",
-          badge: "Nuôi dưỡng tâm từ",
-          tag: "Tri ân · Chân thành",
+          objectPosition: "50% 55%",
+          verifiedRegistry: true,
           onClick: onGoToGratitude,
         },
       ],
     },
     {
       id: "cultural-reflection",
-      title: "Chiêm nghiệm qua văn hóa",
+      title: "Chiêm nghiệm dân gian & AI",
       description:
-        "Tiếp cận những phong tục và biểu tượng dân gian như một lời gợi mở để tự soi chiếu lòng mình.",
+        "Tiếp cận phong tục gieo quẻ cổ truyền như một góc nhìn gợi mở để tự soi chiếu.",
       items: [
         {
           id: "xinxam",
           title: "Xin xăm văn hóa truyền thống",
           description:
-            "Trải nghiệm gieo quẻ xăm mang tính chiêm nghiệm văn hóa, hiển thị các thẻ đã được biên tập và thẩm định.",
-          label: "Bắt đầu xin xăm",
+            "Gieo một quẻ xăm theo chủ đề bạn quan tâm kèm góc nhìn chiêm nghiệm dễ hiểu.",
+          buttonLabel: "Bắt đầu xin xăm",
           icon: ScrollText,
           image: "/images/temple_bac_bo.jpg",
-          badge: "Phổ biến nhất",
-          tag: "Chiêm nghiệm văn hóa",
+          objectPosition: "50% 45%",
+          verifiedRegistry: true,
+          aiSupported: true,
+          statusBadge: xamBadge,
+          savedHint: xamSavedHint,
           onClick: onGoToXinXam,
         },
         {
           id: "xinkeo",
           title: "Xin keo âm dương",
           description:
-            "Trải nghiệm phong tục gieo quẻ keo dân gian cổ xưa, chiêm nghiệm sự thuận hòa của nhân duyên.",
-          label: "Trải nghiệm gieo keo",
-          icon: Compass,
-          image: "/images/pottery_artisan.jpg",
-          badge: "Dân gian cổ phong",
-          tag: "Quẻ keo Âm Dương",
+            "Thử phong tục gieo đôi keo dân gian để đón nhận một gợi ý mới cho điều đang phân vân.",
+          buttonLabel: "Trải nghiệm gieo keo",
+          icon: Coins,
+          image: "/images/experience-xin-keo.jpg",
+          objectPosition: "50% 50%",
+          verifiedRegistry: false,
+          aiSupported: true,
           onClick: onGoToXinKeo,
         },
-      ],
-    },
-    {
-      id: "spaces-and-symbols",
-      title: "Không gian và biểu tượng cội nguồn",
-      description:
-        "Dạo bước qua không gian tâm linh số kết nối đạo lý uống nước nhớ nguồn và triết học phương Đông.",
-      items: [
         {
-          id: "sanctuary",
-          title: "Không gian gia tiên & Tưởng niệm",
+          id: "horoscope",
+          title: "Chiêm nghiệm theo năm",
           description:
-            "Thắp nén nhang lòng, dâng trà nước tri ân ông bà tổ tiên và những người thân yêu đã đi xa.",
-          label: "Vào không gian gia tiên",
-          icon: Landmark,
-          image: "/images/ancestor_portrait.jpg",
-          badge: "Cội nguồn gia tiên",
-          tag: "Lòng hiếu kính · Ký ức",
-          onClick: onGoToAncestorAltar,
-        },
-        {
-          id: "astrology",
-          title: "Tư liệu biểu tượng ngày sinh",
-          description:
-            "Tính năng này sẽ mở sau khi phương pháp và nội dung được hoàn thiện.",
-          label: "Xem trạng thái tính năng",
-          icon: Sparkles,
+            "Nhìn lại nhịp sống năm hiện tại qua lăng kính văn hóa và gợi ý thực hành cá nhân hóa.",
+          buttonLabel: "Mở chiêm nghiệm năm",
+          icon: SunMoon,
           image: "/images/hue_trung_bo.jpg",
-          badge: "Can chi & Ngũ hành",
-          tag: "Lịch âm · Minh triết xưa",
-          onClick: onGoToAstrology,
+          objectPosition: "50% 40%",
+          verifiedRegistry: true,
+          aiSupported: true,
+          onClick: onGoToHoroscope || onGoToAstrology,
         },
       ],
     },
   ];
 
   return (
-    <div className="screen-shell relative overflow-hidden">
-      {/* Vầng sáng nền mang sắc ấm mỹ học truyền thống */}
-      <div
-        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[42rem] sm:w-[56rem] h-[28rem] rounded-full bg-gradient-to-b from-accent/10 via-gold/5 to-transparent blur-3xl"
-        aria-hidden="true"
-      />
-
-      <main className="page-container max-w-6xl relative z-10 py-6 sm:py-10">
-        {/* ========================================================= */}
-        {/* 1. HEADER KHÁM PHÁ TRẢI NGHIỆM & TRIỆN SON "NGHIỆM" (驗)   */}
-        {/* ========================================================= */}
-        <header className="mb-10 sm:mb-14 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-accent/8 border border-accent/20 text-accent font-medium text-xs sm:text-sm tracking-wide shadow-xs backdrop-blur-xs mb-4">
-            <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
-            <span>Không gian thực hành số · Điểm tựa tĩnh tại</span>
+    <div className="screen-shell">
+      <main className="page-container max-w-6xl py-6 sm:py-8 space-y-8 sm:space-y-10">
+        {/* 1. HEADER GỌN SANG, ĐỒNG BỘ MÀN 1 */}
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+          <div className="max-w-2xl">
+            <h1
+              tabIndex={-1}
+              className="font-display text-3xl sm:text-4xl font-semibold text-ink tracking-tight outline-none"
+            >
+              Không gian trải nghiệm
+            </h1>
+            <p className="mt-2 text-sm sm:text-base text-muted leading-relaxed">
+              Chọn một khoảng lặng, một nghi thức quen thuộc hoặc góc chiêm nghiệm AI phù hợp với cảm xúc của bạn hôm nay.
+            </p>
           </div>
 
-          <h1
-            tabIndex={-1}
-            className="experience-page-title font-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-ink leading-tight tracking-tight mb-3 outline-none focus:outline-none focus-visible:outline-none focus:ring-0 border-0"
-          >
-            <span className="experience-seal-badge" title="Dấu triện Nghiệm (Chiêm nghiệm thực hành)">
-              驗
-            </span>
-            <span>Khám phá không gian trải nghiệm</span>
-          </h1>
-
-          <p className="text-base sm:text-lg text-muted leading-relaxed">
-            Một khoảng dừng an yên, một lời nguyện riêng hay dạo bước qua những
-            nghi thức cổ phong. Bạn hoàn toàn tự do lựa chọn
-            theo cảm xúc của mình.
-          </p>
-
-          {/* Dải phân cách hoa văn cổ phong */}
-          <div className="flex items-center gap-3 my-4" aria-hidden="true">
-            <div className="h-px w-14 bg-gradient-to-r from-transparent to-accent/40" />
-            <div className="w-1.5 h-1.5 rotate-45 bg-accent/70" />
-            <div className="h-px w-28 bg-accent/30" />
-            <div className="w-1.5 h-1.5 rotate-45 bg-accent/70" />
-            <div className="h-px w-14 bg-gradient-to-l from-transparent to-accent/40" />
-          </div>
+          {membershipStatus && (
+            <button
+              type="button"
+              onClick={onGoToMembership}
+              className={`tltl-plan-pill shrink-0 ${hasActiveMembership ? "tltl-plan-pill--member" : ""}`}
+            >
+              <Crown className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span>
+                {hasActiveMembership ? "Hội viên" : "Miễn phí"}
+                {typeof aiRemaining === "number" && typeof aiLimit === "number"
+                  ? ` · còn ${aiRemaining}/${aiLimit} lượt AI`
+                  : ""}
+              </span>
+            </button>
+          )}
         </header>
 
-        <Sanh3DGatewayBanner className="mb-12 sm:mb-14" />
+        {/* 2. BANNER SẢNH CHÙA 3D (CHIA 2 CỘT, KHÔNG CẮT NÓC MÁI ĐAO) */}
+        <Sanh3DGatewayBanner />
 
-        {/* ========================================================= */}
-        {/* 2. CÁC NHÓM TRẢI NGHIỆM THỰC HÀNH 10/10                  */}
-        {/* ========================================================= */}
-        <div className="space-y-12 sm:space-y-16">
+        {/* 3. HAI NHÓM TRẢI NGHIỆM CÂN ĐỐI 3 CỘT */}
+        <div className="space-y-10 sm:space-y-12">
           {groups.map((group) => (
             <section key={group.id} aria-labelledby={`${group.id}-title`}>
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
-                <div>
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent mb-1.5">
-                    <Flower2 className="w-3.5 h-3.5" />
-                    <span>Không gian chủ đề</span>
-                  </div>
-                  <h2
-                    id={`${group.id}-title`}
-                    className="font-display text-2xl sm:text-3xl font-semibold text-ink tracking-tight"
-                  >
-                    {group.title}
-                  </h2>
-                </div>
-
-                <p className="text-sm sm:text-base text-muted max-w-xl">
+              <div className="mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <h2
+                  id={`${group.id}-title`}
+                  className="font-display text-xl sm:text-2xl font-semibold text-ink"
+                >
+                  {group.title}
+                </h2>
+                <p className="text-sm text-muted max-w-xl">
                   {group.description}
                 </p>
               </div>
 
-              <div
-                className={[
-                  "grid grid-cols-1 sm:grid-cols-2 gap-6",
-                  group.items.length === 3 ? "lg:grid-cols-3" : "",
-                ].join(" ")}
-              >
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
-
                   return (
-                    <article key={item.id} className="experience-card group">
-                      <div className="experience-card-golden-rim" />
-                      <CornerOrnament className="experience-card-corner experience-card-corner--tl" />
-                      <CornerOrnament className="experience-card-corner experience-card-corner--br" />
+                    <article key={item.id} className="exp-card">
+                      <div className="exp-card__media">
+                        {item.verifiedRegistry ? (
+                          <UnverifiedImage
+                            src={item.image}
+                            alt={item.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="exp-card__img"
+                            style={{ objectPosition: item.objectPosition }}
+                          />
+                        ) : (
+                          <img
+                            src={item.image}
+                            alt={item.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="exp-card__img"
+                            style={{ objectPosition: item.objectPosition }}
+                          />
+                        )}
 
-                      {/* Khung ảnh đại diện chân thực */}
-                      <div className="experience-card-image-box">
-                        <UnverifiedImage
-                          src={item.image}
-                          alt={item.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="experience-card-img"
-                        />
-                        <span className="experience-card-badge">
-                          <Sparkle className="w-3 h-3 text-gold" />
-                          <span>{item.badge}</span>
-                        </span>
+                        {item.statusBadge && (
+                          <span
+                            className={`exp-status-pill ${
+                              item.statusBadge.tone === "ready"
+                                ? "exp-status-pill--ready"
+                                : "exp-status-pill--pending"
+                            }`}
+                          >
+                            {item.statusBadge.label}
+                          </span>
+                        )}
                       </div>
 
-                      {/* Nội dung chi tiết */}
-                      <div className="experience-card-body">
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <div className="experience-card-icon-wrap">
-                              <Icon className="w-5 h-5" />
-                            </div>
-                            <span className="text-[11px] font-medium text-muted bg-surface-soft px-2.5 py-1 rounded-md border border-line/60">
-                              {item.tag}
+                      <div className="exp-card__body">
+                        <div className="exp-card__meta">
+                          <span className="exp-card__icon" aria-hidden="true">
+                            <Icon className="h-4 w-4" strokeWidth={1.8} />
+                          </span>
+                          {item.aiSupported && (
+                            <span className="exp-ai-chip">
+                              <Sparkles className="h-3 w-3" aria-hidden="true" />
+                              <span>Có luận giải AI</span>
                             </span>
-                          </div>
-
-                          <h3 className="experience-card-title">
-                            {item.title}
-                          </h3>
-
-                          <p className="experience-card-desc">
-                            {item.description}
-                          </p>
+                          )}
                         </div>
 
-                        {/* Nút mở trải nghiệm */}
-                        <button
-                          type="button"
-                          onClick={item.onClick}
-                          className="experience-card-btn group/btn"
-                        >
-                          <span>{item.label}</span>
-                          <ArrowRight className="w-4 h-4 text-accent transition-transform duration-300 group-hover/btn:translate-x-1" />
-                        </button>
+                        <h3 className="exp-card__title">{item.title}</h3>
+                        <p className="exp-card__desc">{item.description}</p>
+                        {item.savedHint && (
+                          <p className="exp-card__saved">{item.savedHint}</p>
+                        )}
+
+                        <div className="mt-auto pt-5">
+                          <button
+                            type="button"
+                            onClick={item.onClick}
+                            className="tltl-btn-secondary w-full justify-between"
+                          >
+                            <span>{item.buttonLabel}</span>
+                            <ArrowRight className="h-4 w-4 text-accent" aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
                     </article>
                   );
@@ -306,73 +357,99 @@ export const ExperienceScreen: React.FC<ExperienceScreenProps> = ({
               </div>
             </section>
           ))}
-        </div>
 
-        {/* ========================================================= */}
-        {/* 3. BANNER CẦU NỐI VĂN HÓA (BOTTOM CULTURE BRIDGE)         */}
-        {/* ========================================================= */}
-        <section
-          aria-labelledby="experience-culture-title"
-          className="mt-14 sm:mt-20 experience-culture-bridge"
-        >
-          <div className="experience-bridge-rim" />
+          {/* 4. CỘI NGUỒN & TƯỞNG NHỚ — THẺ NỔI BẬT TOÀN CHIỀU RỘNG */}
+          <section aria-labelledby="ancestors-group-title">
+            <div className="mb-5">
+              <h2
+                id="ancestors-group-title"
+                className="font-display text-xl sm:text-2xl font-semibold text-ink"
+              >
+                Cội nguồn &amp; Tưởng nhớ
+              </h2>
+            </div>
 
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-            <div className="max-w-2xl">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent mb-2">
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>Kho tàng cội nguồn</span>
+            <article className="exp-featured-card">
+              <div className="exp-featured-card__media">
+                <UnverifiedImage
+                  src="/images/ritual_ram.jpg"
+                  alt="Không gian bàn thờ gia tiên ấm cúng với hoa sen và khói trầm"
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover"
+                  style={{ objectPosition: "50% 45%" }}
+                />
               </div>
 
+              <div className="flex flex-col justify-center p-6 sm:p-8">
+                <span className="exp-card__icon mb-3" aria-hidden="true">
+                  <Landmark className="h-4 w-4" strokeWidth={1.8} />
+                </span>
+                <h3 className="font-display text-2xl font-semibold text-ink leading-snug">
+                  Không gian gia tiên &amp; Tưởng niệm
+                </h3>
+                <p className="mt-2.5 max-w-xl text-sm sm:text-base text-muted leading-relaxed">
+                  Thắp nén nhang lòng, dâng trà nước và quản lý lịch giỗ gia tiên theo đúng
+                  âm lịch Việt Nam trong một không gian trang nghiêm, riêng tư.
+                </p>
+
+                <div className="mt-6 flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={onGoToAncestorAltar}
+                    className="tltl-btn-primary"
+                  >
+                    <span>Vào không gian gia tiên</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onGoToAstrology}
+                    className="tltl-btn-ghost"
+                  >
+                    <span>Nguyên tắc biểu tượng ngày sinh</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </article>
+          </section>
+        </div>
+
+        {/* 5. CẦU NỐI SANG VĂN HÓA (THỐNG NHẤT .tltl-cta-band) */}
+        <section aria-labelledby="experience-culture-title" className="tltl-cta-band">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="max-w-2xl">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent mb-1.5">
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Kho tư liệu văn hóa</span>
+              </p>
               <h2
                 id="experience-culture-title"
-                className="font-display text-2xl sm:text-3xl font-semibold text-ink leading-snug mb-2"
+                className="font-display text-xl sm:text-2xl font-semibold text-ink leading-snug"
               >
-                Muốn hiểu thêm câu chuyện phía sau mỗi nghi thức?
+                Muốn hiểu sâu câu chuyện phía sau mỗi nghi thức?
               </h2>
-
-              <p className="text-sm sm:text-base text-muted leading-relaxed">
-                Khám phá các bài khảo cứu sống động về phong tục thờ cúng, tín
-                ngưỡng dân gian và di sản ba miền Bắc - Trung - Nam trước hoặc
-                sau khi trải nghiệm.
+              <p className="mt-1.5 text-sm sm:text-base text-muted leading-relaxed">
+                Khám phá các bài viết về phong tục thờ cúng, lễ hội và di sản ba miền Bắc – Trung – Nam.
               </p>
             </div>
 
             <button
               type="button"
               onClick={onGoToCulture}
-              className="experience-primary-btn group shrink-0"
+              className="tltl-btn-primary shrink-0"
             >
-              <span className="experience-btn-sheen" />
               <span>Đọc bài viết văn hóa</span>
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </section>
 
-        {/* Cam kết văn hóa */}
-        <p className="mt-8 text-xs sm:text-sm text-center text-muted leading-relaxed">
-          Tất cả các không gian thực hành mang tính chất chiêm nghiệm thư thái
-          và nuôi dưỡng tâm hồn, không mang tính mê tín dị đoan hay quyết định thay bạn.
+        <p className="text-center text-xs sm:text-sm text-muted leading-relaxed">
+          Mọi không gian thực hành hướng tới sự bình an và chiêm nghiệm văn hóa, không mê tín hay quyết định thay bạn.
         </p>
       </main>
     </div>
   );
 };
-
-/** Hoa văn góc cổ phong đồng bộ toàn hệ thống */
-const CornerOrnament: React.FC<{ className?: string }> = ({ className }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M4 20V8a4 4 0 0 1 4-4h12" />
-    <circle cx="8" cy="8" r="1.5" fill="currentColor" />
-  </svg>
-);

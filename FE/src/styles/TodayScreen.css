@@ -1,23 +1,416 @@
 /* ==========================================================================
-   TIN LẮM TÂM LINH — TODAY SCREEN 10/10 UPGRADE STYLES
-   Bàn Trà Sớm, Bức Trướng Thư Pháp & Thẻ Bài Di Sản
+   TIN LẮM TÂM LINH — TRANG CHỦ, HEADER/FOOTER & HỆ NÚT ĐỒNG NHẤT
    ========================================================================== */
 
-/* 1. HEADER NGÀY MỚI CÓ LỜI CHÀO & TRIỆN SON */
-.today-header-row {
+/* 1. HỆ NÚT BẤM THỐNG NHẤT TOÀN TRANG (PRIMARY / SECONDARY / GHOST) */
+.tltl-btn-primary {
+  position: relative;
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 12px;
+  border: 1px solid #751822;
+  background: linear-gradient(180deg, #9d2430 0%, #8f202b 58%, #751822 100%);
+  padding: 0.625rem 1.35rem;
+  color: #fffaf3;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  box-shadow:
+    0 4px 14px rgba(117, 24, 34, 0.28),
+    inset 0 1px 0 rgba(255, 224, 198, 0.28);
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
+}
+
+.tltl-btn-primary:hover {
+  filter: brightness(1.07);
+  box-shadow:
+    0 7px 20px rgba(117, 24, 34, 0.36),
+    inset 0 1px 0 rgba(255, 224, 198, 0.35);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.tltl-btn-primary:active {
+  transform: translateY(0);
+}
+
+.tltl-btn-primary:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+
+.tltl-btn-secondary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 32%, var(--ui-line));
+  background: var(--ui-surface);
+  padding: 0.55rem 1.1rem;
+  color: var(--ui-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.tltl-btn-secondary:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-surface));
+  color: var(--ui-accent);
+  text-decoration: none;
+}
+
+.tltl-btn-secondary:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.tltl-btn-secondary-dark {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 223, 184, 0.42);
+  background: rgba(25, 16, 12, 0.48);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 0.625rem 1.2rem;
+  color: #fff5e3;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.tltl-btn-secondary-dark:hover {
+  border-color: rgba(244, 223, 184, 0.8);
+  background: rgba(38, 24, 17, 0.72);
+  text-decoration: none;
+}
+
+.tltl-btn-secondary-dark:focus-visible {
+  outline: 2px solid #f4dfb8;
+  outline-offset: 3px;
+}
+
+.tltl-btn-ghost {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ui-accent);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: gap 180ms ease, opacity 180ms ease;
+}
+
+.tltl-btn-ghost:hover {
+  gap: 0.65rem;
+  opacity: 0.88;
+}
+
+.tltl-btn-ghost:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+/* 2. HERO CỔNG TAM QUAN ĐIỆN ẢNH (DÙNG CHUNG KHÁCH & BANNER THÀNH VIÊN) */
+.tltl-hero-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 32%, var(--ui-line));
+  background: #1b120d;
+  color: #fff6e6;
+  box-shadow: 0 18px 46px -18px rgba(32, 18, 11, 0.34);
+}
+
+.tltl-hero-banner--guest {
+  min-height: clamp(390px, 50vw, 500px);
+  display: flex;
+  align-items: center;
+}
+
+.tltl-hero-banner__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 48%;
+}
+
+.tltl-hero-banner__scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      95deg,
+      rgba(22, 13, 9, 0.92) 0%,
+      rgba(24, 14, 10, 0.78) 38%,
+      rgba(26, 16, 11, 0.32) 70%,
+      rgba(20, 12, 8, 0.18) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(20, 12, 8, 0.18) 0%,
+      transparent 40%,
+      rgba(20, 12, 8, 0.48) 100%
+    );
+  pointer-events: none;
+}
+
+.tltl-sanh-split-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #1b120d 0%, rgba(27, 18, 13, 0.45) 18%, transparent 45%);
+  pointer-events: none;
+}
+
+@media (max-width: 1023px) {
+  .tltl-sanh-split-scrim {
+    background: linear-gradient(0deg, #1b120d 0%, rgba(27, 18, 13, 0.45) 22%, transparent 50%);
+  }
+}
+
+.tltl-hero-banner__content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: clamp(1.75rem, 4vw, 3.5rem);
+}
+
+.tltl-hero-title {
+  margin-top: 0.5rem;
+  font-family: var(--font-display, "Fraunces", "Noto Serif", serif);
+  font-size: clamp(2.1rem, 4.2vw, 3.6rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: #fff7e8;
+  text-shadow: 0 2px 18px rgba(15, 8, 4, 0.42);
+}
+
+.tltl-hero-lead {
+  margin-top: 1rem;
+  max-width: 46ch;
+  font-size: clamp(0.95rem, 1.3vw, 1.075rem);
+  line-height: 1.65;
+  color: #ece0cc;
+}
+
+.tltl-hero-capabilities {
+  margin-top: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #e8d5b3;
+}
+
+.tltl-hero-capabilities span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tltl-hero-capabilities span::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #e2b462;
+  opacity: 0.85;
+}
+
+@media (max-width: 768px) {
+  .tltl-hero-banner--guest {
+    min-height: 410px;
+    align-items: flex-end;
+  }
+
+  .tltl-hero-banner__bg {
+    object-position: 60% 35%;
+  }
+
+  .tltl-hero-banner__scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(22, 13, 9, 0.34) 0%,
+      rgba(22, 13, 9, 0.72) 48%,
+      rgba(20, 12, 8, 0.94) 100%
+    );
+  }
+}
+
+/* 3. HƯỚNG DẪN LẦN ĐẦU GỌN NHẸ (CHỈ HIỆN CHO KHÁCH) */
+.tltl-onboarding-strip {
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 26%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface));
+  padding: 1.1rem 1.25rem;
+}
+
+.tltl-onboarding-step {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: var(--ui-surface);
+  padding: 0.75rem 0.9rem;
+  color: var(--ui-ink);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.tltl-onboarding-step:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 32%, var(--ui-line));
+}
+
+.tltl-onboarding-step:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.tltl-onboarding-icon {
+  display: inline-grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+  color: var(--ui-accent);
+}
+
+/* 4. HEADER THÀNH VIÊN & TRIỆN SON */
+.tltl-member-band {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+  gap: 1rem 1.5rem;
 }
 
-/* Sóng âm lan tỏa nhẹ khi thỉnh chuông tĩnh tâm */
+.today-seal-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #8b1e28 0%, #68131b 100%);
+  border: 1.5px solid rgba(245, 195, 110, 0.7);
+  box-shadow: 0 2px 8px rgba(139, 30, 40, 0.28);
+  color: #fde8c4;
+  font-family: "Noto Serif", Georgia, serif;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1;
+  user-select: none;
+}
+
+.tltl-plan-pill {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 38%, var(--ui-line));
+  background: var(--ui-surface);
+  padding: 0.4rem 0.9rem;
+  color: var(--ui-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 180ms ease, color 180ms ease;
+}
+
+.tltl-plan-pill:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
+.tltl-plan-pill--member {
+  border-color: color-mix(in srgb, var(--ui-gold) 60%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-gold-soft) 72%, var(--ui-surface));
+  color: var(--ui-ink);
+}
+
+/* 5. THANH HÔM NAY (LỊCH ÂM DƯƠNG + SỰ KIỆN + CA DAO + CHUÔNG THIỀN) */
+.tltl-today-strip {
+  border-top: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line);
+  padding: 1.15rem 0;
+}
+
+.tltl-today-strip__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem 1.25rem;
+}
+
+.tltl-event-chip {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 8%, var(--ui-surface));
+  padding: 0.25rem 0.75rem;
+  color: var(--ui-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.tltl-event-chip:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-surface));
+}
+
+.tltl-proverb-line {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed color-mix(in srgb, var(--ui-line) 90%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
 .today-bell-ripple {
   position: absolute;
   inset: -6px;
-  border-radius: 999px;
+  border-radius: 14px;
   border: 1.5px solid rgba(217, 155, 65, 0.75);
   pointer-events: none;
   animation: bellRipplePulse 1.1s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
@@ -25,45 +418,29 @@
 
 @keyframes bellRipplePulse {
   0% {
-    transform: scale(0.92);
+    transform: scale(0.94);
     opacity: 0.9;
   }
   100% {
-    transform: scale(1.38);
+    transform: scale(1.22);
     opacity: 0;
   }
 }
 
-.today-seal-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, #8b1e28 0%, #68131b 100%);
-  border: 1.5px solid rgba(245, 195, 110, 0.7);
-  box-shadow: 0 2px 8px rgba(139, 30, 40, 0.32);
-  color: #fde8c4;
-  font-family: "Noto Serif", Georgia, serif;
-  font-weight: 700;
-  font-size: 15px;
-  line-height: 1;
-  margin-right: 10px;
-  vertical-align: middle;
-  user-select: none;
+#today-calendar-panel[hidden] {
+  display: none !important;
 }
 
 .today-calendar-detail {
   position: relative;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--ui-gold) 22%, var(--ui-line));
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 24%, var(--ui-line));
   border-radius: 1.25rem;
   padding: clamp(1.1rem, 2.3vw, 1.75rem);
   background:
-    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--ui-gold) 10%, transparent), transparent 38%),
-    linear-gradient(135deg, var(--ui-surface), color-mix(in srgb, var(--ui-surface) 91%, var(--ui-gold)));
-  box-shadow: 0 14px 36px color-mix(in srgb, #000 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ui-ink) 5%, transparent);
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--ui-gold) 10%, transparent), transparent 40%),
+    linear-gradient(135deg, var(--ui-surface), color-mix(in srgb, var(--ui-surface) 92%, var(--ui-gold)));
+  box-shadow: 0 14px 36px color-mix(in srgb, #000 10%, transparent);
 }
 
 .today-calendar-detail::before {
@@ -72,14 +449,7 @@
   right: 0;
   left: 0;
   height: 3px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(217, 155, 65, 0.5) 15%,
-    rgba(139, 30, 40, 0.85) 50%,
-    rgba(217, 155, 65, 0.5) 85%,
-    transparent 100%
-  );
+  background: linear-gradient(90deg, transparent 0%, rgba(217, 155, 65, 0.5) 18%, rgba(139, 30, 40, 0.85) 50%, rgba(217, 155, 65, 0.5) 82%, transparent 100%);
   content: "";
 }
 
@@ -102,61 +472,44 @@
 
 .today-calendar-title-icon {
   display: grid;
-  width: 2.65rem;
-  height: 2.65rem;
-  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--ui-accent) 24%, var(--ui-line));
-  border-radius: 0.9rem;
+  border-radius: 0.85rem;
   background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
   color: var(--ui-accent);
 }
 
 .today-calendar-title-icon svg {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-.today-calendar-eyebrow,
-.today-calendar-title,
-.today-calendar-section-label,
-.today-calendar-deity h3,
-.today-calendar-hours h3 {
-  margin: 0;
-}
-
-.today-calendar-eyebrow,
-.today-calendar-section-label {
-  color: var(--ui-muted);
-  font-size: 0.68rem;
-  font-weight: 750;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  width: 1.2rem;
+  height: 1.2rem;
 }
 
 .today-calendar-title {
-  margin-top: 0.12rem;
+  margin: 0;
   color: var(--ui-ink);
   font-family: var(--font-display, Georgia, serif);
-  font-size: 1.18rem;
-  font-weight: 650;
+  font-size: 1.15rem;
+  font-weight: 600;
 }
 
 .today-calendar-zone {
-  flex: 0 0 auto;
+  flex: none;
   border: 1px solid var(--ui-line);
   border-radius: 999px;
-  padding: 0.35rem 0.7rem;
+  padding: 0.3rem 0.7rem;
   background: color-mix(in srgb, var(--ui-surface) 86%, transparent);
   color: var(--ui-muted);
-  font-size: 0.72rem;
-  font-weight: 650;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .today-calendar-content {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(20rem, 0.95fr);
-  gap: 1.15rem;
+  grid-template-columns: minmax(0, 1.05fr) minmax(19rem, 0.95fr);
+  gap: 1.25rem;
   padding-top: 1.15rem;
 }
 
@@ -164,7 +517,7 @@
   display: grid;
   align-content: start;
   gap: 0.7rem;
-  padding: 0.15rem 1.25rem 0.15rem 0.1rem;
+  padding-right: 1rem;
 }
 
 .today-calendar-date-row {
@@ -172,44 +525,37 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem 0.8rem;
-  min-height: 2.65rem;
 }
 
 .today-calendar-date-label {
-  min-width: 6.2rem;
+  min-width: 5.8rem;
   color: var(--ui-muted);
-  font-size: 0.9rem;
-  font-weight: 650;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .today-calendar-date {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--ui-line);
-  border-radius: 0.55rem;
-  padding: 0.32rem 0.65rem;
-  background: var(--ui-surface);
-  font-size: 1.06rem;
+  border-radius: 0.6rem;
+  padding: 0.3rem 0.7rem;
+  font-family: var(--font-display, "Noto Serif", Georgia, serif);
+  font-size: 1.05rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 750;
-  letter-spacing: 0.11em;
-  line-height: 1.4;
+  font-weight: 700;
 }
 
 .today-calendar-date--solar {
   border-color: rgba(139, 30, 40, 0.32);
-  background: linear-gradient(135deg, rgba(139, 30, 40, 0.08) 0%, rgba(139, 30, 40, 0.02) 100%);
+  background: rgba(139, 30, 40, 0.08);
   color: #8b1e28;
-  font-family: var(--font-display, "Noto Serif", Georgia, serif);
-  font-weight: 700;
 }
 
 .today-calendar-date--lunar {
   border-color: rgba(195, 135, 45, 0.4);
-  background: linear-gradient(135deg, rgba(217, 155, 65, 0.12) 0%, rgba(217, 155, 65, 0.03) 100%);
+  background: rgba(217, 155, 65, 0.12);
   color: #92400e;
-  font-family: var(--font-display, "Noto Serif", Georgia, serif);
-  font-weight: 700;
 }
 
 .dark .today-calendar-date--solar {
@@ -226,28 +572,22 @@
 
 .today-calendar-meta {
   display: grid;
-  gap: 0.65rem;
-  margin-top: 0.45rem;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
   border-top: 1px solid var(--ui-line);
   padding-top: 0.9rem;
 }
 
 .today-calendar-meta > div {
   display: grid;
-  grid-template-columns: 7.7rem minmax(0, 1fr);
+  grid-template-columns: 7.4rem minmax(0, 1fr);
   align-items: baseline;
   gap: 0.5rem;
-  font-size: 0.88rem;
-  line-height: 1.5;
+  font-size: 0.875rem;
 }
 
 .today-calendar-meta span {
   color: var(--ui-muted);
-}
-
-.today-calendar-meta strong {
-  color: var(--ui-ink);
-  font-weight: 700;
 }
 
 .today-calendar-canchi-tags {
@@ -255,22 +595,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem 0.5rem;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   color: var(--ui-ink);
-}
-
-.today-calendar-canchi-tags .sep {
-  color: var(--ui-muted);
-  opacity: 0.5;
-  user-select: none;
 }
 
 .today-calendar-canchi-tags strong {
   color: var(--ui-accent);
   font-weight: 600;
-  font-size: 0.76rem;
-  text-transform: uppercase;
-  margin-right: 0.15rem;
+  margin-right: 0.2rem;
 }
 
 .today-calendar-aside {
@@ -278,24 +610,49 @@
   align-content: start;
   gap: 0.95rem;
   border-left: 1px solid color-mix(in srgb, var(--ui-gold) 22%, var(--ui-line));
-  padding: 0.2rem 0.2rem 0.2rem 1.5rem;
-  background: transparent;
-  border-radius: 0;
+  padding-left: 1.4rem;
 }
 
 .today-calendar-deity h3 {
-  margin-top: 0.25rem;
+  margin: 0.35rem 0 0;
   color: var(--ui-accent);
   font-family: var(--font-display, Georgia, serif);
-  font-size: 1.35rem;
-  font-weight: 700;
+  font-size: 1.28rem;
+  font-weight: 600;
 }
 
 .today-calendar-deity > p:last-child {
-  margin: 0.3rem 0 0;
+  margin: 0.35rem 0 0;
   color: var(--ui-muted);
-  font-size: 0.82rem;
-  line-height: 1.55;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.tltl-deity-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.tltl-deity-badge--hoang {
+  border: 1px solid rgba(180, 128, 36, 0.35);
+  background: rgba(217, 155, 65, 0.14);
+  color: #8a560b;
+}
+
+.tltl-deity-badge--hac {
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface-soft);
+  color: var(--ui-muted);
+}
+
+.dark .tltl-deity-badge--hoang {
+  border-color: rgba(235, 194, 118, 0.45);
+  background: rgba(217, 155, 65, 0.2);
+  color: #fde68a;
 }
 
 .today-calendar-hours {
@@ -307,15 +664,10 @@
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  margin: 0;
   color: var(--ui-ink);
-  font-size: 0.82rem;
-  font-weight: 750;
-}
-
-.today-calendar-hours h3 svg {
-  width: 1rem;
-  height: 1rem;
-  color: var(--ui-gold);
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .today-calendar-hour-list {
@@ -328,31 +680,27 @@
 .today-calendar-hour-list span {
   border: 1px solid color-mix(in srgb, var(--ui-gold) 30%, var(--ui-line));
   border-radius: 999px;
-  padding: 0.22rem 0.6rem;
+  padding: 0.22rem 0.65rem;
   background: color-mix(in srgb, var(--ui-surface) 92%, var(--ui-gold) 8%);
   color: var(--ui-ink);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  white-space: nowrap;
-  transition: all 150ms ease;
-}
-
-.today-calendar-hour-list span:hover {
-  border-color: var(--ui-gold);
-  background: color-mix(in srgb, var(--ui-surface) 75%, var(--ui-gold) 25%);
 }
 
 .today-calendar-disclaimer {
   margin: 0;
   color: var(--ui-subtle);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
 @media (max-width: 900px) {
   .today-calendar-content {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .today-calendar-primary {
+    padding-right: 0;
   }
   .today-calendar-aside {
     border-left: none;
@@ -362,200 +710,186 @@
   }
 }
 
-@media (max-width: 520px) {
-  .today-calendar-header {
-    align-items: flex-start;
-  }
-
-  .today-calendar-zone {
-    padding-inline: 0.5rem;
-    font-size: 0.65rem;
-  }
-
-  .today-calendar-meta > div {
-    grid-template-columns: 6.8rem minmax(0, 1fr);
-  }
-
-  .today-calendar-date {
-    font-size: 0.95rem;
-    letter-spacing: 0.07em;
-  }
+/* 6. THẺ NHẮC LỊCH TỔNG HỢP (LỊCH GIỖ + ÂM LỊCH + GHI CHÚ) */
+.tltl-reminder-card {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 26%, var(--ui-line));
+  background: var(--ui-surface);
+  padding: clamp(1.25rem, 2.5vw, 1.75rem);
 }
 
-/* 2. BỨC TRƯỚNG THƯ PHÁP (KHI ĐÃ CHECK-IN) */
+.tltl-reminder-icon {
+  display: inline-grid;
+  width: 2.3rem;
+  height: 2.3rem;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+  color: var(--ui-accent);
+}
+
+.tltl-reminder-item {
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 50%, var(--ui-surface));
+  padding: 0.9rem 1rem;
+}
+
+.tltl-reminder-kind {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.tltl-reminder-kind--memorial {
+  background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-surface));
+  color: var(--ui-accent);
+}
+
+.tltl-reminder-kind--lunar {
+  background: color-mix(in srgb, var(--ui-gold) 16%, var(--ui-surface));
+  color: #8a560b;
+}
+
+.dark .tltl-reminder-kind--lunar {
+  color: #fde68a;
+}
+
+.tltl-reminder-kind--note {
+  background: var(--ui-surface-soft);
+  color: var(--ui-muted);
+}
+
+/* 7. KHU TRỌNG TÂM: BỨC TRƯỚNG / BÀN TRÀ CHECK-IN */
 .today-scroll-card {
   position: relative;
   isolation: isolate;
-  border-radius: 20px;
-  border: 1px solid rgba(215, 175, 110, 0.55);
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 250, 240, 0.98) 0%, rgba(250, 243, 230, 0.92) 100%);
-  box-shadow:
-    0 8px 32px rgba(45, 25, 15, 0.07),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  padding: clamp(1.5rem, 4vw, 2.75rem);
+  border-radius: 22px;
+  border: 1px solid rgba(215, 175, 110, 0.45);
+  background: radial-gradient(ellipse at 50% 0%, rgba(255, 250, 240, 0.98) 0%, rgba(250, 243, 230, 0.94) 100%);
+  box-shadow: 0 10px 30px -12px rgba(45, 25, 15, 0.08);
+  padding: clamp(1.5rem, 3.6vw, 2.5rem);
   overflow: hidden;
-  animation: todayScrollUnroll 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@keyframes todayScrollUnroll {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* Nẹp chỉ vàng đồng trên đỉnh bức trướng */
 .today-scroll-golden-rim {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 3.5px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(215, 175, 75, 0.4) 15%,
-    rgba(235, 195, 105, 1) 50%,
-    rgba(215, 175, 75, 0.4) 85%,
-    transparent 100%
-  );
-  box-shadow: 0 1px 6px rgba(212, 175, 55, 0.4);
+  height: 3px;
+  background: linear-gradient(90deg, transparent 0%, rgba(215, 175, 75, 0.5) 18%, rgba(235, 195, 105, 0.95) 50%, rgba(215, 175, 75, 0.5) 82%, transparent 100%);
 }
 
-/* Thư pháp 2 câu ca dao */
 .today-poem-quote {
   font-family: "Cormorant Garamond", "Noto Serif", Georgia, serif;
-  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  font-size: clamp(1.5rem, 2.5vw, 2.05rem);
   font-weight: 600;
   color: #24140b;
   line-height: 1.45;
-  margin: 1.25rem 0 0.75rem;
+  margin: 1.1rem 0 0.7rem;
   text-wrap: balance;
-  position: relative;
 }
 
-.today-poem-quote::before {
-  content: "“";
-  font-family: Georgia, serif;
-  color: rgba(139, 30, 40, 0.25);
-  font-size: 3rem;
-  line-height: 0;
-  position: absolute;
-  left: -1.75rem;
-  top: 1.25rem;
-}
-
-/* Thẻ hành động "Một việc nhỏ" */
 .today-action-box {
-  margin-top: 1.75rem;
-  padding: 1.25rem 1.5rem;
+  margin-top: 1.5rem;
+  padding: 1.1rem 1.35rem;
   border-radius: 14px;
   border: 1px solid rgba(215, 185, 140, 0.45);
   background: rgba(255, 252, 247, 0.85);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  box-shadow: 0 2px 10px rgba(55, 30, 15, 0.04);
 }
 
-/* 3. BÀN TRÀ SỚM (KHI CHƯA CHECK-IN) */
 .today-tea-intro-card {
   position: relative;
-  isolation: isolate;
-  border-radius: 20px;
-  border: 1px solid rgba(215, 185, 140, 0.5);
-  background: linear-gradient(
-    135deg,
-    rgba(255, 252, 247, 0.96) 0%,
-    rgba(250, 243, 230, 0.9) 100%
-  );
-  box-shadow: 0 6px 26px rgba(45, 25, 15, 0.06);
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 26%, var(--ui-line));
+  background: linear-gradient(135deg, rgba(255, 252, 247, 0.98) 0%, rgba(248, 240, 227, 0.92) 100%);
   overflow: hidden;
 }
 
-/* Nút CTA đỏ trầm son ánh kim */
-.today-primary-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: 48px;
-  padding: 0 26px;
-  overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid rgba(135, 28, 20, 0.95);
-  background:
-    radial-gradient(120% 140% at 50% 0%, rgba(255, 140, 110, 0.25), transparent 55%),
-    linear-gradient(180deg, #b3342a 0%, #9a2219 55%, #841812 100%);
-  box-shadow:
-    0 4px 16px rgba(130, 30, 20, 0.32),
-    inset 0 1px 0 rgba(255, 215, 180, 0.35);
-  color: #fff6ed;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 600;
+/* 8. DANH MỤC 8 KHÔNG GIAN THỰC HÀNH (HẾT LẶP SHORTCUTS) */
+.tltl-practice-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.tltl-practice-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1rem 1.05rem;
+  text-align: left;
+  color: var(--ui-ink);
   cursor: pointer;
-  transition: all 200ms ease;
+  transition: border-color 180ms ease, background-color 180ms ease;
 }
 
-.today-primary-btn:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 6px 22px rgba(130, 30, 20, 0.42);
-  transform: translateY(-2px);
+.tltl-practice-tile:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 3%, var(--ui-surface));
 }
 
-.today-primary-btn:active {
-  transform: translateY(0);
+.tltl-practice-tile:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
 }
 
-.today-btn-sheen {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-  pointer-events: none;
-  transform: translateX(-110%);
-  transition: transform 700ms ease;
+.tltl-practice-icon {
+  display: inline-grid;
+  width: 2.35rem;
+  height: 2.35rem;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  color: var(--ui-accent);
 }
 
-.today-primary-btn:hover .today-btn-sheen {
-  transform: translateX(110%);
+@media (max-width: 1024px) {
+  .tltl-practice-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-/* 4. THẺ BÀI DI SẢN (3 HOẠT ĐỘNG PHÍA DƯỚI) */
+@media (max-width: 480px) {
+  .tltl-practice-tile {
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.85rem;
+  }
+}
+
+/* 9. THẺ KHÁM PHÁ (DỮ LIỆU SỐNG TỪ BE) */
 .today-heritage-card {
   position: relative;
-  isolation: isolate;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   border-radius: 18px;
-  border: 1px solid rgba(215, 185, 150, 0.45);
-  background: rgba(255, 253, 249, 0.88);
-  box-shadow: 0 2px 10px rgba(45, 25, 15, 0.04);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
   overflow: hidden;
-  transition: all 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 220ms ease, box-shadow 220ms ease;
 }
 
 .today-heritage-card:hover {
-  transform: translateY(-5px);
-  background: #ffffff;
-  border-color: rgba(185, 135, 75, 0.7);
-  box-shadow:
-    0 10px 28px rgba(60, 30, 15, 0.1),
-    0 0 16px rgba(217, 155, 65, 0.18);
+  border-color: color-mix(in srgb, var(--ui-gold) 58%, var(--ui-line));
+  box-shadow: 0 12px 28px -16px rgba(45, 25, 15, 0.22);
 }
 
 .today-card-image-box {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
-  background-color: var(--surface-soft, rgba(0, 0, 0, 0.04));
+  background-color: var(--ui-surface-soft);
 }
 
 .today-card-image-box img {
@@ -563,93 +897,114 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  transition: transform 600ms ease;
+  transition: transform 500ms ease;
 }
 
 .today-heritage-card:hover .today-card-image-box img {
-  transform: scale(1.04);
+  transform: scale(1.03);
 }
 
-.today-card-corner {
+/* 10. KHỐI CHUYỂN ĐỔI & NGUỒN TƯ LIỆU */
+.tltl-cta-band {
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 28%, var(--ui-line));
+  background:
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--ui-accent) 7%, transparent), transparent 55%),
+    var(--ui-surface);
+  padding: clamp(1.35rem, 3vw, 2.25rem);
+}
+
+/* 11. FOOTER 4 CỘT CAO CẤP */
+.tltl-footer {
+  position: relative;
+  border-top: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface) 92%, var(--ui-surface-soft));
+  color: var(--ui-muted);
+}
+
+.tltl-footer__rim {
   position: absolute;
-  width: 22px;
-  height: 22px;
-  color: rgba(195, 155, 110, 0.35);
-  pointer-events: none;
-  transition: color 220ms ease;
-}
-
-.today-heritage-card:hover .today-card-corner {
-  color: rgba(185, 125, 55, 0.75);
-}
-
-.today-card-corner--tl { top: 6px; left: 6px; }
-.today-card-corner--br { bottom: 6px; right: 6px; transform: rotate(180deg); }
-
-/* ==========================================================================
-   DARK MODE ADAPTATIONS
-   ========================================================================== */
-.dark .today-scroll-card {
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(38, 29, 32, 0.98) 0%,
-    rgba(28, 22, 24, 0.94) 100%
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ui-gold) 50%, transparent) 22%,
+    color-mix(in srgb, var(--ui-accent) 68%, transparent) 50%,
+    color-mix(in srgb, var(--ui-gold) 50%, transparent) 78%,
+    transparent 100%
   );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+}
+
+.tltl-footer__heading {
+  margin: 0;
+  font-family: var(--font-display, "Fraunces", "Noto Serif", serif);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+.tltl-footer__quote {
+  margin: 0.5rem 0 0;
+  border-left: 2px solid color-mix(in srgb, var(--ui-accent) 55%, var(--ui-gold));
+  padding: 0.25rem 0 0.25rem 0.9rem;
+}
+
+.tltl-footer__link {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 0.2rem 0;
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.tltl-footer__link:hover {
+  color: var(--ui-accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.tltl-footer__link:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* 12. DARK MODE ADAPTATIONS */
+.dark .today-scroll-card {
+  background: radial-gradient(ellipse at 50% 0%, rgba(38, 29, 32, 0.98) 0%, rgba(28, 22, 24, 0.94) 100%);
+  border-color: rgba(120, 88, 92, 0.55);
 }
 
 .dark .today-poem-quote {
   color: #f7f0e9;
 }
 
-.dark .today-poem-quote::before {
-  color: rgba(241, 138, 131, 0.35);
-}
-
 .dark .today-action-box {
-  background: rgba(45, 36, 38, 0.85);
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  background: rgba(45, 36, 38, 0.88);
+  border-color: rgba(120, 88, 92, 0.55);
 }
 
 .dark .today-tea-intro-card {
-  background: linear-gradient(
-    135deg,
-    rgba(38, 29, 32, 0.96) 0%,
-    rgba(28, 22, 24, 0.9) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.4);
+  background: linear-gradient(135deg, rgba(38, 29, 32, 0.96) 0%, rgba(28, 22, 24, 0.92) 100%);
+  border-color: rgba(120, 88, 92, 0.55);
 }
 
-.dark .today-heritage-card {
-  background: rgba(33, 27, 29, 0.92);
-  border-color: rgba(95, 65, 70, 0.5);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+.dark .tltl-footer {
+  background: color-mix(in srgb, var(--ui-canvas) 68%, var(--ui-surface));
 }
 
-.dark .today-heritage-card:hover {
-  background: rgba(45, 36, 38, 0.96);
-  border-color: rgba(223, 189, 125, 0.55);
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.5),
-    0 0 18px rgba(223, 189, 125, 0.15);
-}
-
-.dark .today-card-corner {
-  color: rgba(223, 189, 125, 0.35);
-}
-
-.dark .today-heritage-card:hover .today-card-corner {
-  color: rgba(223, 189, 125, 0.8);
-}
-
-/* ==========================================================================
-   HIỆU ỨNG KHÓI TRÀ BỐC LÊN TỰ NHIÊN (TEA STEAM ANIMATION)
-   ========================================================================== */
+/* 13. HIỆU ỨNG KHÓI TRÀ BỐC LÊN NHẸ */
 .tea-steam-layer {
   position: absolute;
   inset: 0;
@@ -672,196 +1027,35 @@
   position: absolute;
   bottom: 0;
   border-radius: 50% 50% 35% 35%;
-  background: radial-gradient(ellipse at 50% 55%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.28) 40%, transparent 70%);
+  background: radial-gradient(ellipse at 50% 55%, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.24) 40%, transparent 70%);
   filter: blur(7px);
   opacity: 0;
   animation: teaSteamRise 5.2s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
   mix-blend-mode: screen;
 }
 
-.tea-steam-tendril--1 {
-  left: 20%;
-  width: 26px;
-  height: 52px;
-  animation-duration: 5s;
-  animation-delay: 0s;
-}
-
-.tea-steam-tendril--2 {
-  left: 44%;
-  width: 36px;
-  height: 70px;
-  animation-duration: 5.6s;
-  animation-delay: 1.2s;
-}
-
-.tea-steam-tendril--3 {
-  left: 30%;
-  width: 30px;
-  height: 60px;
-  animation-duration: 4.8s;
-  animation-delay: 2.3s;
-}
-
-.tea-steam-tendril--4 {
-  left: 56%;
-  width: 24px;
-  height: 48px;
-  animation-duration: 6s;
-  animation-delay: 3.5s;
-}
-
-.tea-steam-tendril--5 {
-  left: 38%;
-  width: 32px;
-  height: 64px;
-  animation-duration: 5.4s;
-  animation-delay: 4.2s;
-}
+.tea-steam-tendril--1 { left: 20%; width: 26px; height: 52px; animation-duration: 5s; animation-delay: 0s; }
+.tea-steam-tendril--2 { left: 44%; width: 36px; height: 70px; animation-duration: 5.6s; animation-delay: 1.2s; }
+.tea-steam-tendril--3 { left: 30%; width: 30px; height: 60px; animation-duration: 4.8s; animation-delay: 2.3s; }
+.tea-steam-tendril--4 { left: 56%; width: 24px; height: 48px; animation-duration: 6s; animation-delay: 3.5s; }
+.tea-steam-tendril--5 { left: 38%; width: 32px; height: 64px; animation-duration: 5.4s; animation-delay: 4.2s; }
 
 @keyframes teaSteamRise {
-  0% {
-    transform: translateY(0) scaleX(0.7) scaleY(0.7) rotate(0deg);
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.65;
-    transform: translateY(-22px) scaleX(0.95) scaleY(1) rotate(2deg);
-  }
-  50% {
-    opacity: 0.48;
-    transform: translateY(-60px) scaleX(1.35) scaleY(1.4) rotate(-3deg);
-  }
-  80% {
-    opacity: 0.22;
-    transform: translateY(-105px) scaleX(1.8) scaleY(1.7) rotate(4deg);
-  }
-  100% {
-    transform: translateY(-145px) scaleX(2.2) scaleY(2) rotate(-5deg);
-    opacity: 0;
+  0% { transform: translateY(0) scaleX(0.7) scaleY(0.7) rotate(0deg); opacity: 0; }
+  20% { opacity: 0.6; transform: translateY(-22px) scaleX(0.95) scaleY(1) rotate(2deg); }
+  50% { opacity: 0.42; transform: translateY(-60px) scaleX(1.35) scaleY(1.4) rotate(-3deg); }
+  80% { opacity: 0.18; transform: translateY(-105px) scaleX(1.8) scaleY(1.7) rotate(4deg); }
+  100% { transform: translateY(-145px) scaleX(2.2) scaleY(2) rotate(-5deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tea-steam-tendril,
+  .today-bell-ripple {
+    animation: none;
   }
 }
 
-.tltl-welcome {
-  display:grid;grid-template-columns:1.08fr 1fr;align-items:stretch;
-  margin-bottom:2rem;border:1px solid var(--ui-line);border-radius:24px;
-  background:var(--ui-surface);overflow:hidden;
-}
-.tltl-welcome>div { padding:clamp(24px,3vw,46px); }
-.tltl-welcome .tltl-kicker { font-size:.75rem;letter-spacing:.16em;text-transform:uppercase;color:var(--ui-accent);font-weight:700 }
-.tltl-welcome h1 { font-size:clamp(2rem,3.5vw,3.5rem);line-height:1.13;letter-spacing:-.035em;margin:14px 0;font-weight:600 }
-.tltl-welcome .tltl-lead { line-height:1.65;color:var(--ui-muted);max-width:44ch }
-.tltl-links { display:flex;gap:10px;flex-wrap:wrap;margin-top:22px }
-.tltl-links a,.tltl-welcome button { display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;font-size:.875rem;font-weight:600;cursor:pointer }
-.tltl-links a { padding:10px 14px;border-radius:12px;border:1px solid var(--ui-accent);text-align:center }
-.tltl-links a:first-child { background:#8c2225;color:#fff9ed;border-color:#8c2225 }
-.tltl-welcome button { margin-top:6px;color:var(--ui-accent) }
-.tltl-welcome :is(a,button):hover { text-decoration:underline;text-underline-offset:4px }
-.tltl-welcome figure { position:relative;min-height:260px;margin:0 }
-.tltl-welcome img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover }
-.tltl-welcome :is(a,button):focus-visible {
-  outline: 3px solid var(--ui-accent);
-  outline-offset: 3px;
-}
-@media(max-width:800px){
- .tltl-welcome { grid-template-columns:1fr }
- .tltl-welcome figure { grid-row:1;min-height:0;aspect-ratio:5/3 }
- .tltl-welcome>div { padding:clamp(16px,5vw,24px) }
- .tltl-welcome h1 { font-size:clamp(1.625rem,8.2vw,2.25rem);margin:8px 0 12px;text-wrap:balance }
- .tltl-links { margin-top:16px;gap:8px }
- .tltl-welcome button { width:100%;margin-top:2px }
- .tltl-links a { flex:1 1 190px }
- .tltl-welcome .tltl-lead { font-size:.9375rem }
-}
-
-/* Trang chủ khách · V11.4 */
-.tltl-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(6,minmax(0,1fr));
-  margin: -1rem 0 2rem;
-  padding: 8px;
-  gap: 4px;
-  border: 1px solid var(--ui-line);
-  background: var(--ui-surface);
-  border-radius: 18px;
-}
-.tltl-shortcuts button {
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  gap:8px;
-  min-height:52px;
-  padding:6px 3px;
-  border-radius:12px;
-  color:var(--ui-ink);
-  font-size:.875rem;
-  font-weight:600;
-  cursor:pointer;
-}
-.tltl-shortcuts svg { color:var(--ui-accent); flex-shrink:0 }
-.tltl-shortcuts button:is(:hover,:focus-visible,:active) {
-  background:color-mix(in srgb,var(--ui-accent) 9%,var(--ui-surface));
-  color:var(--ui-accent);
-}
-.tltl-shortcuts button:focus-visible {outline:2px solid var(--ui-accent);outline-offset:0}
-@media (max-width: 960px) {
-  .tltl-shortcuts button { flex-direction:column;gap:5px;min-height:62px;font-size:.8125rem }
-}
-@media (max-width: 800px) {
-  .tltl-welcome .tltl-lead { text-wrap:pretty }
-  .tltl-welcome img { object-position:50% 52% }
-}
-@media (max-width: 680px) {
-  .tltl-shortcuts { grid-template-columns:repeat(3,minmax(0,1fr));padding:5px;gap:2px }
-}
-
-#today-calendar-panel[hidden] { display: none !important; }
-.tltl-date {
-  display: flex;
-  align-items: center;
-  gap: 8px 16px;
-  flex-wrap: wrap;
-  padding: 16px 20px;
-  border: 1px solid var(--ui-line);
-  border-radius: 18px;
-  background: var(--ui-surface);
-  color: var(--ui-ink);
-  font-size: 14px;
-}
-.tltl-date-info { display: flex; align-items: center; gap: 12px; margin-right: auto; }
-.tltl-date-info svg, .tltl-date > button { color: var(--ui-accent); }
-.tltl-date-info strong { display: block; margin-top: 3px; }
-.tltl-date button { min-height: 44px; }
-.tltl-date > button { cursor: pointer; font-weight: 600; text-underline-offset: 4px; }
-.tltl-date > button:hover { text-decoration: underline; }
-@media (max-width: 680px) {
-  .tltl-date { justify-content: space-between; padding: 14px 12px 10px; column-gap: 6px; }
-  .tltl-date-info { flex-basis: 100%; gap: 8px; }
-  .tltl-date button { font-size: 13px; }
-  .tltl-date > div button { padding-inline: 9px; }
-}
-
-@media (max-width: 767px) {
-  .tltl-mood > div:first-child { padding: 20px 18px 12px; }
-  .tltl-mood > div:last-child { padding: 0 18px 18px; }
-  .tltl-mood > div:last-child > div { aspect-ratio: 2 / 1; }
-  .tltl-mood .today-primary-btn { width: 100%; min-height: 46px; justify-content: center; }
-  .tltl-mood #today-checkin-title { text-wrap: balance; }
-  .tltl-mood #today-checkin-title + p { font-size: 15px; margin-bottom: 16px; }
-  .tltl-mood > div:first-child > p:last-child { justify-content: center; margin-top: 10px; }
-}
-
-@media (max-width: 767px) {
-  .tltl-explore .today-card-image-box { aspect-ratio: 2 / 1; }
-  .tltl-explore .today-heritage-card > div:last-child { padding: 16px; }
-  .tltl-explore .today-heritage-card p { margin-bottom: 14px; }
-  .tltl-explore button { min-height: 44px; }
-  section[aria-labelledby="today-trust-badge"] { margin-top: 32px; padding: 16px; }
-  section[aria-labelledby="today-trust-badge"] > div { flex-direction: column; align-items: stretch; }
-}
-
-.tltl-member { margin-bottom: 1rem; overflow-wrap: anywhere; }
-.tltl-member h1 > span:last-child { min-width: 0; flex: 1; }
+/* Header mobile account refinements preserved */
 @media (max-width: 480px) {
   .site-header__inner:has(.header-account) { padding-inline: 10px; gap: 4px; }
   .site-header__inner:has(.header-account) .brand-link { gap: 4px; }

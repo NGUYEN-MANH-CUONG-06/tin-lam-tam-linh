@@ -1,0 +1,198 @@
+/* ==========================================================================
+   TIN LẮM TÂM LINH — BẢN ĐỒ DI SẢN BA MIỀN (ĐỒNG BỘ DESIGN SYSTEM MÀN 1–10)
+   ========================================================================== */
+
+.map-page-title:focus,
+.map-page-title:focus-visible {
+  outline: none;
+}
+
+/* 1. PANEL & NÚT CHỌN MIỀN */
+.map-panel {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 30%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+  padding: clamp(0.85rem, 2vw, 1.25rem);
+}
+
+.map-region-tab {
+  display: inline-flex;
+  min-height: 2.65rem;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.4rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ui-ink);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.map-region-tab:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  color: var(--ui-accent);
+}
+
+.map-region-tab:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.map-region-tab--active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.map-region-tab--active:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 90%, #000);
+  color: #fff;
+}
+
+.map-region-count {
+  font-size: 0.75rem;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 2. KHUNG BẢN ĐỒ SVG & NHÃN BIỂN ĐẢO (LIGHT / DARK) */
+.map-canvas-frame {
+  position: relative;
+  margin-inline: auto;
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  max-height: 760px;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 36%, var(--ui-line));
+  background: radial-gradient(ellipse at 48% 40%, #fffdf9 0%, #f5eee4 72%, #eee4d8 100%);
+  padding: 0.5rem;
+  box-shadow: inset 0 2px 14px rgba(32, 18, 11, 0.06);
+}
+
+.dark .map-canvas-frame {
+  border-color: color-mix(in srgb, var(--ui-gold) 24%, var(--ui-line));
+  background: radial-gradient(ellipse at 48% 40%, #382f31 0%, #2e2627 72%, #241e1f 100%);
+  box-shadow: inset 0 2px 18px rgba(0, 0, 0, 0.42);
+}
+
+.map-canvas-grid {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0.4;
+  background-image:
+    linear-gradient(rgba(130, 91, 69, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(130, 91, 69, 0.07) 1px, transparent 1px);
+  background-size: 34px 34px;
+}
+
+.dark .map-canvas-grid {
+  opacity: 0.25;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+}
+
+.map-archipelago-title {
+  fill: #245d67;
+  paint-order: stroke;
+  stroke: #fffaf1;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.map-archipelago-sub {
+  fill: #6a584f;
+  paint-order: stroke;
+  stroke: #fffaf1;
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+}
+
+.dark .map-archipelago-title {
+  fill: #99f6e4;
+  stroke: #282223;
+}
+
+.dark .map-archipelago-sub {
+  fill: #cbd5e1;
+  stroke: #282223;
+}
+
+.map-sea-label {
+  fill: #8d7a67;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}
+
+.dark .map-sea-label {
+  fill: #cbd5e1;
+}
+
+/* 3. TÌM KIẾM & DANH SÁCH DI SẢN CỘT PHẢI */
+.map-search-input {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 40%, var(--ui-surface));
+  padding: 0.55rem 2.65rem 0.55rem 2.5rem;
+  font-size: 0.875rem;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.map-search-input::placeholder {
+  color: color-mix(in srgb, var(--ui-muted) 78%, transparent);
+}
+
+.map-search-input:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  background: var(--ui-surface);
+}
+
+.map-site-card {
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 36%, var(--ui-surface));
+  padding: 0.9rem 1rem;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.map-site-card:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 40%, var(--ui-line));
+  background: var(--ui-surface);
+}
+
+.map-archipelago-card {
+  border-radius: 16px;
+  border: 1px solid #b8d0cf;
+  background: #edf5f2;
+  padding: 1rem 1.1rem;
+  color: #1f4448;
+}
+
+.dark .map-archipelago-card {
+  border-color: #35585b;
+  background: #1d3335;
+  color: #d5e7e2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-region-tab,
+  .map-search-input,
+  .map-site-card {
+    transition: none;
+  }
+}

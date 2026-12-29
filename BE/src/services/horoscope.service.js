@@ -120,10 +120,14 @@ async function callYearlyAiProvider({
   fetchImpl = fetch,
   reserveAttempt = null,
   timeoutMs = 15_000,
+  totalDeadlineMs = 24_000,
 }) {
   if (!apiKey && !groqKey) {
     throw new ApiError(503, "Dịch vụ diễn giải AI chưa được cấu hình.");
   }
+
+  const deadlineAt = Date.now() + Math.max(timeoutMs, totalDeadlineMs);
+  const remainingTimeout = () => Math.max(1000, Math.min(timeoutMs, deadlineAt - Date.now()));
 
   const callGemini = async (requestedModel) => {
     await acquireBudgetSlot(reserveAttempt);
@@ -137,10 +141,10 @@ async function callYearlyAiProvider({
             "content-type": "application/json",
             "x-goog-api-key": apiKey,
           },
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(remainingTimeout()),
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+            generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: 1800 },
           }),
         },
       );
@@ -175,7 +179,7 @@ async function callYearlyAiProvider({
           "content-type": "application/json",
           Authorization: `Bearer ${groqKey}`,
         },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(remainingTimeout()),
         body: JSON.stringify({
           model: groqModel,
           messages: [
@@ -230,7 +234,8 @@ async function callYearlyAiProvider({
     outcome.status >= 500 &&
     outcome.status < 600 &&
     fallbackModel &&
-    fallbackModel !== model
+    fallbackModel !== model &&
+    deadlineAt - Date.now() > 2500
   ) {
     outcome = await callGemini(fallbackModel);
     if (outcome.ok) {
@@ -238,7 +243,7 @@ async function callYearlyAiProvider({
     }
   }
 
-  if (!outcome.invalid && outcome.transient && groqKey) {
+  if ((outcome.transient || outcome.invalid) && groqKey && deadlineAt - Date.now() > 2500) {
     return callGroq();
   }
 

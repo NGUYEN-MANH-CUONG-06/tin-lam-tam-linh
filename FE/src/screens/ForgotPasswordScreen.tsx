@@ -469,7 +469,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
             </div>
           ) : !submitted ? (
             /* TRƯỜNG HỢP 2: NHẬP EMAIL ĐỂ GỬI MÃ */
-            <form onSubmit={handleRequestReset} className="space-y-3.5">
+            <form noValidate onSubmit={handleRequestReset} className="space-y-3.5">
               <div>
                 <label
                   htmlFor="recovery-email"
@@ -524,7 +524,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 </p>
               </div>
 
-              <form onSubmit={handleVerifyCodeOnly} className="space-y-3">
+              <form noValidate onSubmit={handleVerifyCodeOnly} className="space-y-3">
                 <div>
                   <label
                     htmlFor="recovery-code"
@@ -618,7 +618,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                 </span>
               </div>
 
-              <form onSubmit={handleSaveNewPassword} className="space-y-3">
+              <form noValidate onSubmit={handleSaveNewPassword} className="space-y-3">
                 {/* Mật khẩu mới */}
                 <div>
                   <label
@@ -646,7 +646,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowNewPassword(!showNewPassword)}
-                      tabIndex={-1}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 transition-colors cursor-pointer"
                       aria-label={showNewPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                     >
@@ -681,7 +680,6 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      tabIndex={-1}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 transition-colors cursor-pointer"
                       aria-label={showConfirmPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                     >

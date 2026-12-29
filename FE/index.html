@@ -1,11 +1,26 @@
 <!doctype html>
-<html lang="vi" class="light">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#f7f1e4" />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem("tltl-theme");
+          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = pref === "dark" || ((pref === "system" || pref === null) && prefersDark);
+          var root = document.documentElement;
+          root.classList.toggle("dark", isDark);
+          root.classList.toggle("light", !isDark);
+          root.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#161210" : "#f7f1e4");
+        } catch (e) {}
+      })();
+    </script>
     <title>Tin Lắm Tâm Linh — Không gian chiêm nghiệm &amp; văn hóa Việt</title>
     <meta name="description" content="Lắng lòng mỗi ngày qua check-in cảm xúc, Sảnh Chánh Điện 3D, lịch âm Việt Nam (UTC+7), cẩm nang nghi lễ và kho tư liệu văn hóa dân gian." />
     <meta property="og:locale" content="vi_VN" />

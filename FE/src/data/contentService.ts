@@ -66,6 +66,14 @@ export const loadRituals = async () => {
 };
 export const loadRitual = (slug: string) =>
   apiRequest<RemoteContentItem>(`/content/rituals/${encodeURIComponent(slug)}`);
+export const loadCulturePreview = async (limit = 6) => {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+  return loadItems(`/content/culture?limit=${safeLimit}&offset=0`);
+};
+export const loadRitualPreview = async (limit = 6) => {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+  return loadItems(`/content/rituals?limit=${safeLimit}&offset=0`);
+};
 export const loadCalendarEvents = () => loadAllItems("/content/calendar/events");
 export const loadCalendarEvent = (id: string) =>
   apiRequest<RemoteContentItem>(`/content/calendar/events/${encodeURIComponent(id)}`);

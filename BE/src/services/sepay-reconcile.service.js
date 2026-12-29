@@ -52,7 +52,7 @@ async function sepayGet(path) {
 async function readLocalOrder(userId, id) {
   if (
     typeof id !== "string" ||
-    !/^(?:[a-f0-9]{32}|DI[a-f0-9]{30})$/i.test(id)
+    !/^(?:[a-f0-9]{32}|DI[a-f0-9]{30})$/.test(id)
   ) {
     throw new ApiError(404, "Không tìm thấy đơn.");
   }
@@ -65,13 +65,15 @@ async function readLocalOrder(userId, id) {
   return service.getOrder(userId, id);
 }
 
-async function reconcileSePayOrder(userId, id) {
+async function reconcileSePayOrder(userId, id, { allowPaidAudit = false } = {}) {
   // Kiểm tra quyền sở hữu trước khi gọi nhà cung cấp.
   const local = await readLocalOrder(userId, id);
+  const auditingPaidOrder = allowPaidAudit && local.status === "PAID" && local.payment_provider === "SEPAY";
 
   if (
-    !["PENDING", "CANCELLED", "EXPIRED"].includes(local.status) ||
-    local.payment_provider !== "SEPAY"
+    !auditingPaidOrder &&
+    (!["PENDING", "CANCELLED", "EXPIRED"].includes(local.status) ||
+      local.payment_provider !== "SEPAY")
   ) {
     return local;
   }
@@ -154,6 +156,26 @@ async function reconcileSePayOrder(userId, id) {
       409,
       "Mã đơn đối soát không khớp."
     );
+  }
+
+  if (auditingPaidOrder) {
+    const approvedPayments = Array.isArray(remote.transactions)
+      ? remote.transactions.filter(
+          (transaction) =>
+            transaction.transaction_type === "PAYMENT" &&
+            transaction.transaction_status === "APPROVED"
+        )
+      : [];
+
+    if (approvedPayments.length > 1) {
+      await recordMultipleApprovedPayments(id, approvedPayments);
+      return {
+        ...local,
+        reconciliation: "MULTIPLE_APPROVED_PAYMENTS",
+      };
+    }
+
+    return local;
   }
 
   if (remote.order_status === "CANCELLED") {

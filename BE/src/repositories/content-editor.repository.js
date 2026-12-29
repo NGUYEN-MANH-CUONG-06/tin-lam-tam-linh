@@ -66,7 +66,13 @@ async function save(kind, id, actorId, input, enforceOwnership = false) {
         );
       }
       if (kind === "xam" && isOriginalXamMetadata(before.editorial_metadata)) {
-        data.editorial_metadata = { ...before.editorial_metadata, reviewStatus: "DRAFT", humanApproved: false };
+        data.editorial_metadata = {
+          ...before.editorial_metadata,
+          ...(typeof data.meaning === "string" ? { centralMeaning: data.meaning } : {}),
+          ...(typeof data.advice === "string" ? { practicalAdvice: data.advice } : {}),
+          reviewStatus: "DRAFT",
+          humanApproved: false,
+        };
       }
       data.updated_at = new Date(Math.max(Date.now(), before.updated_at.getTime() + 1));
     }

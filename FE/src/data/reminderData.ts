@@ -10,6 +10,7 @@ export interface UpcomingReminder {
   title: string;
   date: Date;
   daysAway: number;
+  kind?: "lunar" | "note" | "memorial";
 }
 
 export interface PersonalReminderNote {

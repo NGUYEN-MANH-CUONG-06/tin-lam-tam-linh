@@ -83,11 +83,29 @@ async function deleteAccount(
   if (typeof password === "string" && password.length > 0) {
     const valid = await verifyPasswordFn(password, user.password_hash);
     if (!valid) {
-      throw new ApiError(401, "Mật khẩu xác nhận không đúng.");
+      throw new ApiError(400, "Mật khẩu xác nhận không đúng.");
     }
   }
 
   await db.$transaction(async (tx) => {
+    if (typeof tx.$queryRaw === "function") {
+      const [locked] = await tx.$queryRaw`
+        SELECT id, role, email
+        FROM users
+        WHERE id = ${userId}::uuid
+        FOR UPDATE
+      `;
+      if (!locked) {
+        throw new ApiError(404, "Không tìm thấy tài khoản.");
+      }
+      if (locked.role !== "USER") {
+        throw new ApiError(
+          422,
+          "Tài khoản quản trị hoặc biên tập viên không thể tự xóa trực tiếp. Hãy thu hồi quyền trong Cổng quản trị trước.",
+        );
+      }
+    }
+
     const auditCount = await tx.admin_audit_logs.count({
       where: { actor_id: userId },
     });
@@ -96,6 +114,14 @@ async function deleteAccount(
         409,
         "Tài khoản có nhật ký kiểm toán quản trị nên không thể xóa trực tiếp.",
       );
+    }
+
+    if (tx.membership_interests?.deleteMany) {
+      await tx.membership_interests.deleteMany({
+        where: {
+          email: { equals: user.email, mode: "insensitive" },
+        },
+      });
     }
 
     for (const model of [...PERSONAL_CONTENT_MODELS, ...EXTRA_ACCOUNT_MODELS]) {

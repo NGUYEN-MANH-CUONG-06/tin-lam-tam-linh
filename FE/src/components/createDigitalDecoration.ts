@@ -48,6 +48,10 @@ export function createDigitalDecoration(
       "/models/offering-chicken.glb",
       (gltf) => {
         const model = gltf.scene;
+        if (group.userData.disposed) {
+          disposeDigitalDecoration(model);
+          return;
+        }
         model.traverse((child) => {
           if (child instanceof THREE.Mesh) {
             child.castShadow = true;
@@ -55,7 +59,17 @@ export function createDigitalDecoration(
 
             const mat = child.material;
             if (mat) {
+              const disposeReplaced = (oldMat: THREE.Material | THREE.Material[]) => {
+                const list = Array.isArray(oldMat) ? oldMat : [oldMat];
+                list.forEach((entry) => {
+                  Object.values(entry).forEach((value) => {
+                    if (value instanceof THREE.Texture) value.dispose();
+                  });
+                  entry.dispose();
+                });
+              };
               if (mat.name === "BoiledChickenPlate") {
+                disposeReplaced(mat);
                 child.material = new THREE.MeshPhysicalMaterial({
                   color: "#faf7f2",
                   roughness: 0.18,
@@ -64,6 +78,7 @@ export function createDigitalDecoration(
                   clearcoatRoughness: 0.15,
                 });
               } else if (mat.name === "BoiledChickenSkin") {
+                disposeReplaced(mat);
                 child.material = new THREE.MeshPhysicalMaterial({
                   color: "#cca038", // Da gà luộc vàng óng truyền thống
                   roughness: 0.52,
@@ -72,6 +87,7 @@ export function createDigitalDecoration(
                   clearcoatRoughness: 0.42,
                 });
               } else if (mat.name === "BoiledChickenComb") {
+                disposeReplaced(mat);
                 child.material = new THREE.MeshPhysicalMaterial({
                   color: "#b82015", // Mào cờ đỏ tươi
                   roughness: 0.38,
@@ -82,6 +98,10 @@ export function createDigitalDecoration(
             }
           }
         });
+        if (group.userData.disposed) {
+          disposeDigitalDecoration(model);
+          return;
+        }
         chickenHolder.add(model);
         group.updateMatrix();
         onAssetLoaded?.();
@@ -158,6 +178,14 @@ export function createDigitalDecoration(
           positions.needsUpdate = true;
           geometry.computeVertexNormals();
           geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+          const oldMaterials = Array.isArray(child.material) ? child.material : [child.material];
+          oldMaterials.forEach((oldMat) => {
+            if (!oldMat) return;
+            Object.values(oldMat).forEach((value) => {
+              if (value instanceof THREE.Texture) value.dispose();
+            });
+            oldMat.dispose();
+          });
           child.material = new THREE.MeshPhysicalMaterial({
             color: "#ffffff",
             vertexColors: true,
@@ -347,18 +375,11 @@ export function disposeDigitalDecoration(group: THREE.Group): void {
       : [object.material];
 
     materials.forEach((material) => {
-      const materialWithTextures = material as THREE.Material & {
-        map?: THREE.Texture | null;
-        bumpMap?: THREE.Texture | null;
-        roughnessMap?: THREE.Texture | null;
-      };
-      if (materialWithTextures.map) textures.add(materialWithTextures.map);
-      if (materialWithTextures.bumpMap) {
-        textures.add(materialWithTextures.bumpMap);
-      }
-      if (materialWithTextures.roughnessMap) {
-        textures.add(materialWithTextures.roughnessMap);
-      }
+      Object.values(material).forEach((value) => {
+        if (value instanceof THREE.Texture) {
+          textures.add(value);
+        }
+      });
       material.dispose();
     });
   });

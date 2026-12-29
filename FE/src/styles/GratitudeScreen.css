@@ -1,338 +1,219 @@
 /* ==========================================================================
-   GRATITUDE SCREEN - NÉT ĐẸP CỔ PHONG & GÓC TRI ÂN 10/10
-   Đồng bộ toàn diện ánh nến, hoa văn giấy điệp & Dark Mode hoàng kim
+   TIN LẮM TÂM LINH — MỘT LỜI BIẾT ƠN (ĐỒNG BỘ DESIGN SYSTEM MÀN 1–4)
    ========================================================================== */
 
-/* Con dấu triện son Ân Nghĩa '恩' */
-.gratitude-seal-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #b91c1c 0%, #7f1d1d 100%);
-  color: #fef3c7;
-  font-family: var(--font-display, "Playfair Display", "Cinzel", Georgia, serif);
-  font-size: 1.15rem;
-  font-weight: 700;
-  border: 1px solid rgba(254, 240, 138, 0.4);
-  box-shadow: 0 2px 8px rgba(185, 28, 28, 0.3), inset 0 0 6px rgba(0, 0, 0, 0.3);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  user-select: none;
-  flex-shrink: 0;
+.gratitude-page-title:focus,
+.gratitude-page-title:focus-visible {
+  outline: none;
 }
 
-.dark .gratitude-seal-badge {
-  background: linear-gradient(135deg, #991b1b 0%, #450a0a 100%);
-  border-color: rgba(217, 119, 6, 0.5);
-  box-shadow: 0 0 12px rgba(220, 38, 38, 0.35), inset 0 0 8px rgba(0, 0, 0, 0.6);
-  color: #fef08a;
-}
-
-/* Khung ảnh chân dung & ngọn đèn tri ân */
-.gratitude-portrait-card {
-  background: #fffdf9;
-  border: 1px solid rgba(180, 83, 9, 0.2);
-  border-radius: 1rem;
-  overflow: hidden;
-  box-shadow: 0 4px 20px -2px rgba(60, 40, 20, 0.06);
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-  position: relative;
-}
-
-.dark .gratitude-portrait-card {
-  background: #191612;
-  border-color: rgba(217, 119, 6, 0.25);
-  box-shadow: 0 6px 24px -2px rgba(0, 0, 0, 0.5);
-}
-
-.gratitude-portrait-card.lamp-lit {
-  border-color: rgba(217, 119, 6, 0.5);
-  box-shadow: 0 8px 32px -4px rgba(217, 119, 6, 0.2), 0 0 16px rgba(245, 158, 11, 0.15);
-}
-
-.dark .gratitude-portrait-card.lamp-lit {
-  border-color: rgba(245, 158, 11, 0.6);
-  box-shadow: 0 8px 36px -4px rgba(245, 158, 11, 0.25), 0 0 24px rgba(217, 119, 6, 0.2);
-}
-
-/* Nút thắp nến tâm hương */
-.gratitude-lamp-btn {
-  width: 100%;
-  height: 44px;
-  padding: 0 1.25rem;
-  border-radius: 9999px;
-  border: 1px solid rgba(180, 83, 9, 0.25);
-  background: linear-gradient(to bottom, #fffaf0, #fef3c7);
-  color: #78350f;
-  font-weight: 600;
-  font-size: 0.875rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  box-shadow: 0 2px 6px rgba(180, 83, 9, 0.08);
-  white-space: nowrap;
-}
-
-.gratitude-lamp-btn:hover {
-  background: linear-gradient(to bottom, #fef3c7, #fde68a);
-  border-color: rgba(217, 119, 6, 0.5);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.15);
-}
-
-.gratitude-lamp-btn.active {
-  background: linear-gradient(to bottom, #fef3c7, #fde047);
-  color: #713f12;
-  border-color: #eab308;
-  box-shadow: 0 0 16px rgba(234, 179, 8, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.6);
-}
-
-.dark .gratitude-lamp-btn {
-  background: linear-gradient(to bottom, #26211a, #1d1813);
-  border-color: rgba(217, 119, 6, 0.3);
-  color: #fcd34d;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
-}
-
-.dark .gratitude-lamp-btn:hover {
-  background: linear-gradient(to bottom, #30291f, #241e17);
-  border-color: rgba(245, 158, 11, 0.5);
-}
-
-.dark .gratitude-lamp-btn.active {
-  background: linear-gradient(135deg, #451a03 0%, #78350f 100%);
-  color: #fef08a;
-  border-color: #facc15;
-  box-shadow: 0 0 20px rgba(250, 204, 21, 0.3);
-}
-
-/* Thẻ trích dẫn cội nguồn */
-.gratitude-quote-box {
-  background: linear-gradient(145deg, #fffcf5 0%, #fef7e7 100%);
-  border: 1px solid rgba(180, 83, 9, 0.2);
-  border-radius: 0.875rem;
-  padding: 1.25rem 1.5rem;
-  position: relative;
-  box-shadow: 0 2px 8px rgba(60, 40, 20, 0.04);
-}
-
-.dark .gratitude-quote-box {
-  background: linear-gradient(145deg, #1e1914 0%, #17130f 100%);
-  border-color: rgba(217, 119, 6, 0.25);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-/* Khối soạn thảo giấy điệp (Parchment Paper Box) */
+/* 1. KHUNG SOẠN LỜI TRI ÂN (GIẤY DÓ) */
 .gratitude-parchment-box {
-  background: #fffdf8;
-  border: 1px solid rgba(180, 83, 9, 0.25);
-  border-radius: 1.25rem;
-  padding: 1.75rem;
-  position: relative;
-  box-shadow: 0 6px 24px -2px rgba(60, 40, 20, 0.06), 0 2px 6px rgba(60, 40, 20, 0.03);
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 34%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+  padding: clamp(1.15rem, 2.6vw, 1.65rem);
 }
 
-@media (min-width: 640px) {
-  .gratitude-parchment-box {
-    padding: 2rem;
-  }
-}
-
-.dark .gratitude-parchment-box {
-  background: #181410;
-  border-color: rgba(217, 119, 6, 0.28);
-  box-shadow: 0 8px 30px -4px rgba(0, 0, 0, 0.6);
-}
-
-
-
-/* Vùng nhập liệu Textarea thư pháp */
 .gratitude-textarea {
   width: 100%;
-  padding: 1.125rem 1.25rem;
-  border-radius: 0.875rem;
-  border: 1px solid rgba(180, 83, 9, 0.22);
-  background: rgba(255, 255, 255, 0.9);
-  color: #292524;
-  font-size: 1rem;
+  resize: vertical;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 38%, var(--ui-surface));
+  padding: 0.9rem 1.05rem;
+  font-size: 0.9375rem;
   line-height: 1.7;
-  font-family: inherit;
-  transition: all 0.25s ease;
-  outline: none !important;
-  resize: none;
-}
-
-.gratitude-textarea:focus {
-  border-color: #b45309 !important;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.12);
-}
-
-.dark .gratitude-textarea {
-  background: rgba(30, 25, 20, 0.85);
-  border-color: rgba(217, 119, 6, 0.3);
-  color: #f5f5f4;
-}
-
-.dark .gratitude-textarea:focus {
-  border-color: #d97706 !important;
-  background: rgba(36, 30, 24, 0.95);
-  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.2);
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
 }
 
 .gratitude-textarea::placeholder {
-  color: #78716c;
+  color: color-mix(in srgb, var(--ui-muted) 75%, transparent);
 }
 
-.dark .gratitude-textarea::placeholder {
-  color: #a8a29e;
+.gratitude-textarea:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  background: var(--ui-surface);
 }
 
-/* Thẻ chọn hình thức gửi gắm (Mode Card) */
+.gratitude-textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* 2. CHỌN HÌNH THỨC GỬI GẮM */
 .gratitude-mode-card {
+  position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 0.875rem;
-  padding: 1rem 1.25rem;
-  border-radius: 0.875rem;
-  border: 1px solid rgba(180, 83, 9, 0.18);
-  background: #fffefb;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
   cursor: pointer;
-  transition: all 0.25s ease;
-  position: relative;
-}
-
-.gratitude-mode-card .text-muted {
-  color: #57534e;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .gratitude-mode-card:hover {
-  background: #fefce8;
-  border-color: rgba(180, 83, 9, 0.35);
+  border-color: color-mix(in srgb, var(--ui-accent) 42%, var(--ui-line));
+  box-shadow: 0 8px 22px -16px rgba(32, 18, 11, 0.24);
 }
 
-.gratitude-mode-card.selected {
-  border-color: #b45309;
-  background: linear-gradient(145deg, #fef9ee 0%, #fef3c7 100%);
-  box-shadow: 0 3px 12px rgba(180, 83, 9, 0.08);
+.gratitude-mode-card:has(input:focus-visible) {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
 }
 
-.dark .gratitude-mode-card {
-  background: #201b15;
-  border-color: rgba(217, 119, 6, 0.22);
+.gratitude-mode-card--active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-surface));
+  box-shadow: 0 8px 22px -14px rgba(143, 32, 43, 0.24);
 }
 
-.dark .gratitude-mode-card .text-muted {
-  color: #d6d3d1;
+.gratitude-mode-icon {
+  display: flex;
+  width: 2.35rem;
+  height: 2.35rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 70%, var(--ui-surface));
+  color: var(--ui-muted);
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
 }
 
-.dark .gratitude-mode-card:hover {
-  background: #282119;
-  border-color: rgba(217, 119, 6, 0.4);
+.gratitude-mode-card--active .gratitude-mode-icon {
+  border-color: color-mix(in srgb, var(--ui-accent) 28%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 11%, var(--ui-surface));
+  color: var(--ui-accent);
 }
 
-.dark .gratitude-mode-card.selected {
-  border-color: #d97706;
-  background: linear-gradient(145deg, #2a2219 0%, #221b14 100%);
-  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.4);
-}
-
-/* Nút Submit Hoàng Kim Cổ Phong */
-.gratitude-submit-btn {
-  position: relative;
-  overflow: hidden;
-  height: 48px;
-  padding: 0 1.75rem;
-  border-radius: 9999px;
-  font-weight: 700;
-  font-size: 1rem;
-  letter-spacing: 0.02em;
-  color: #fffefb;
-  background: linear-gradient(135deg, #b45309 0%, #92400e 50%, #78350f 100%);
-  border: 1px solid rgba(254, 240, 138, 0.35);
-  box-shadow: 0 4px 16px rgba(180, 83, 9, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+.gratitude-mode-radio {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 2px solid var(--ui-line);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.625rem;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  white-space: nowrap;
+  transition: border-color 180ms ease, background-color 180ms ease;
 }
 
-.gratitude-submit-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #d97706 0%, #b45309 50%, #92400e 100%);
-  box-shadow: 0 6px 22px rgba(180, 83, 9, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.4);
-  transform: translateY(-1.5px);
+.gratitude-mode-radio--active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
 }
 
-.gratitude-submit-btn:active:not(:disabled) {
-  transform: translateY(0);
+.gratitude-mode-radio--active::after {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: #ffffff;
 }
 
-.gratitude-submit-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-  box-shadow: none;
+/* 3. THẺ TÂM ĐĂNG & ẢNH TĨNH VẬT (CỘT PHẢI) */
+.gratitude-lamp-card {
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+  transition: border-color 300ms ease, box-shadow 300ms ease;
 }
 
-.dark .gratitude-submit-btn {
-  background: linear-gradient(135deg, #d97706 0%, #b45309 50%, #78350f 100%);
-  border-color: rgba(253, 224, 71, 0.4);
-  box-shadow: 0 4px 20px rgba(217, 119, 6, 0.35);
+.gratitude-lamp-card--lit {
+  border-color: color-mix(in srgb, var(--ui-gold) 65%, var(--ui-line));
+  box-shadow:
+    0 16px 38px -20px rgba(180, 110, 24, 0.34),
+    0 0 0 1px color-mix(in srgb, var(--ui-gold) 22%, transparent);
 }
 
-.dark .gratitude-submit-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%);
-  box-shadow: 0 6px 26px rgba(245, 158, 11, 0.45);
+.gratitude-lamp-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  overflow: hidden;
+  background: #17110d;
 }
 
-/* Ánh kim quét qua nút */
-.gratitude-btn-sheen {
+.gratitude-lamp-halo {
   position: absolute;
-  top: 0;
-  left: -100%;
-  width: 50%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.28) 50%,
-    transparent 100%
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 70% 46%,
+    rgba(251, 191, 36, 0.34) 0%,
+    rgba(245, 158, 11, 0.14) 38%,
+    transparent 72%
   );
-  transform: skewX(-25deg);
-  animation: gratitude-sheen 3.6s infinite ease-in-out;
+  mix-blend-mode: screen;
+  animation: gratitudeLampGlow 3.8s ease-in-out infinite alternate;
+}
+
+@keyframes gratitudeLampGlow {
+  0% { opacity: 0.72; }
+  100% { opacity: 1; }
+}
+
+.gratitude-lamp-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 58%, rgba(16, 10, 7, 0.56) 100%);
   pointer-events: none;
 }
 
-@keyframes gratitude-sheen {
-  0% { left: -100%; }
-  35% { left: 160%; }
-  100% { left: 160%; }
+.gratitude-lamp-caption {
+  position: absolute;
+  left: 0.9rem;
+  bottom: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 240, 215, 0.24);
+  background: rgba(18, 12, 8, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 0.3rem 0.78rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #fff5e3;
+  white-space: nowrap;
 }
 
-/* Khối thông báo thành công dạng chứng minh an lạc */
-.gratitude-success-banner {
-  background: linear-gradient(145deg, #ecfdf5 0%, #d1fae5 100%);
-  border: 1px solid #6ee7b7;
-  color: #065f46;
-  border-radius: 0.875rem;
-  padding: 1.125rem 1.25rem;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.875rem;
-  animation: gratitudeFadeIn 0.35s ease;
+/* 4. TRÍCH DẪN & TRẠNG THÁI HOÀN TẤT */
+.gratitude-quote-box {
+  border-radius: 18px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1.15rem 1.3rem;
 }
 
-.dark .gratitude-success-banner {
-  background: linear-gradient(145deg, #064e3b 0%, #022c22 100%);
-  border-color: #059669;
-  color: #a7f3d0;
+.gratitude-saved-quote {
+  border-left: 2px solid var(--ui-accent);
+  padding: 0.2rem 0 0.2rem 1rem;
+  color: var(--ui-ink);
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.gratitude-status-card {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, #10b981 36%, var(--ui-line));
+  background: color-mix(in srgb, #10b981 8%, var(--ui-surface));
+  padding: 1.1rem 1.25rem;
+  animation: gratitudeFadeIn 280ms ease;
 }
 
 @keyframes gratitudeFadeIn {
@@ -343,5 +224,42 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* 5. ĐỒNG BỘ DARK MODE */
+.dark .gratitude-parchment-box,
+.dark .gratitude-lamp-card,
+.dark .gratitude-quote-box {
+  border-color: rgba(140, 108, 92, 0.45);
+}
+
+.dark .gratitude-lamp-card--lit {
+  border-color: rgba(235, 194, 118, 0.62);
+}
+
+.dark .gratitude-mode-card--active .gratitude-mode-icon {
+  background: rgba(185, 48, 58, 0.24);
+  color: #fde68a;
+  border-color: rgba(235, 194, 118, 0.45);
+}
+
+.dark .gratitude-status-card {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(6, 78, 59, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gratitude-lamp-halo,
+  .gratitude-status-card {
+    animation: none;
+  }
+
+  .gratitude-textarea,
+  .gratitude-mode-card,
+  .gratitude-mode-icon,
+  .gratitude-mode-radio,
+  .gratitude-lamp-card {
+    transition: none;
   }
 }

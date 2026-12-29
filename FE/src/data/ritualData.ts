@@ -188,10 +188,17 @@ export function adaptRemoteRitual(item: RemoteContentItem): RitualGuideItem {
     };
   }).filter((prayer) => prayer.title && prayer.paragraphs.length > 0);
 
-  const regionValue = asText(item.region) as RitualRegionKey;
-  const region: RitualRegionKey = ["Bắc Bộ", "Trung Bộ", "Nam Bộ", "Thích ứng đa vùng"].includes(regionValue) ? regionValue : "all";
-  const occasionValue = asText(item.occasion) as RitualOccasionKey;
-  const occasion: RitualOccasionKey = ["Rằm", "Mùng một", "Tết Nguyên Đán", "Dịp gia đình", "Động thổ"].includes(occasionValue) ? occasionValue : "all";
+  const rawRegion = asText(item.region);
+  const normalizedRegion = rawRegion === "Toàn quốc" ? "Thích ứng đa vùng" : rawRegion;
+  const region: RitualRegionKey = ["Bắc Bộ", "Trung Bộ", "Nam Bộ", "Thích ứng đa vùng"].includes(normalizedRegion)
+    ? (normalizedRegion as RitualRegionKey)
+    : "Thích ứng đa vùng";
+  const occasionValue = asText(item.occasion);
+  const occasion: RitualOccasionKey = (
+    ["Rằm", "Mùng một", "Tết Nguyên Đán", "Dịp gia đình", "Động thổ"].includes(occasionValue)
+      ? occasionValue
+      : occasionValue || "Dịp gia đình"
+  ) as RitualOccasionKey;
   const imageApproved = imageMetadata.approved === true;
   const image = imageApproved ? asText(item.imageUrl) || asText(item.image) : "";
   const title = asText(item.title);
