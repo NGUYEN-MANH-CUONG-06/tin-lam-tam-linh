@@ -68,12 +68,16 @@ const envSchema = z
     JWT_ACCESS_EXPIRES_IN: tokenDuration.default("15m"),
     JWT_REFRESH_EXPIRES_IN: tokenDuration.default("30d"),
     GOOGLE_CLIENT_ID: optionalString,
+    READING_AI_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     READING_AI_DAILY_ATTEMPTS: z.string().regex(/^(0|[1-9][0-9]{0,9})$/)
       .default("0").transform(Number).refine(n => n <= 2147483647),
     GEMINI_API_KEY: optionalString,
     GEMINI_FALLBACK_MODEL: optionalString,
     GROQ_API_KEY: optionalString,
-    GROQ_MODEL: z.string().default("qwen/qwen3.8-27b"),
+    GROQ_MODEL: z.string().default("openai/gpt-oss-20b"),
     XIN_XAM_CATALOG_TYPE: z.preprocess(
       emptyToUndefined,
       z.string().trim().max(100).optional(),
@@ -96,7 +100,10 @@ const envSchema = z
       emptyToUndefined,
       z.coerce.number().int().min(1).max(65535).default(465),
     ),
-    SMTP_USER: z.preprocess(emptyToUndefined, z.string().email().optional()),
+    SMTP_USER: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().min(1).max(255).optional(),
+    ),
     SMTP_PASS: optionalString,
     SMTP_FROM_EMAIL: z.preprocess(
       emptyToUndefined,
@@ -130,6 +137,8 @@ const envSchema = z
       z.string().url().optional(),
     ),
     WEB_PUSH_ENABLED: z.enum(["true","false"]).default("false"),
+    LUNAR_REMINDERS_ENABLED: z.enum(["true", "false"]).default("false"),
+    MEMORIAL_REMINDERS_ENABLED: z.enum(["true", "false"]).default("false"),
     VAPID_SUBJECT: optionalString,
     VAPID_PUBLIC_KEY: optionalString,
     VAPID_PRIVATE_KEY: optionalString,

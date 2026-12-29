@@ -7,10 +7,14 @@ import { Button } from "./ui/button";
 
 interface SavedReadingListProps {
   email?: string;
+  onOpenCulture?: (id: string) => void;
+  onOpenRitual?: (id: string) => void;
 }
 
 export function SavedReadingList({
   email,
+  onOpenCulture,
+  onOpenRitual,
 }: SavedReadingListProps) {
   const items = useReadingBookmarks(email);
   const [error, setError] = useState("");
@@ -56,6 +60,12 @@ export function SavedReadingList({
 
                   <a
                     href={href}
+                    onClick={(event) => {
+                      const handler = item.kind === "culture" ? onOpenCulture : onOpenRitual;
+                      if (!handler) return;
+                      event.preventDefault();
+                      handler(item.id);
+                    }}
                     className="font-semibold text-ink underline-offset-4 hover:underline focus-visible:underline"
                   >
                     {item.title}

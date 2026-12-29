@@ -1,4 +1,7 @@
 import { apiRequest } from "../lib/api";
+import type { AdminRevenueSummary } from "../admin/adminOverviewHelpers";
+
+export type { AdminRevenueSummary };
 
 export interface AdminPage<T> {
   items: T[];
@@ -54,6 +57,17 @@ export interface AdminRecord extends Record<string, unknown> {
 export function loadAdminOverview() {
   
   return apiRequest<AdminOverview>("/admin/overview");
+}
+
+export function loadAdminRevenueSummary(
+  environment: "production" | "sandbox" | "ALL" = "production",
+  days = 30,
+) {
+  const params = new URLSearchParams({
+    environment,
+    days: String(days),
+  });
+  return apiRequest<AdminRevenueSummary>(`/admin/payments/summary?${params.toString()}`);
 }
 
 export function loadAdminList<T extends AdminRecord>(section: string, page: number, q: string, status = "all") {

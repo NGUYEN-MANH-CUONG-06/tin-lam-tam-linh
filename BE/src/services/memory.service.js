@@ -8,9 +8,11 @@ function toNote(record) {
 async function listNotes(userId) { return (await repository.listNotes(userId)).map(toNote); }
 async function createNote(userId, input) {
   const eventDate = new Date(Date.UTC(input.year, input.month - 1, input.day));
-  const existing = await repository.findNoteByDateAndTitle(userId, input.title, eventDate);
-  if (existing) return toNote(existing);
-  return toNote(await repository.createNote({ user_id: userId, title: input.title, note: input.note || null, event_date: eventDate }));
+  const row = await repository.createOnce({ user_id: userId, title: input.title, note: input.note || null, event_date: eventDate });
+  if (input.note !== undefined && (row.note ?? "") !== input.note) {
+    throw new ApiError(409, "Calendar note content conflict");
+  }
+  return toNote(row);
 }
 async function deleteNote(userId, id) { const removed = await repository.removeNote(id, userId); if (removed.count !== 1) throw new ApiError(404, "Calendar note not found"); }
 

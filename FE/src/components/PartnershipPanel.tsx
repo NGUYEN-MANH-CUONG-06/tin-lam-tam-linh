@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "../lib/api";
+
 type Status = "NEW" | "REVIEWING" | "CLOSED";
 
 interface Entry {
@@ -16,11 +17,13 @@ const labels: Record<Status, string> = {
   CLOSED: "Đã đóng",
 };
 
-export function PartnershipPanel({
-  admin = false,
-}: {
-  admin?: boolean;
-}) {
+const statusBadgeTone: Record<Status, string> = {
+  NEW: "membership-badge--gold",
+  REVIEWING: "membership-badge--success",
+  CLOSED: "membership-badge--muted",
+};
+
+export function PartnershipPanel({ admin = false }: { admin?: boolean }) {
   const [organization, setOrganization] = useState("");
   const [message, setMessage] = useState("");
   const [items, setItems] = useState<Entry[]>([]);
@@ -42,7 +45,9 @@ export function PartnershipPanel({
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -50,12 +55,9 @@ export function PartnershipPanel({
 
     setLoading(true);
     setItems([]);
+    setNotice("");
 
-    
-
-    const path = admin
-      ? "/partnerships/admin"
-      : "/partnerships";
+    const path = admin ? "/partnerships/admin" : "/partnerships";
 
     void apiRequest<{
       items: Entry[];
@@ -111,7 +113,6 @@ export function PartnershipPanel({
     setNotice("");
 
     try {
-      
       await apiRequest("/partnerships", {
         method: "POST",
         body: JSON.stringify({
@@ -126,7 +127,7 @@ export function PartnershipPanel({
       attempt.current = null;
       setMessage("");
       setNotice(
-        "Đã tiếp nhận đề xuất. Đây chưa phải xác nhận báo giá hoặc hợp đồng."
+        "Đã tiếp nhận đề xuất. Đây chưa phải xác nhận báo giá hoặc hợp đồng.",
       );
       setPage(1);
       setReload((value) => value + 1);
@@ -135,7 +136,7 @@ export function PartnershipPanel({
         setNotice(
           error instanceof Error
             ? error.message
-            : "Chưa xác nhận được việc gửi."
+            : "Chưa xác nhận được việc gửi.",
         );
       }
     } finally {
@@ -159,9 +160,7 @@ export function PartnershipPanel({
 
       if (mounted.current) {
         setItems((current) =>
-          current.map((item) =>
-            item.id === id ? { ...item, status } : item
-          )
+          current.map((item) => (item.id === id ? { ...item, status } : item)),
         );
       }
     } catch (error) {
@@ -169,7 +168,7 @@ export function PartnershipPanel({
         setNotice(
           error instanceof Error
             ? error.message
-            : "Chưa cập nhật được trạng thái."
+            : "Chưa cập nhật được trạng thái.",
         );
         setReload((value) => value + 1);
       }
@@ -180,18 +179,29 @@ export function PartnershipPanel({
   };
 
   const inputClass =
-    "mt-2 block w-full rounded-lg border border-line bg-surface p-3 text-ink";
+    "mt-1.5 block w-full rounded-xl border border-line bg-surface-soft/50 p-3 text-sm text-ink focus:outline-none focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/15";
 
   return (
-    <section className="my-6 rounded-xl border border-line bg-surface p-5">
-      <h2 className="text-xl font-semibold">
-        {admin ? "Đề xuất hợp tác" : "Hợp tác văn hóa và quà tặng"}
-      </h2>
+    <section className="rounded-3xl border border-line bg-surface p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-bold text-ink">
+          {admin ? "Đề xuất hợp tác" : "Hợp tác văn hóa và quà tặng"}
+        </h2>
+
+        <button
+          type="button"
+          disabled={loading || busy}
+          onClick={() => setReload((value) => value + 1)}
+          className="rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors disabled:opacity-50 cursor-pointer !min-h-0 h-9"
+        >
+          Tải lại danh sách
+        </button>
+      </div>
 
       {!admin && (
-        <form onSubmit={(event) => void send(event)} className="mt-4">
+        <form onSubmit={(event) => void send(event)}>
           <fieldset disabled={busy} className="space-y-4">
-            <label className="block">
+            <label className="block text-sm font-semibold text-ink">
               Tên đơn vị
               <input
                 required
@@ -202,105 +212,132 @@ export function PartnershipPanel({
               />
             </label>
 
-            <label className="block">
+            <label className="block text-sm font-semibold text-ink">
               Nhu cầu hợp tác
               <textarea
                 required
                 minLength={20}
                 maxLength={3000}
+                rows={4}
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 className={inputClass}
               />
             </label>
 
-            <p className="text-sm text-muted">
-              Nội dung được gửi lên máy chủ để nhóm quản trị xem xét.
-              Nhóm có thể dùng email tài khoản để liên hệ nếu cần.
-              Không nhập thông tin bí mật hoặc dữ liệu nhạy cảm.
+            <p className="text-xs text-muted leading-relaxed">
+              Nội dung được gửi lên máy chủ để nhóm quản trị xem xét. Nhóm có
+              thể dùng email tài khoản để liên hệ nếu cần. Không nhập thông tin
+              bí mật hoặc dữ liệu nhạy cảm.
             </p>
 
-            <button className="min-h-11 rounded-lg border px-4 py-2">
+            <button
+              type="submit"
+              className="min-h-11 rounded-xl bg-action px-5 py-2.5 text-sm font-semibold text-on-action hover:bg-action-hover transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
+            >
               {busy ? "Đang gửi…" : "Gửi đề xuất"}
             </button>
           </fieldset>
         </form>
       )}
 
-      {notice && <p role="status" className="mt-3">{notice}</p>}
-      {loading && <p role="status">Đang tải đề xuất…</p>}
+      {notice && (
+        <p
+          role="status"
+          className="rounded-xl border border-line bg-surface-soft/60 px-3.5 py-2.5 text-sm text-ink"
+        >
+          {notice}
+        </p>
+      )}
+
+      {loading && (
+        <div
+          role="status"
+          aria-label="Đang tải đề xuất"
+          className="space-y-2.5 animate-pulse"
+        >
+          <div className="h-16 rounded-2xl bg-surface-soft/75" />
+          <div className="h-16 rounded-2xl bg-surface-soft/60" />
+        </div>
+      )}
 
       {!loading && (
-        <p className="mt-4 text-xs text-muted">
+        <p className="text-xs font-medium text-muted">
           {total} đề xuất · Trang {page}
         </p>
       )}
 
       {!loading && total === 0 && (
-        <p className="mt-3 text-sm text-muted">
+        <div className="rounded-2xl border border-dashed border-line bg-surface-soft/40 p-5 text-center text-sm text-muted">
           Chưa có đề xuất để hiển thị.
-        </p>
+        </div>
       )}
 
-      <ul className="mt-3 space-y-4">
-        {items.map((item) => (
-          <li key={item.id} className="rounded-lg border border-line p-4">
-            <h3 className="font-semibold">{item.organization}</h3>
-            {admin && <p>{item.users?.email}</p>}
-            <p className="whitespace-pre-wrap">{item.message}</p>
-            <p className="mt-2 text-sm">{labels[item.status]}</p>
+      {items.length > 0 && (
+        <ul className="space-y-3">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="rounded-2xl border border-line bg-surface-soft/40 p-4 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display font-bold text-ink">
+                  {item.organization}
+                </h3>
+                <span
+                  className={`membership-badge ${statusBadgeTone[item.status]}`}
+                >
+                  {labels[item.status]}
+                </span>
+              </div>
+              {admin && item.users?.email && (
+                <p className="text-xs text-muted">{item.users.email}</p>
+              )}
+              <p className="whitespace-pre-wrap text-sm text-ink/90 leading-relaxed">
+                {item.message}
+              </p>
 
-            {admin && (
-              <select
-                aria-label={`Trạng thái đề xuất ${item.organization}`}
-                value={item.status}
-                disabled={busy || loading}
-                onChange={(event) =>
-                  void changeStatus(item.id, event.target.value as Status)
-                }
-                className={inputClass}
-              >
-                <option value="NEW">Đã tiếp nhận</option>
-                <option value="REVIEWING">Đang xem xét</option>
-                <option value="CLOSED">Đã đóng</option>
-              </select>
-            )}
-          </li>
-        ))}
-      </ul>
+              {admin && (
+                <select
+                  aria-label={`Trạng thái đề xuất ${item.organization}`}
+                  value={item.status}
+                  disabled={busy || loading}
+                  onChange={(event) =>
+                    void changeStatus(item.id, event.target.value as Status)
+                  }
+                  className={inputClass}
+                >
+                  <option value="NEW">Đã tiếp nhận</option>
+                  <option value="REVIEWING">Đang xem xét</option>
+                  <option value="CLOSED">Đã đóng</option>
+                </select>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button
-          type="button"
-          disabled={loading || busy || page <= 1}
-          onClick={() => setPage((value) => value - 1)}
-          className="min-h-11 rounded-lg border border-line px-4 py-2 disabled:opacity-50"
-        >
-          Trang trước
-        </button>
+      {(page > 1 || page * pageSize < total) && (
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={loading || busy || page <= 1}
+            onClick={() => setPage((value) => value - 1)}
+            className="min-h-10 rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:border-accent disabled:opacity-50 cursor-pointer"
+          >
+            Trang trước
+          </button>
 
-        <button
-          type="button"
-          disabled={
-            loading ||
-            busy ||
-            page * pageSize >= total
-          }
-          onClick={() => setPage((value) => value + 1)}
-          className="min-h-11 rounded-lg border border-line px-4 py-2 disabled:opacity-50"
-        >
-          Trang sau
-        </button>
-      </div>
-
-      <button
-        type="button"
-        disabled={loading || busy}
-        onClick={() => setReload((value) => value + 1)}
-        className="mt-4 min-h-11 rounded-lg border px-4 py-2"
-      >
-        Tải lại danh sách
-      </button>
+          <button
+            type="button"
+            disabled={loading || busy || page * pageSize >= total}
+            onClick={() => setPage((value) => value + 1)}
+            className="min-h-10 rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:border-accent disabled:opacity-50 cursor-pointer"
+          >
+            Trang sau
+          </button>
+        </div>
+      )}
     </section>
   );
 }

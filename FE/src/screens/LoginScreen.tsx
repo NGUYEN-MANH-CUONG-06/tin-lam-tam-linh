@@ -79,7 +79,7 @@ let activeGoogleCredentialHandler: ((credential: string) => void) | null = null;
 
 export interface LoginScreenProps {
   onBack?: () => void;
-  onSuccess: (name?: string, email?: string, role?: string) => void | Promise<void>;
+  onSuccess: (name?: string, email?: string, role?: string, userId?: string) => void | Promise<void>;
   onGoToRegister: () => void;
   onGoToForgotPassword?: () => void;
   onImmersiveChange?: (immersive: boolean) => void;
@@ -213,7 +213,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
 
     syncRememberedEmail(result.user.email, rememberEmail);
-    await onSuccess(result.user.name, result.user.email, result.user.role);
+    await onSuccess(result.user.name, result.user.email, result.user.role, result.user.id);
     setAuthState("idle");
   }, [isSubmitting, isSuccess, onImmersiveChange, onSuccess, rememberEmail]);
 
@@ -412,13 +412,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setParallax({ x: 0, y: 0 });
   }, [reducedMotion]);
 
-  // Khôi phục email nhớ
+  // Khôi phục email gợi ý (không tự bật duy trì phiên để bảo vệ tài khoản khi đóng trình duyệt)
   useEffect(() => {
     try {
       const savedEmail = localStorage.getItem(REMEMBERED_EMAIL_KEY);
       if (savedEmail) {
         setIdentifier(savedEmail);
-        setRememberEmail(true);
       }
     } catch {}
   }, []);
@@ -1084,7 +1083,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       }
 
       syncRememberedEmail(result.user.email, rememberEmail);
-      await onSuccess(result.user.name, result.user.email, result.user.role);
+      await onSuccess(result.user.name, result.user.email, result.user.role, result.user.id);
       setAuthState("idle");
     }, 280);
 
@@ -1126,7 +1125,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
     setEmailVerificationPending(false);
     syncRememberedEmail(result.user.email, rememberEmail);
-    await onSuccess(result.user.name, result.user.email, result.user.role);
+    await onSuccess(result.user.name, result.user.email, result.user.role, result.user.id);
     setAuthState("idle");
   };
 
@@ -1524,9 +1523,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   htmlFor="remember-email"
                   className="text-xs text-muted cursor-pointer select-none font-medium"
                 >
-                  Ghi nhớ đăng nhập trên thiết bị này
+                  Duy trì đăng nhập trên thiết bị này
                 </label>
               </div>
+              <p className="text-[11px] text-muted/85 mt-1 pl-[22px] leading-snug">
+                {rememberEmail
+                  ? "Phiên sẽ được giữ lại cho các lần mở trình duyệt tiếp theo."
+                  : "Mặc định phiên kết thúc khi bạn đóng hoàn toàn trình duyệt."}
+              </p>
             </div>
 
             {/* Nút bấm Đăng nhập chính sơn mài ánh kim cao cấp */}

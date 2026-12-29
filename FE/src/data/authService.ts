@@ -276,6 +276,9 @@ async function restoreSessionFor(session: number): Promise<RestoreSessionResult>
   if (!isSessionCurrent(session)) return { status: "anonymous", user: null };
   if (refreshed.status === "invalid") {
     clearStoredUser();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("tltl:local-session", { detail: "logout" }));
+    }
     return { status: "anonymous", user: null };
   }
   if (refreshed.status === "unavailable") {

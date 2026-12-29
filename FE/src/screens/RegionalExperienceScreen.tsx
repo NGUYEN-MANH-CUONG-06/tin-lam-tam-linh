@@ -2,252 +2,357 @@ import React, {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { UnverifiedImage } from "../components/UnverifiedImage";
 import {
-  ArrowLeft,
+  Anchor,
+  ArrowRight,
   BookOpen,
   Check,
   Compass,
-  Heart,
-  Play,
-  Pause,
-  Waves,
-  Volume2,
-  VolumeX,
-  Sparkles,
+  Copy,
   Flame,
-  Send,
-  Anchor,
-  ShieldCheck,
+  Heart,
+  Landmark,
   Music,
-  Share2,
-  RotateCcw,
+  Pause,
+  Play,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  VolumeX,
+  Waves,
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
-import { Badge } from "@/src/components/ui/badge";
-import { Card } from "@/src/components/ui/card";
 import { Textarea } from "@/src/components/ui/textarea";
+import { UnverifiedImage } from "../components/UnverifiedImage";
 import { SceneErrorBoundary } from "../components/SceneErrorBoundary";
+import { SchoolSupportNotice } from "../components/SchoolSupportNotice";
+import { CHAU_VAN_RECORDINGS } from "../data/chauVanAudio";
+import {
+  loadCultureArticles,
+  type RemoteContentItem,
+} from "../data/contentService";
+import type { ReleasedLanternWish } from "../data/wishReleaseSession";
+import {
+  CENTRAL_SEA_FACTS,
+  CHAU_VAN_ENSEMBLE_FACTS,
+  CHAU_VAN_VERSES,
+  REGIONAL_CONFIGS,
+  REGIONAL_CROSS_LINKS,
+  SEA_PRAYER_INTENTS,
+  SOUTHERN_CULTURE_FACTS,
+  SOUTHERN_FOLK_VERSES,
+  SOUTHERN_HIGHLIGHTS,
+  filterRegionalArticles,
+  formatRegionalArticleMeta,
+  formatSeaPrayerWishContent,
+  formatSouthernLanternWishContent,
+  type RegionalExperienceKind,
+  type RegionalIconKey,
+} from "../data/regionalExperienceData";
+import "../styles/RegionalExperienceScreen.css";
 
-export type RegionalExperienceKind = "chau-van" | "sea-prayer" | "southern-culture";
+export type { RegionalExperienceKind };
 
 const SouthernRiverScene = lazy(() =>
   import("../components/SouthernRiverScene").then((module) => ({
     default: module.SouthernRiverScene,
-  }))
+  })),
 );
-const CentralSeaScene = lazy(
-  () => import("../components/CentralSeaScene")
-);
+const CentralSeaScene = lazy(() => import("../components/CentralSeaScene"));
 const NorthernShrineScene = lazy(
-  () => import("../components/NorthernShrineScene")
+  () => import("../components/NorthernShrineScene"),
 );
 
-interface RegionalExperienceScreenProps {
+export interface RegionalExperienceScreenProps {
   kind: RegionalExperienceKind;
+  drafts: Map<string, { text: string; prayer: string }>;
   currentUserEmail?: string;
+  isLoggedIn?: boolean;
   onBack: () => void;
-  onGoToWish: () => void;
+  onBackToCulture?: () => void;
+  onGoToWish?: () => void;
+  onGoToMembership?: () => void;
   onNavigateRegion?: (kind: RegionalExperienceKind) => void;
+  onSaveToCorner?: (
+    content: string,
+    category: string,
+    requestId?: string,
+  ) => Promise<boolean>;
+  onGoToAccount?: () => void;
+  onGoToLogin?: () => void;
+  onSelectArticle?: (articleId: string) => void;
 }
 
-// Danh sách các bản văn Chầu Văn kinh điển mẫu mực
-interface ChauVanVerse {
-  id: string;
-  deity: string;
-  domain: string;
-  tempo: string;
-  lyrics: string[];
-  meaning: string;
+function renderRegionalIcon(icon: RegionalIconKey, className = "h-4 w-4") {
+  switch (icon) {
+    case "landmark":
+      return <Landmark className={className} />;
+    case "waves":
+      return <Waves className={className} />;
+    case "music":
+      return <Music className={className} />;
+    case "heart":
+      return <Heart className={className} />;
+    case "anchor":
+      return <Anchor className={className} />;
+    case "sparkles":
+      return <Sparkles className={className} />;
+    case "flame":
+      return <Flame className={className} />;
+    case "compass":
+    default:
+      return <Compass className={className} />;
+  }
 }
 
-const CHAU_VAN_VERSES: ChauVanVerse[] = [
-  {
-    id: "co-bo",
-    deity: "Văn Cô Bơ Thoải Phủ",
-    domain: "Đệ Tam Thoải Phủ · Ba Bông Thác Hàn",
-    tempo: "Nhịp Phú Bình · Thanh thoát êm ả",
-    lyrics: [
-      "Thuyền rồng lướt nhẹ dòng sông Mã,",
-      "Bóng Cô Bơ thoắt ẩn thoắt hiện bờ hoa.",
-      "Cung thoái ba đào tay chèo bẻ lái,",
-      "Cứu độ người hiền vượt ải trần gian.",
-    ],
-    meaning:
-      "Tôn vinh lòng từ bi của Cô Bơ Thoải Phủ ngự chốn sông Hàn thác Bông, vị thánh cô độ trì cho người đi sông nước bình an, ban thuốc tiên cứu chữa bệnh tật.",
-  },
-  {
-    id: "quan-de-tam",
-    deity: "Văn Quan Lớn Đệ Tam",
-    domain: "Đệ Tam Thoải Cung · Xích Tướng Đại Vương",
-    tempo: "Nhịp Cờ Mở · Uy nghi dõng dạc",
-    lyrics: [
-      "Lệnh truyền xích tướng uy nghi,",
-      "Cầm gươm thần hộ quốc uy danh ngút trời.",
-      "Chốn đền Hàn sóng xô nghìn trượng,",
-      "Trừ tà diệt ác độ khắp muôn dân.",
-    ],
-    meaning:
-      "Biểu trưng cho tinh thần quả cảm, chính trực của vị tướng thủy quân hộ quốc an dân, gạt bỏ điều xấu ác, chở che công lý.",
-  },
-  {
-    id: "chua-thac-bo",
-    deity: "Văn Chúa Thác Bờ",
-    domain: "Chúa Mường Hòa Bình · Sông Đà Linh Ứng",
-    tempo: "Nhịp Sa Mạc · Trầm bổng ngút ngàn",
-    lyrics: [
-      "Núi non xanh ngát dòng Đà giang,",
-      "Thác gập ghềnh Chúa ngự trên ngàn mây bay.",
-      "Gạo bè buôn chuyến xuôi ngược,",
-      "Nhờ ơn Chúa độ thuận buồm chở che.",
-    ],
-    meaning:
-      "Gợi nhớ công đức hai vị nữ anh hùng dân tộc Mường giúp vua Lê Lợi dẹp loạn, bảo hộ cho bè mảng giao thương vượt ghềnh thác hiểm trở trên dòng sông Đà.",
-  },
-  {
-    id: "co-chin",
-    deity: "Văn Cô Chín Sòng Sơn",
-    domain: "Thượng Ngàn Đền Sòng · Cung Kiếm Quạt Hoa",
-    tempo: "Nhịp Dồn Phách · Tươi vui rộn rã",
-    lyrics: [
-      "Quạt hoa quẩy lẵng hái trà,",
-      "Hầu Mẫu Liễu Hạnh thướt tha cõi thiêng.",
-      "Lòng thành ai dâng một nén tâm hương,",
-      "Cô ban tài tiếp lộc trăm đường bình yên.",
-    ],
-    meaning:
-      "Thánh cô đệ cửu cai quản cõi thượng ngàn, thưởng phạt phân minh, ban lộc ban duyên lành cho những ai sống trọn đạo nghĩa.",
-  },
-];
-
-// Các ý niệm cầu nguyện biển cả
-const SEA_PRAYER_INTENTS = [
-  {
-    id: "distant-love",
-    title: "Cầu cho người thân nơi xa",
-    tagline: "Dặm trường cách trở, mong bước chân luôn vững vàng, an khang trọn vẹn.",
-    icon: Heart,
-  },
-  {
-    id: "fishermen",
-    title: "Cầu cho ngư dân & người ra khơi",
-    tagline: "Thuận buồm xuôi gió, biển lặng sóng êm, chuyến đi bình yên cá nặng khoang thuyền.",
-    icon: Anchor,
-  },
-  {
-    id: "inner-peace",
-    title: "Cầu tâm an tĩnh tại",
-    tagline: "Gửi muộn phiền theo sóng trôi xa, giữ lại trong lòng sự bao dung rộng lớn của biển trời.",
-    icon: Waves,
-  },
-];
+function getAudioContextConstructor(): typeof AudioContext | null {
+  if (typeof window === "undefined") return null;
+  return (
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext ||
+    null
+  );
+}
 
 export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> = ({
   kind: initialKind,
+  drafts,
   currentUserEmail,
+  isLoggedIn = Boolean(currentUserEmail),
   onBack,
+  onBackToCulture,
   onGoToWish,
+  onGoToMembership,
   onNavigateRegion,
+  onSaveToCorner,
+  onGoToAccount,
+  onGoToLogin,
+  onSelectArticle,
 }) => {
-  const [activeKind, setActiveKind] = useState<RegionalExperienceKind>(initialKind);
+  const [activeKind, setActiveKind] =
+    useState<RegionalExperienceKind>(initialKind);
 
+  useEffect(() => {
+    setActiveKind(initialKind);
+  }, [initialKind]);
+
+  const config = REGIONAL_CONFIGS[activeKind];
   const accountId = currentUserEmail?.trim().toLowerCase() || "guest";
   const noteStorageKey = `tltl-regional-note-${accountId}-${activeKind}`;
+  const southernWishesKey = `tltl-southern-wishes-${accountId}`;
 
-  // State cho ghi chép
+  // Reflection & Sea Prayer state
   const [note, setNote] = useState("");
   const [savedNote, setSavedNote] = useState("");
   const [noteSavedSuccess, setNoteSavedSuccess] = useState(false);
+  const [noteSavedToAccount, setNoteSavedToAccount] = useState(false);
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteError, setNoteError] = useState("");
+  const [noteCopied, setNoteCopied] = useState(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const [noteRequestId, setNoteRequestId] = useState<string>(() =>
+    crypto.randomUUID(),
+  );
 
-  // State tương tác Chầu Văn
+  // Chau Van state
   const [activeVerseIndex, setActiveVerseIndex] = useState(0);
   const [isPlayingChauVanAudio, setIsPlayingChauVanAudio] = useState(false);
-  const [showNorthernShrine, setShowNorthernShrine] = useState(false);
-  const [hasIncenseLit, setHasIncenseLit] = useState(false);
 
-  // State tương tác Lời cầu biển
-  const [selectedSeaIntent, setSelectedSeaIntent] = useState(SEA_PRAYER_INTENTS[0].id);
+  // Southern Culture state
+  const [activeSouthernVerseIndex, setActiveSouthernVerseIndex] = useState(0);
+  const [southernLanternWishes, setSouthernLanternWishes] = useState<
+    ReleasedLanternWish[]
+  >(() => {
+    try {
+      const raw = sessionStorage.getItem(`tltl-southern-wishes-${accountId}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter(
+            (item): item is ReleasedLanternWish =>
+              Boolean(item) &&
+              typeof item.text === "string" &&
+              typeof item.royal === "boolean",
+          )
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [southernReleaseNotice, setSouthernReleaseNotice] = useState("");
+  const [southernSavedToAccount, setSouthernSavedToAccount] = useState(false);
+
+  // Sea Prayer state
+  const [selectedSeaIntent, setSelectedSeaIntent] = useState(
+    SEA_PRAYER_INTENTS[0].id,
+  );
   const [seaPrayerWish, setSeaPrayerWish] = useState("");
   const [hasOfferedSeaPrayer, setHasOfferedSeaPrayer] = useState(false);
+  const [seaSaving, setSeaSaving] = useState(false);
+  const [seaSavedToAccount, setSeaSavedToAccount] = useState(false);
+  const [seaReleaseCount, setSeaReleaseCount] = useState(0);
+  const [seaRequestId, setSeaRequestId] = useState<string>(() =>
+    crypto.randomUUID(),
+  );
+  const [seaError, setSeaError] = useState("");
   const [isPlayingSeaSound, setIsPlayingSeaSound] = useState(false);
-  const [showSeaScene, setShowSeaScene] = useState(false);
 
-  // Web Audio Context Refs
+  // Backend culture articles state
+  const [relatedArticles, setRelatedArticles] = useState<RemoteContentItem[]>(
+    [],
+  );
+  const [loadingArticles, setLoadingArticles] = useState(true);
+
+  // Web Audio refs (strongly typed, zero `any`)
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const soundIntervalRef = useRef<any>(null);
+  const soundIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Khởi tạo note từ session storage khi đổi tab
-  useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem(noteStorageKey) || "";
-      setNote(stored);
-      setSavedNote(stored);
-      setNoteSavedSuccess(false);
-    } catch {
-      setNote("");
-      setSavedNote("");
-    }
-  }, [noteStorageKey, activeKind]);
+  const [readyKey, setReadyKey] = useState("");
+  const prayer = hasOfferedSeaPrayer ? "" : seaPrayerWish;
+  const dirty = note !== savedNote || Boolean(prayer.trim());
 
-  // Cleanup âm thanh khi unmount
-  useEffect(() => {
-    return () => {
-      stopAudioSynthesizer();
-    };
-  }, []);
-
-  // Web Audio Synthesizer: Tạo tiếng gõ phách gỗ / tiếng sóng biển thiền định
   const stopAudioSynthesizer = () => {
-    if (soundIntervalRef.current) {
+    if (soundIntervalRef.current !== null) {
       clearInterval(soundIntervalRef.current);
       soundIntervalRef.current = null;
     }
     if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
       try {
-        audioCtxRef.current.close();
-      } catch {}
+        void audioCtxRef.current.close().catch(() => {});
+      } catch {
+        // Ignore close errors
+      }
       audioCtxRef.current = null;
     }
     setIsPlayingChauVanAudio(false);
     setIsPlayingSeaSound(false);
   };
 
-  const playWoodenClapperSound = (ctx: AudioContext, time: number, pitch = 880) => {
+  useLayoutEffect(() => {
+    const draft = drafts.get(noteStorageKey);
+    setSeaPrayerWish(draft?.prayer ?? "");
+    setHasOfferedSeaPrayer(false);
+    setReadyKey(noteStorageKey);
+    setNoteError("");
+    setSeaError("");
+    setConfirmingDiscard(false);
+    setNoteSavedToAccount(false);
+    setNoteRequestId(crypto.randomUUID());
+    try {
+      const stored = sessionStorage.getItem(noteStorageKey) || "";
+      setNote(draft?.text ?? stored);
+      setSavedNote(stored);
+      setNoteSavedSuccess(false);
+    } catch {
+      setNoteError("Không đọc được ghi chú tạm trong tab này.");
+      setNote(draft?.text ?? "");
+      setSavedNote("");
+    }
+  }, [noteStorageKey, drafts]);
+
+  useLayoutEffect(() => {
+    if (readyKey !== noteStorageKey) return;
+    if (dirty) drafts.set(noteStorageKey, { text: note, prayer });
+    else drafts.delete(noteStorageKey);
+  }, [readyKey, noteStorageKey, drafts, dirty, note, prayer]);
+
+  useEffect(() => {
+    stopAudioSynthesizer();
+    return () => {
+      stopAudioSynthesizer();
+    };
+  }, [activeKind]);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingArticles(true);
+    void loadCultureArticles()
+      .then((items) => {
+        if (!active) return;
+        setRelatedArticles(filterRegionalArticles(items, config.regionLabel, 3));
+      })
+      .catch(() => {
+        if (!active) return;
+        setRelatedArticles([]);
+      })
+      .finally(() => {
+        if (active) setLoadingArticles(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [config.regionLabel]);
+
+  const playWarmWoodClapper = (
+    ctx: AudioContext,
+    time: number,
+    baseFreq: number,
+    volume: number,
+  ) => {
+    // Filtered short woody noise click
+    const bufferLen = Math.floor(ctx.sampleRate * 0.045);
+    const buffer = ctx.createBuffer(1, bufferLen, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferLen; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferLen * 0.24));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(baseFreq * 1.9, time);
+    filter.Q.setValueAtTime(4.2, time);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(volume * 0.7, time);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.05);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(time);
+
+    // Warm resonant wood body tone
     const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    const toneGain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(baseFreq, time);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.62, time + 0.065);
 
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(pitch, time);
-    osc.frequency.exponentialRampToValueAtTime(pitch * 0.4, time + 0.08);
+    toneGain.gain.setValueAtTime(volume, time);
+    toneGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.085);
 
-    gain.gain.setValueAtTime(0.35, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
+    osc.connect(toneGain);
+    toneGain.connect(ctx.destination);
     osc.start(time);
-    osc.stop(time + 0.12);
+    osc.stop(time + 0.09);
   };
 
-  const playBellSound = (ctx: AudioContext, time: number) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(528, time); // 528Hz Solfeggio Love frequency
-
-    gain.gain.setValueAtTime(0.2, time);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 2.2);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(time);
-    osc.stop(time + 2.2);
+  const playWarmTempleBell = (ctx: AudioContext, time: number) => {
+    const partials = [
+      { freq: 264, gain: 0.13, decay: 2.8 },
+      { freq: 528, gain: 0.065, decay: 2.1 },
+    ];
+    partials.forEach(({ freq, gain, decay }) => {
+      const osc = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, time);
+      gainNode.gain.setValueAtTime(0.0001, time);
+      gainNode.gain.linearRampToValueAtTime(gain, time + 0.025);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, time + decay);
+      osc.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      osc.start(time);
+      osc.stop(time + decay + 0.04);
+    });
   };
 
   const toggleChauVanAudio = () => {
@@ -255,61 +360,58 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
       stopAudioSynthesizer();
       return;
     }
-
     stopAudioSynthesizer();
 
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx = getAudioContextConstructor();
+      if (!AudioCtx) return;
       const ctx = new AudioCtx();
+      void ctx.resume().catch(() => {});
       audioCtxRef.current = ctx;
-
       setIsPlayingChauVanAudio(true);
 
-      // Nhịp phách Chầu Văn: Cắc... Tùng cắc...
       let beat = 0;
-      playBellSound(ctx, ctx.currentTime);
+      playWarmTempleBell(ctx, ctx.currentTime + 0.02);
 
       soundIntervalRef.current = setInterval(() => {
-        if (!audioCtxRef.current || audioCtxRef.current.state === "closed") return;
+        if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+          return;
+        }
         const now = audioCtxRef.current.currentTime;
-
         if (beat % 8 === 0) {
-          playBellSound(audioCtxRef.current, now); // Chuông ngân ở đầu chu kỳ
+          playWarmTempleBell(audioCtxRef.current, now);
         }
-
         if (beat % 2 === 0) {
-          playWoodenClapperSound(audioCtxRef.current, now, 820); // Phách đanh
+          playWarmWoodClapper(audioCtxRef.current, now, 520, 0.14);
         } else {
-          playWoodenClapperSound(audioCtxRef.current, now, 640); // Phách trầm
+          playWarmWoodClapper(audioCtxRef.current, now, 390, 0.1);
         }
-
         beat = (beat + 1) % 16;
-      }, 550);
+      }, 640);
     } catch {
       setIsPlayingChauVanAudio(false);
     }
   };
 
-  const toggleSeaSound = () => {
+  const toggleAmbientWaterSound = () => {
     if (isPlayingSeaSound) {
       stopAudioSynthesizer();
       return;
     }
-
     stopAudioSynthesizer();
 
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx = getAudioContextConstructor();
+      if (!AudioCtx) return;
       const ctx = new AudioCtx();
+      void ctx.resume().catch(() => {});
       audioCtxRef.current = ctx;
-
       setIsPlayingSeaSound(true);
 
-      // Mô phỏng tiếng sóng biển rì rào với white noise buffer & lowpass filter
       const bufferSize = ctx.sampleRate * 2;
       const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const output = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
+      for (let i = 0; i < bufferSize; i += 1) {
         output[i] = Math.random() * 2 - 1;
       }
 
@@ -317,874 +419,1246 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
       whiteNoise.buffer = noiseBuffer;
       whiteNoise.loop = true;
 
+      const isRiver = activeKind === "southern-culture";
+      const lowFreq = isRiver ? 220 : 240;
+      const highFreq = isRiver ? 410 : 660;
+      const lowGain = isRiver ? 0.07 : 0.1;
+      const highGain = isRiver ? 0.13 : 0.22;
+      const intervalMs = isRiver ? 4800 : 3600;
+      const rampSec = isRiver ? 4.4 : 3.2;
+
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.setValueAtTime(320, ctx.currentTime);
+      filter.frequency.setValueAtTime(isRiver ? 260 : 300, ctx.currentTime);
 
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.setValueAtTime(isRiver ? 0.09 : 0.14, ctx.currentTime);
 
       whiteNoise.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
-
       whiteNoise.start();
 
-      // Hiệu ứng sóng dâng và rút nhịp nhàng
       let waveUp = true;
       soundIntervalRef.current = setInterval(() => {
-        if (!audioCtxRef.current || audioCtxRef.current.state === "closed") return;
+        if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+          return;
+        }
         const now = audioCtxRef.current.currentTime;
         if (waveUp) {
-          filter.frequency.exponentialRampToValueAtTime(750, now + 3);
-          gain.gain.linearRampToValueAtTime(0.3, now + 3);
+          filter.frequency.exponentialRampToValueAtTime(highFreq, now + rampSec);
+          gain.gain.linearRampToValueAtTime(highGain, now + rampSec);
         } else {
-          filter.frequency.exponentialRampToValueAtTime(260, now + 3.5);
-          gain.gain.linearRampToValueAtTime(0.12, now + 3.5);
+          filter.frequency.exponentialRampToValueAtTime(
+            lowFreq,
+            now + rampSec + 0.4,
+          );
+          gain.gain.linearRampToValueAtTime(lowGain, now + rampSec + 0.4);
         }
         waveUp = !waveUp;
-      }, 3500);
+      }, intervalMs);
     } catch {
       setIsPlayingSeaSound(false);
     }
   };
 
-  // Lưu cảm nhận
-  const handleSaveNote = () => {
+  const handleToggleAudio =
+    activeKind === "chau-van" ? toggleChauVanAudio : toggleAmbientWaterSound;
+  const isAudioPlaying =
+    activeKind === "chau-van" ? isPlayingChauVanAudio : isPlayingSeaSound;
+
+  const handleSaveNote = async () => {
     const cleanNote = note.trim();
-    if (!cleanNote) return;
+    if (!cleanNote || noteSaving) return;
+
+    setNoteError("");
+    setNoteSavedToAccount(false);
+
+    if (isLoggedIn && onSaveToCorner) {
+      setNoteSaving(true);
+      try {
+        const ok = await onSaveToCorner(
+          cleanNote,
+          config.wishCategory,
+          noteRequestId,
+        );
+        if (!ok) {
+          setNoteError(
+            "Chưa lưu được vào Góc của tôi lúc này. Nội dung vẫn được giữ nguyên để bạn thử lại.",
+          );
+          return;
+        }
+        try {
+          sessionStorage.setItem(noteStorageKey, cleanNote);
+        } catch {
+          // Ignore session storage warning when BE save succeeded
+        }
+        setSavedNote(cleanNote);
+        setNote(cleanNote);
+        setNoteSavedSuccess(true);
+        setNoteSavedToAccount(true);
+        setConfirmingDiscard(false);
+        setNoteRequestId(crypto.randomUUID());
+      } catch {
+        setNoteError(
+          "Không kết nối được máy chủ. Nội dung vẫn còn nguyên trong ô nhập.",
+        );
+      } finally {
+        setNoteSaving(false);
+      }
+      return;
+    }
 
     try {
       sessionStorage.setItem(noteStorageKey, cleanNote);
       setSavedNote(cleanNote);
+      setNote(cleanNote);
       setNoteSavedSuccess(true);
-      setTimeout(() => setNoteSavedSuccess(false), 3000);
-    } catch {}
+      setConfirmingDiscard(false);
+    } catch {
+      setNoteError(
+        "Chưa lưu tạm được trong tab này. Bạn hãy sao chép nội dung trước khi rời trang.",
+      );
+    }
   };
 
-  // Thả lời cầu ra biển
-  const handleOfferSeaPrayer = () => {
-    if (!seaPrayerWish.trim()) return;
-    setHasOfferedSeaPrayer(true);
-    // Tự động lưu lời cầu vào ghi chú
-    const updatedNote = note ? `${note}\n\n[Lời cầu ra biển mẹ]: ${seaPrayerWish}` : `[Lời cầu ra biển mẹ]: ${seaPrayerWish}`;
-    setNote(updatedNote);
+  const handleCopyNote = async () => {
+    const text = note.trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setNoteCopied(true);
+      window.setTimeout(() => setNoteCopied(false), 2000);
+    } catch {
+      setNoteError("Trình duyệt chưa cho phép sao chép tự động.");
+    }
+  };
+
+  const handleOfferSeaPrayer = async () => {
+    const cleanPrayer = seaPrayerWish.trim();
+    if (!cleanPrayer || seaSaving) return;
+    setSeaError("");
+    setSeaSavedToAccount(false);
+
+    const intent =
+      SEA_PRAYER_INTENTS.find((item) => item.id === selectedSeaIntent) ??
+      SEA_PRAYER_INTENTS[0];
+    const formatted = formatSeaPrayerWishContent(intent.title, cleanPrayer);
+
+    const updatedNote = note.trim()
+      ? `${note.trim()}\n\n${formatted}`
+      : formatted;
+    if (updatedNote.length > 1000) {
+      setSeaError(
+        "Tổng cảm nhận và lời cầu vượt quá 1.000 ký tự. Hãy rút ngắn rồi thử lại.",
+      );
+      return;
+    }
+
+    if (isLoggedIn && onSaveToCorner) {
+      setSeaSaving(true);
+      try {
+        const ok = await onSaveToCorner(
+          formatted,
+          config.wishCategory,
+          seaRequestId,
+        );
+        if (!ok) {
+          setSeaError(
+            "Chưa lưu được vào Góc của tôi lúc này. Lời chúc lành vẫn còn nguyên để bạn thử lại.",
+          );
+          return;
+        }
+        setSeaSavedToAccount(true);
+        setSeaRequestId(crypto.randomUUID());
+      } catch {
+        setSeaError(
+          "Không kết nối được máy chủ. Lời chúc lành vẫn còn nguyên trong ô nhập.",
+        );
+        return;
+      } finally {
+        setSeaSaving(false);
+      }
+    }
+
     try {
       sessionStorage.setItem(noteStorageKey, updatedNote);
-      setSavedNote(updatedNote);
-    } catch {}
+    } catch {
+      if (!isLoggedIn) {
+        setSeaError(
+          "Chưa lưu được lời cầu. Nội dung vẫn còn trong ô nhập, bạn hãy thử lại.",
+        );
+        return;
+      }
+    }
+
+    setSavedNote(updatedNote);
+    setNote(updatedNote);
+    setNoteError("");
+    setNoteSavedSuccess(true);
+    setHasOfferedSeaPrayer(true);
+    setSeaReleaseCount((n) => n + 1);
   };
 
-  const activeVerse = CHAU_VAN_VERSES[activeVerseIndex];
+  const handleSouthernWishReleased = async (wish: ReleasedLanternWish) => {
+    const cleanText = wish.text.trim();
+    if (!cleanText) return;
+
+    setSouthernLanternWishes((prev) => {
+      const next = [...prev, { text: cleanText, royal: wish.royal }];
+      try {
+        sessionStorage.setItem(southernWishesKey, JSON.stringify(next));
+      } catch {
+        // Ignore session storage errors
+      }
+      return next;
+    });
+
+    const formatted = formatSouthernLanternWishContent(cleanText, wish.royal);
+    const updatedNote = note.trim()
+      ? `${note.trim()}\n\n${formatted}`
+      : formatted;
+    if (updatedNote.length <= 1000) {
+      setNote(updatedNote);
+      setSavedNote(updatedNote);
+      try {
+        sessionStorage.setItem(noteStorageKey, updatedNote);
+      } catch {
+        // Ignore session storage errors
+      }
+    }
+
+    setSouthernSavedToAccount(false);
+    if (isLoggedIn && onSaveToCorner) {
+      try {
+        const ok = await onSaveToCorner(
+          formatted,
+          config.wishCategory,
+          crypto.randomUUID(),
+        );
+        if (ok) {
+          setSouthernSavedToAccount(true);
+          setSouthernReleaseNotice("Đã thả hoa đăng và lưu vào Góc của tôi");
+          return;
+        }
+      } catch {
+        // Fall back to session notice below
+      }
+    }
+    setSouthernReleaseNotice("Đã thả hoa đăng trong phiên hiện tại");
+  };
+
+  const activeVerse = CHAU_VAN_VERSES[activeVerseIndex] ?? CHAU_VAN_VERSES[0];
+  const activeSouthernVerse =
+    SOUTHERN_FOLK_VERSES[activeSouthernVerseIndex] ?? SOUTHERN_FOLK_VERSES[0];
+  const otherRegions = useMemo(
+    () => REGIONAL_CROSS_LINKS.filter((item) => item.kind !== activeKind),
+    [activeKind],
+  );
+
+  const navigateSibling = (target: RegionalExperienceKind) => {
+    stopAudioSynthesizer();
+    if (onNavigateRegion) {
+      onNavigateRegion(target);
+    } else {
+      setActiveKind(target);
+    }
+  };
 
   return (
-    <div className="screen-shell">
+    <div className="screen-shell regional-screen">
       <main className="page-container max-w-7xl">
-        {/* Top Breadcrumb Nav */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 text-xs text-stone-600 dark:text-stone-400">
-          <button
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 hover:text-accent transition-colors font-medium cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Quay lại chuyên đề vùng miền</span>
-          </button>
+        {/* Top Breadcrumb + Single Restrained Region Pill */}
+        <div className="regional-topbar">
+          <nav aria-label="Điều hướng" className="regional-breadcrumb">
+            <button
+              type="button"
+              onClick={onBackToCulture ?? onBack}
+              className="regional-breadcrumb-link"
+            >
+              Khám phá
+            </button>
+            <span aria-hidden="true">/</span>
+            <span className="regional-breadcrumb-current">
+              {config.breadcrumbLabel}
+            </span>
+          </nav>
 
-          <Badge
-            variant="outline"
-            className="text-xs px-3 py-0.5 border-amber-400/40 text-amber-800 dark:text-amber-300 bg-amber-500/10 font-medium"
-          >
-            ✦ KHÔNG GIAN THỰC HÀNH TÂM LINH
-          </Badge>
+          <span className="regional-region-pill">{config.badgeLabel}</span>
         </div>
 
         {/* ========================================================================= */}
-        {/* ================= 1. TRẢI NGHIỆM CHẦU VĂN BẮC BỘ ======================== */}
+        {/* HERO EDITORIAL SECTION (UNIFIED ACROSS ALL 3 REGIONS)                     */}
         {/* ========================================================================= */}
-        {activeKind === "chau-van" && (
-          <div className="space-y-12">
-            {/* Hero Magazine Section */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-              <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-widest text-amber-800 dark:text-amber-400">
-                      DI SẢN DIỄN XƯỚNG TÂM LINH
-                    </span>
-                    <span className="text-xs text-stone-500">·</span>
-                    <span className="text-xs text-stone-500">Bắc Bộ</span>
-                  </div>
+        <section className="regional-hero">
+          <div className="regional-hero-copy">
+            <h1 tabIndex={-1} className="regional-title">
+              {config.title}
+            </h1>
+            <p className="regional-subtitle">{config.subtitle}</p>
+            <blockquote className="regional-quote">{config.quote}</blockquote>
+            <p className="regional-intro">{config.intro}</p>
 
-                  <h1
-                    tabIndex={-1}
-                    className="page-title font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-ink outline-none border-0 leading-tight"
+            {/* Honest Audio Simulation Bar */}
+            <div className="regional-audio-card">
+              <div className="regional-audio-main">
+                <div className="regional-audio-info">
+                  <button
+                    type="button"
+                    onClick={handleToggleAudio}
+                    aria-pressed={isAudioPlaying}
+                    aria-label={
+                      isAudioPlaying
+                        ? config.audioTitlePlaying
+                        : config.audioTitleIdle
+                    }
+                    className="regional-audio-btn"
                   >
-                    Một nhịp chầu văn thật chậm
-                  </h1>
-
-                  <p className="font-display text-base sm:text-lg text-amber-800 dark:text-amber-400 font-medium leading-relaxed">
-                    Lời ca nghi lễ, đàn nguyệt thong dong và cõi thiêng Tứ Phủ huyền diệu
-                  </p>
-
-                  <div className="p-4 rounded-xl border-l-2 border-amber-600 bg-amber-500/5 dark:bg-amber-500/10 border border-line/60">
-                    <p className="font-display italic text-xs sm:text-sm text-ink leading-relaxed">
-                      “Thánh giá hồi loan muôn thuở rạng — Đàn gảy năm cung vọng đất trời.”
+                    {isAudioPlaying ? (
+                      activeKind === "chau-van" ? (
+                        <Pause className="h-5 w-5" />
+                      ) : (
+                        <VolumeX className="h-5 w-5" />
+                      )
+                    ) : activeKind === "chau-van" ? (
+                      <Play className="ml-0.5 h-5 w-5" />
+                    ) : (
+                      <Waves className="h-5 w-5" />
+                    )}
+                  </button>
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-ink">
+                      {isAudioPlaying
+                        ? config.audioTitlePlaying
+                        : config.audioTitleIdle}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {config.audioSubtitle}
                     </p>
                   </div>
-
-                  <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed">
-                    Chầu văn không chỉ là nghi thức hầu thánh linh thiêng của tín ngưỡng thờ Mẫu Tam phủ,
-                    mà còn là viên ngọc quý của văn hóa dân gian Việt Nam. Từng nhịp phách, cung đàn nguyệt
-                    và lời thơ lục bát đưa con người vào trạng thái an tĩnh, hòa mình cùng linh khí non sông.
-                  </p>
                 </div>
 
-                {/* Sound & Sensory Controls Bar */}
-                <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={toggleChauVanAudio}
-                      className="w-12 h-12 rounded-xl bg-gradient-to-r from-red-800 to-amber-700 text-white flex items-center justify-center shadow-md hover:scale-105 transition-all cursor-pointer"
-                    >
-                      {isPlayingChauVanAudio ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
-                    </button>
-                    <div>
-                      <h4 className="font-display text-sm font-bold text-ink">
-                        {isPlayingChauVanAudio ? "Đang phát âm hưởng Chầu Văn & Chuông thiền" : "Bật thanh âm nhịp phách & chuông đồng"}
-                      </h4>
-                      <p className="text-xs text-stone-500">
-                        Âm thanh gõ phách mộc mạc và chuông ngân 528Hz giúp tĩnh tâm sâu
-                      </p>
-                    </div>
-                  </div>
-
-                  <Badge
-                    variant="outline"
-                    className={`text-xs px-3 py-1 ${
-                      isPlayingChauVanAudio ? "border-amber-500 text-amber-700 bg-amber-500/20 animate-pulse" : "text-stone-500"
-                    }`}
-                  >
-                    {isPlayingChauVanAudio ? "✦ Đang ngân vang" : "Tĩnh lặng"}
-                  </Badge>
-                </div>
+                <span
+                  className={`regional-audio-status ${
+                    isAudioPlaying ? "regional-audio-status--active" : ""
+                  }`}
+                >
+                  {isAudioPlaying
+                    ? config.audioStatusPlaying
+                    : config.audioStatusIdle}
+                </span>
               </div>
 
-              {/* Right Column: Visual Artwork */}
-              <div className="lg:col-span-5 relative flex flex-col justify-center">
-                <div className="relative overflow-hidden rounded-2xl shadow-md border border-line bg-surface-soft h-72 sm:h-80 lg:h-full min-h-[340px]">
-                  <UnverifiedImage
-                    src="/images/temple_bac_bo.jpg"
-                    alt="Đình làng và không gian thờ Mẫu Bắc Bộ"
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute top-4 left-4">
-                    <Badge className="bg-surface/90 text-amber-800 border-amber-400/40 text-xs font-bold px-3 py-1 backdrop-blur-md">
-                      ✦ DI SẢN PHI VẬT THỂ UNESCO
-                    </Badge>
-                  </div>
-                </div>
+              <p className="regional-audio-note">
+                {activeKind === "chau-van" && CHAU_VAN_RECORDINGS.length === 0
+                  ? config.audioNote
+                  : config.audioNote}
+              </p>
+            </div>
+          </div>
+
+          <figure className="regional-hero-media">
+            <div className="regional-hero-img-wrap">
+              <UnverifiedImage
+                src={config.heroImage}
+                alt={config.heroAlt}
+                className="regional-hero-img"
+                loading="eager"
+              />
+            </div>
+            <figcaption className="regional-hero-caption">
+              <p className="regional-hero-caption-title">{config.heroCaption}</p>
+              <p className="regional-hero-caption-credit">
+                {config.heroCredit}
+              </p>
+            </figcaption>
+          </figure>
+        </section>
+
+        {/* ========================================================================= */}
+        {/* 1. CHẦU VĂN BẮC BỘ: VĂN CA MINH HỌA + TƯ LIỆU + PHỦ ĐIỆN 3D              */}
+        {/* ========================================================================= */}
+        {activeKind === "chau-van" && (
+          <section
+            className="regional-section"
+            aria-labelledby="chau-van-verses-heading"
+          >
+            <div className="regional-section-header regional-section-header--row">
+              <div>
+                <span className="regional-eyebrow">
+                  Diễn xướng & Thi pháp dân gian
+                </span>
+                <h2
+                  id="chau-van-verses-heading"
+                  className="regional-section-title"
+                >
+                  Lắng đọng qua từng áng văn ca
+                </h2>
+              </div>
+
+              <div
+                className="regional-verse-tabs"
+                role="tablist"
+                aria-label="Chọn đoạn văn ca minh họa"
+              >
+                {CHAU_VAN_VERSES.map((verse, idx) => (
+                  <button
+                    key={verse.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeVerseIndex === idx}
+                    onClick={() => setActiveVerseIndex(idx)}
+                    className={`regional-verse-tab ${
+                      activeVerseIndex === idx ? "regional-verse-tab--active" : ""
+                    }`}
+                  >
+                    {verse.deity.replace(/^Văn\s+/, "")}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Trình Diễn & Thưởng Thức Văn Ca Cổ Truyền */}
-            <section className="p-6 sm:p-8 rounded-2xl border border-line bg-surface/95 shadow-xs">
-              <p className="mb-5 text-xs text-muted leading-relaxed italic flex items-center gap-1.5 opacity-85">
-                <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span>Lời văn và nhịp phách được tuyển lựa nhằm gợi mở thanh âm chốn đền phủ linh thiêng, giúp người thưởng thức lắng lòng tĩnh tại.</span>
-              </p>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-line">
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-widest text-amber-800 dark:text-amber-400 block mb-1">
-                    BÀI BẢN VĂN CA KINH ĐIỂN
+            <div className="regional-verse-grid">
+              {/* Left Column: Active Verse + Cultural Meaning */}
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="regional-icon-badge" aria-hidden="true">
+                    <Music className="h-4 w-4" />
                   </span>
-                  <h3 className="font-display text-xl sm:text-2xl font-bold text-ink">
-                    Lắng đọng qua từng áng văn cổ
-                  </h3>
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-ink">
+                      {activeVerse.deity}
+                    </h3>
+                    <p className="text-xs text-muted">
+                      {activeVerse.domain} · {activeVerse.tempo}
+                    </p>
+                  </div>
                 </div>
 
-                {/* Tab chọn bài văn */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {CHAU_VAN_VERSES.map((v, i) => (
+                <div className="regional-verse-sheet">
+                  {activeVerse.lyrics.map((line, index) => (
+                    <p key={index} className="regional-verse-line">
+                      {line}
+                    </p>
+                  ))}
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between gap-2 rounded-2xl border border-line bg-surface-soft/70 p-4">
+                  <p className="text-sm leading-relaxed text-ink">
+                    <strong className="font-semibold">Ý nghĩa văn hóa: </strong>
+                    {activeVerse.meaning}
+                  </p>
+                  <p className="text-xs text-muted">{activeVerse.sourceNote}</p>
+                </div>
+              </div>
+
+              {/* Right Column: Matched-height Phủ Tây Hồ Landmark Card */}
+              {CHAU_VAN_ENSEMBLE_FACTS.filter(
+                (fact) => fact.id === "landmark",
+              ).map((fact) => (
+                <article key={fact.id} className="regional-landmark-card">
+                  {fact.image && (
+                    <div className="regional-landmark-media">
+                      <UnverifiedImage
+                        src={fact.image}
+                        alt={fact.imageAlt || fact.title}
+                      />
+                    </div>
+                  )}
+                  <div className="regional-landmark-body">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                      {fact.eyebrow}
+                    </span>
+                    <h4 className="font-display text-base font-bold text-ink">
+                      {fact.title}
+                    </h4>
+                    <p className="text-xs leading-relaxed text-muted">
+                      {fact.description}
+                    </p>
+                    <p className="mt-auto pt-2 text-[11px] font-medium text-ink/75">
+                      {fact.meta}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            {/* Bottom Equal-Height Facts Row: Instruments + UNESCO 2016 */}
+            <div className="regional-facts-row">
+              {CHAU_VAN_ENSEMBLE_FACTS.filter(
+                (fact) => fact.id !== "landmark",
+              ).map((fact) => (
+                <article key={fact.id} className="regional-fact-card">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                    {fact.eyebrow}
+                  </span>
+                  <h4 className="font-display text-base font-bold text-ink">
+                    {fact.title}
+                  </h4>
+                  <p className="text-xs leading-relaxed text-muted">
+                    {fact.description}
+                  </p>
+                  <p className="mt-auto pt-1 text-[11px] font-medium text-ink/75">
+                    {fact.meta}
+                  </p>
+                </article>
+              ))}
+            </div>
+
+            {/* Interactive 3D Chầu Văn Musical Ensemble */}
+            <div className="regional-stage-wrap">
+              <div className="mb-4">
+                <span className="regional-eyebrow">{config.stageEyebrow}</span>
+                <h3 className="font-display text-xl font-bold text-ink">
+                  {config.stageTitle}
+                </h3>
+                <p className="mt-1 text-sm text-muted">{config.stageSubtitle}</p>
+              </div>
+
+              <SceneErrorBoundary onClose={onBackToCulture ?? onBack}>
+                <Suspense
+                  fallback={
+                    <div className="flex h-[380px] items-center justify-center rounded-2xl bg-[#1b110b] text-xs text-stone-300">
+                      Đang bày biện chiếu nhạc cụ Chầu văn 3D…
+                    </div>
+                  }
+                >
+                  <NorthernShrineScene
+                    activeVerseId={activeVerse.id}
+                    soundEnabled={true}
+                    onStartEnsembleAudio={stopAudioSynthesizer}
+                  />
+                </Suspense>
+              </SceneErrorBoundary>
+            </div>
+          </section>
+        )}
+
+        {/* ========================================================================= */}
+        {/* 2. TÍN NGƯỠNG BIỂN MIỀN TRUNG                                             */}
+        {/* ========================================================================= */}
+        {activeKind === "sea-prayer" && (
+          <section
+            className="regional-section"
+            aria-labelledby="sea-prayer-heading"
+          >
+            <div className="regional-section-header">
+              <span className="regional-eyebrow">
+                Văn hóa & tín ngưỡng duyên hải
+              </span>
+              <h2 id="sea-prayer-heading" className="regional-section-title">
+                Lễ hội Cầu Ngư & thả lời chúc lành ra biển
+              </h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted">
+                Tìm hiểu nét đẹp tri ân biển cả của ngư dân miền Trung, chọn tâm
+                niệm bạn hướng về và thả một hoa đăng sen trôi ra khơi.
+              </p>
+            </div>
+
+            {/* 3 Central Sea Cultural Knowledge Cards */}
+            <div className="regional-facts-grid-3">
+              {CENTRAL_SEA_FACTS.map((fact) => (
+                <article key={fact.id} className="regional-fact-card">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                    {fact.eyebrow}
+                  </span>
+                  <h3 className="font-display text-base font-bold text-ink">
+                    {fact.title}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-muted">
+                    {fact.description}
+                  </p>
+                  <p className="mt-auto pt-1 text-[11px] font-medium text-ink/75">
+                    {fact.meta}
+                  </p>
+                </article>
+              ))}
+            </div>
+
+            <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {SEA_PRAYER_INTENTS.map((intent) => {
+                const isSelected = selectedSeaIntent === intent.id;
+                return (
+                  <button
+                    key={intent.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedSeaIntent(intent.id)}
+                    className={`regional-intent-card ${
+                      isSelected ? "regional-intent-card--active" : ""
+                    }`}
+                  >
+                    <div className="mb-2 flex items-center gap-2.5">
+                      <span className="regional-icon-badge" aria-hidden="true">
+                        {renderRegionalIcon(intent.icon)}
+                      </span>
+                      <h3 className="font-display text-sm font-bold text-ink">
+                        {intent.title}
+                      </h3>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted">
+                      {intent.tagline}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {!hasOfferedSeaPrayer ? (
+              <div className="max-w-2xl space-y-3">
+                <Textarea
+                  value={seaPrayerWish}
+                  onChange={(e) => {
+                    setSeaPrayerWish(e.target.value);
+                    setSeaError("");
+                  }}
+                  maxLength={500}
+                  placeholder="Viết lời chúc lành cho người thân, cho chuyến đi hoặc cho chính mình…"
+                  className="min-h-28 rounded-xl border-line text-sm"
+                />
+                <SchoolSupportNotice text={seaPrayerWish} />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-xs text-muted">
+                    {seaError ? (
+                      <strong role="alert" className="text-danger">
+                        {seaError}
+                      </strong>
+                    ) : isLoggedIn && onSaveToCorner ? (
+                      "Lời chúc sẽ thả hoa đăng trên biển 3D và lưu riêng tư vào Góc của tôi."
+                    ) : (
+                      "Lời chúc sẽ thả hoa đăng trên biển 3D và lưu tạm trong phiên hiện tại."
+                    )}
+                  </span>
+                  <Button
+                    type="button"
+                    disabled={seaSaving || !seaPrayerWish.trim()}
+                    onClick={() => void handleOfferSeaPrayer()}
+                    className="min-h-10 cursor-pointer gap-2 rounded-xl px-5"
+                  >
+                    <Send className="h-4 w-4" />
+                    <span>
+                      {seaSaving ? "Đang thả hoa đăng…" : "Thả lời chúc lành"}
+                    </span>
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="max-w-xl space-y-3 rounded-2xl border border-accent/30 bg-accent-soft/40 p-5">
+                <p className="font-display text-base font-bold text-ink">
+                  {seaSavedToAccount
+                    ? "Đã thả hoa đăng và lưu vào Góc của tôi"
+                    : "Đã thả hoa đăng trong phiên hiện tại"}
+                </p>
+                <p className="text-sm italic text-ink/90">“{seaPrayerWish}”</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setHasOfferedSeaPrayer(false);
+                      setSeaPrayerWish("");
+                      setSeaSavedToAccount(false);
+                    }}
+                  >
+                    Viết thêm một lời chúc khác
+                  </Button>
+                  {seaSavedToAccount && onGoToAccount ? (
                     <button
-                      key={v.id}
                       type="button"
-                      onClick={() => setActiveVerseIndex(i)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
-                        activeVerseIndex === i
-                          ? "bg-amber-600 text-white shadow-xs"
-                          : "bg-surface-soft text-stone-600 hover:bg-amber-500/10"
+                      onClick={onGoToAccount}
+                      className="cursor-pointer text-xs font-semibold text-accent underline underline-offset-2"
+                    >
+                      Xem trong Góc của tôi
+                    </button>
+                  ) : (
+                    !isLoggedIn &&
+                    onGoToLogin && (
+                      <button
+                        type="button"
+                        onClick={onGoToLogin}
+                        className="cursor-pointer text-xs font-semibold text-accent underline underline-offset-2"
+                      >
+                        Đăng nhập để lưu vào Góc của tôi
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="regional-stage-wrap">
+              <div className="mb-4">
+                <span className="regional-eyebrow">{config.stageEyebrow}</span>
+                <h3 className="font-display text-xl font-bold text-ink">
+                  {config.stageTitle}
+                </h3>
+                <p className="mt-1 text-sm text-muted">{config.stageSubtitle}</p>
+              </div>
+              <SceneErrorBoundary onClose={onBackToCulture ?? onBack}>
+                <Suspense
+                  fallback={
+                    <div className="flex h-[360px] items-center justify-center rounded-2xl bg-[#0a2333] text-xs text-stone-300">
+                      Đang khởi tạo không gian biển 3D…
+                    </div>
+                  }
+                >
+                  <CentralSeaScene
+                    releaseSignal={seaReleaseCount}
+                    externalAudioActive={isPlayingSeaSound}
+                    onStartSceneSound={stopAudioSynthesizer}
+                  />
+                </Suspense>
+              </SceneErrorBoundary>
+            </div>
+          </section>
+        )}
+
+        {/* ========================================================================= */}
+        {/* 3. VĂN HÓA NAM BỘ                                                         */}
+        {/* ========================================================================= */}
+        {activeKind === "southern-culture" && (
+          <section
+            className="regional-section"
+            aria-labelledby="southern-highlights-heading"
+          >
+            <div className="regional-section-header">
+              <span className="regional-eyebrow">Dấu ấn văn hóa đặc sắc</span>
+              <h2
+                id="southern-highlights-heading"
+                className="regional-section-title"
+              >
+                Di sản, sông nước & nét đẹp nghĩa tình phương Nam
+              </h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted">
+                Khám phá các điểm tựa di sản đã được ghi danh, những thanh âm
+                dân gian Cửu Long và không gian thả hoa đăng đêm trên bến sông
+                Hậu.
+              </p>
+            </div>
+
+            {/* 3 Verified Photo Heritage Cards */}
+            <div className="regional-heritage-grid-3">
+              {SOUTHERN_HIGHLIGHTS.map((item) => (
+                <article key={item.id} className="regional-landmark-card">
+                  {item.image && (
+                    <div className="regional-landmark-media">
+                      <UnverifiedImage
+                        src={item.image}
+                        alt={item.imageAlt || item.title}
+                      />
+                    </div>
+                  )}
+                  <div className="regional-landmark-body">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                      {item.badge}
+                    </span>
+                    <h3 className="font-display text-base font-bold text-ink">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs leading-relaxed text-muted">
+                      {item.description}
+                    </p>
+                    <p className="mt-auto pt-2 text-[11px] font-medium text-ink/75">
+                      {item.imageCredit || item.location}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            {/* 3 Cultural Knowledge Cards (UNESCO Đờn ca tài tử, Ok Om Bok, Hoa đăng) */}
+            <div className="regional-facts-grid-3">
+              {SOUTHERN_CULTURE_FACTS.map((fact) => (
+                <article key={fact.id} className="regional-fact-card">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                    {fact.eyebrow}
+                  </span>
+                  <h3 className="font-display text-base font-bold text-ink">
+                    {fact.title}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-muted">
+                    {fact.description}
+                  </p>
+                  <p className="mt-auto pt-1 text-[11px] font-medium text-ink/75">
+                    {fact.meta}
+                  </p>
+                </article>
+              ))}
+            </div>
+
+            {/* Selectable Mekong Delta Ca Dao Strip */}
+            <div className="regional-southern-verse-card">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <span className="regional-eyebrow">Ca dao sông nước</span>
+                  <h3 className="font-display text-lg font-bold text-ink">
+                    {activeSouthernVerse.title}
+                  </h3>
+                  <p className="text-xs text-muted">
+                    {activeSouthernVerse.region}
+                  </p>
+                </div>
+
+                <div
+                  className="regional-verse-tabs"
+                  role="tablist"
+                  aria-label="Chọn câu ca dao Nam Bộ"
+                >
+                  {SOUTHERN_FOLK_VERSES.map((verse, idx) => (
+                    <button
+                      key={verse.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeSouthernVerseIndex === idx}
+                      onClick={() => setActiveSouthernVerseIndex(idx)}
+                      className={`regional-verse-tab ${
+                        activeSouthernVerseIndex === idx
+                          ? "regional-verse-tab--active"
+                          : ""
                       }`}
                     >
-                      {v.deity.replace("Văn ", "")}
+                      {verse.title.split(" ").slice(0, 2).join(" ")}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Display Active Verse */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                <div className="lg:col-span-7 space-y-5">
-                  <div className="flex items-center gap-2.5">
-                    <Music className="w-5 h-5 text-amber-700 dark:text-amber-400" />
-                    <h4 className="font-display text-lg sm:text-xl font-bold text-ink">
-                      {activeVerse.deity}
-                    </h4>
-                    <Badge variant="outline" className="text-xs border-amber-400/30 text-amber-800 bg-amber-500/10">
-                      {activeVerse.tempo}
-                    </Badge>
-                  </div>
-
-                  {/* Khung lời văn ca cổ truyền */}
-                  <div className="p-6 rounded-2xl border border-amber-500/20 bg-amber-500/5 font-display space-y-2 text-base sm:text-lg text-ink leading-relaxed">
-                    {activeVerse.lyrics.map((line, idx) => (
-                      <p key={idx} className="italic hover:text-amber-800 transition-colors">
-                        {line}
-                      </p>
-                    ))}
-                  </div>
-
-                  <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                    <strong>Ý nghĩa tâm linh:</strong> {activeVerse.meaning}
+              <div className="regional-verse-sheet">
+                {activeSouthernVerse.lines.map((line, index) => (
+                  <p key={index} className="regional-verse-line">
+                    {line}
                   </p>
-                </div>
-
-                <div className="lg:col-span-5 space-y-4">
-                  <Card className="p-5 rounded-xl border border-line bg-surface-soft/60 space-y-3">
-                    <h5 className="font-display text-sm font-bold text-ink">
-                      Căn cốt của một buổi hầu văn
-                    </h5>
-                    <p className="text-xs text-stone-600 leading-relaxed">
-                      Một canh đàn gồm các cung văn kỳ cựu tấu đàn nguyệt, gõ phách tre, trống con, cảnh đồng.
-                      Lời văn ca ngợi công đức thánh thần, nhắc nhở con người nhớ về nguồn cội núi sông.
-                    </p>
-                    <div className="pt-2 border-t border-line/60 flex items-center justify-between text-xs text-amber-800 font-semibold">
-                      <span>✦ Đạo Mẫu Tam Phủ</span>
-                      <span>✦ Đàn Nguyệt Cổ</span>
-                    </div>
-                  </Card>
-
-                </div>
+                ))}
               </div>
 
-              {/* 3D Shrine Canvas - Hiển thị trực tiếp */}
-              <div className="mt-8 pt-6 border-t border-line space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-amber-800 dark:text-amber-400 block mb-0.5">
-                      KHÔNG GIAN LINH KHÍ 3D TRỰC QUAN
-                    </span>
-                    <h4 className="font-display text-lg sm:text-xl font-bold text-ink flex items-center gap-2">
-                      <Flame className="w-5 h-5 text-amber-600 animate-pulse" />
-                      <span>Phủ Điện Linh Thiêng & Dâng Hương Trầm</span>
-                    </h4>
-                  </div>
-                  
-                </div>
-
-                <SceneErrorBoundary onClose={() => {}}>
-                  <Suspense fallback={<div className="h-96 rounded-2xl bg-[#110a06] flex items-center justify-center text-xs text-stone-400">Đang khởi tạo không gian Phủ Điện 3D...</div>}>
-                    <NorthernShrineScene />
-                  </Suspense>
-                </SceneErrorBoundary>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
-        {/* ================= 2. TRẢI NGHIỆM LỜI CẦU BÌNH AN RA BIỂN ================ */}
-        {/* ========================================================================= */}
-        {activeKind === "sea-prayer" && (
-          <div className="space-y-12">
-            {/* Hero Magazine Section */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-              <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-widest text-rose-800 dark:text-rose-400">
-                      TÍN NGƯỠNG CẦU NGƯ & BIỂN NHỚ
-                    </span>
-                    <span className="text-xs text-stone-500">·</span>
-                    <span className="text-xs text-stone-500">Trung Bộ</span>
-                  </div>
-
-                  <h1
-                    tabIndex={-1}
-                    className="page-title font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-ink outline-none border-0 leading-tight"
-                  >
-                    Gửi lời cầu bình an ra biển
-                  </h1>
-
-                  <p className="font-display text-base sm:text-lg text-rose-800 dark:text-rose-400 font-medium leading-relaxed">
-                    Một khoảng dừng lấy cảm hứng từ đời sống vạn chài miền Trung duyên hải
-                  </p>
-
-                  <div className="p-4 rounded-xl border-l-2 border-rose-600 bg-rose-500/5 dark:bg-rose-500/10 border border-line/60">
-                    <p className="font-display italic text-xs sm:text-sm text-ink leading-relaxed">
-                      “Biển rộng trời cao ơn trời bể — Sóng yên gió lặng khách bình an.”
-                    </p>
-                  </div>
-
-                  <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed">
-                    Người miền duyên hải gánh hai đầu đất nước, sinh mệnh gắn liền với ngọn sóng ngọn gió.
-                    Tín ngưỡng thờ Cá Ông (Nam Hải Đại Tướng Quân) và Lễ hội Cầu Ngư là nơi con người thể hiện
-                    lòng biết ơn biển mẹ, gửi gắm lời cầu chúc thuận buồm xuôi gió cho những chuyến ra khơi.
-                  </p>
-                </div>
-
-                {/* Ocean Sound Controls */}
-                <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={toggleSeaSound}
-                      className="w-12 h-12 rounded-xl bg-gradient-to-r from-rose-800 to-rose-700 text-white flex items-center justify-center shadow-md hover:scale-105 transition-all cursor-pointer"
-                    >
-                      {isPlayingSeaSound ? <VolumeX className="w-5 h-5" /> : <Waves className="w-5 h-5" />}
-                    </button>
-                    <div>
-                      <h4 className="font-display text-sm font-bold text-ink">
-                        {isPlayingSeaSound ? "Đang lắng nghe tiếng sóng biển vỗ rì rào" : "Bật thanh âm sóng biển thư thái"}
-                      </h4>
-                      <p className="text-xs text-stone-500">
-                        Âm hưởng tiếng sóng vỗ bờ cát giúp xoa dịu âu lo, mở rộng tâm hồn
-                      </p>
-                    </div>
-                  </div>
-
-                  <Badge
-                    variant="outline"
-                    className={`text-xs px-3 py-1 ${
-                      isPlayingSeaSound ? "border-rose-500 text-rose-700 bg-rose-500/20 animate-pulse" : "text-stone-500"
-                    }`}
-                  >
-                    {isPlayingSeaSound ? "✦ Sóng biển đang dâng" : "Tĩnh lặng"}
-                  </Badge>
-                </div>
-              </div>
-
-              {/* Right Column: Visual Artwork */}
-              <div className="lg:col-span-5 relative flex flex-col justify-center">
-                <div className="relative overflow-hidden rounded-2xl shadow-md border border-line bg-surface-soft h-72 sm:h-80 lg:h-full min-h-[340px]">
-                  <UnverifiedImage
-                    src="/images/hue_trung_bo.jpg"
-                    alt="Biển miền Trung và lăng tẩm Cố đô"
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute top-4 left-4">
-                    <Badge className="bg-surface/90 text-rose-800 border-rose-400/40 text-xs font-bold px-3 py-1 backdrop-blur-md">
-                      ✦ LỄ CẦU NGƯ DUYÊN HẢI
-                    </Badge>
-                  </div>
-                </div>
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs leading-relaxed text-ink/90">
+                  <strong className="font-semibold text-ink">Ý nghĩa: </strong>
+                  {activeSouthernVerse.meaning}
+                </p>
+                <p className="shrink-0 text-[11px] text-muted">
+                  {activeSouthernVerse.sourceNote}
+                </p>
               </div>
             </div>
 
-            {/* Nghi thức Tương Tác: Thả Lời Cầu Bình An Ra Biển */}
-            <section className="p-6 sm:p-8 rounded-2xl border border-line bg-surface/95 shadow-xs">
-              <div className="max-w-3xl mx-auto text-center mb-8">
-                <span className="text-xs font-bold uppercase tracking-widest text-rose-800 dark:text-rose-400 block mb-1">
-                  NGHI THỨC TÂM NIỆM TRỰC TUYẾN
-                </span>
-                <h3 className="font-display text-2xl sm:text-3xl font-bold text-ink mb-2">
-                  Thả một lời chúc lành vào lòng biển mẹ
-                </h3>
-                <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                  Chọn một đối tượng bạn muốn gửi gắm lời cầu bình an, viết đôi dòng chân thành
-                  và thả ngọn nến nguyện ước trôi êm đềm trên làn sóng xanh.
-                </p>
-              </div>
-
-              {/* 3 Lựa chọn đối tượng cầu nguyện */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                {SEA_PRAYER_INTENTS.map((intent) => {
-                  const Icon = intent.icon;
-                  const isSelected = selectedSeaIntent === intent.id;
-                  return (
-                    <div
-                      key={intent.id}
-                      onClick={() => setSelectedSeaIntent(intent.id)}
-                      className={`p-4 rounded-xl border text-left cursor-pointer transition-all ${
-                        isSelected
-                          ? "bg-rose-500/10 border-rose-500/60 ring-1 ring-rose-500/30"
-                          : "bg-surface-soft hover:bg-surface border-line"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 mb-2">
-                        <Icon className={`w-4 h-4 ${isSelected ? "text-rose-700" : "text-stone-400"}`} />
-                        <h4 className="font-display text-sm font-bold text-ink">
-                          {intent.title}
-                        </h4>
-                      </div>
-                      <p className="text-xs text-stone-500 leading-relaxed">
-                        {intent.tagline}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Form viết lời cầu */}
-              {!hasOfferedSeaPrayer ? (
-                <div className="max-w-2xl mx-auto space-y-4">
-                  <Textarea
-                    value={seaPrayerWish}
-                    onChange={(e) => setSeaPrayerWish(e.target.value)}
-                    placeholder="Viết lời chúc lành, lời cầu mong bình an cho người thân, cho chuyến đi, hoặc cho chính mình…"
-                    className="min-h-28 rounded-xl border-line text-sm"
-                  />
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-stone-500 italic">
-                      * Lời cầu nguyện sẽ được lưu vào sổ nhật ký chiêm nghiệm của bạn
-                    </span>
-                    <Button
-                      type="button"
-                      disabled={!seaPrayerWish.trim()}
-                      onClick={handleOfferSeaPrayer}
-                      className="min-h-11 px-6 rounded-xl bg-gradient-to-r from-rose-800 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-semibold cursor-pointer gap-2 shadow-md"
-                    >
-                      <Send className="w-4 h-4" />
-                      <span>Thả lời cầu ra biển</span>
-                    </Button>
-                  </div>
+            <div className="regional-stage-wrap">
+              <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                  <span className="regional-eyebrow">{config.stageEyebrow}</span>
+                  <h3 className="font-display text-xl font-bold text-ink">
+                    {config.stageTitle}
+                  </h3>
+                  <p className="mt-1 text-sm text-muted">
+                    {config.stageSubtitle}
+                  </p>
                 </div>
-              ) : (
-                <div className="max-w-xl mx-auto p-6 rounded-2xl border border-rose-500/40 bg-rose-500/10 text-center space-y-4 animate-fade-in">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-rose-500/20 flex items-center justify-center text-rose-700">
-                    <Sparkles className="w-6 h-6 animate-pulse" />
-                  </div>
-                  <div>
-                    <h4 className="font-display text-lg font-bold text-ink">
-                      Lời nguyện ước đã hòa vào biển khơi bao la
-                    </h4>
-                    <p className="text-xs sm:text-sm text-stone-600 mt-1 italic">
-                      “{seaPrayerWish}”
-                    </p>
-                  </div>
-                  <Button
+                {onGoToWish && (
+                  <button
                     type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setHasOfferedSeaPrayer(false);
-                      setSeaPrayerWish("");
-                    }}
-                    className="text-xs rounded-xl"
+                    onClick={onGoToWish}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 self-start text-xs font-semibold text-accent underline underline-offset-4 sm:self-auto"
                   >
-                    Gửi thêm một lời chúc lành khác
-                  </Button>
+                    <span>Mở trang Hoa đăng riêng</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <SceneErrorBoundary onClose={onBackToCulture ?? onBack}>
+                <Suspense
+                  fallback={
+                    <p className="py-12 text-center text-xs text-muted">
+                      Đang tải cảnh sông nước 3D…
+                    </p>
+                  }
+                >
+                  <SouthernRiverScene
+                    key={currentUserEmail || "guest"}
+                    initialWishes={southernLanternWishes}
+                    currentUserEmail={currentUserEmail}
+                    onGoToMembership={onGoToMembership}
+                    onGoToLogin={onGoToLogin}
+                    onWishReleased={(wish) => void handleSouthernWishReleased(wish)}
+                  />
+                </Suspense>
+              </SceneErrorBoundary>
+
+              {southernReleaseNotice && (
+                <div
+                  role="status"
+                  className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft/35 px-4 py-2.5 text-xs text-ink"
+                >
+                  <span>{southernReleaseNotice}</span>
+                  {southernSavedToAccount && onGoToAccount ? (
+                    <button
+                      type="button"
+                      onClick={onGoToAccount}
+                      className="cursor-pointer font-semibold text-accent underline underline-offset-2"
+                    >
+                      Xem trong Góc của tôi
+                    </button>
+                  ) : (
+                    !isLoggedIn &&
+                    onGoToLogin && (
+                      <button
+                        type="button"
+                        onClick={onGoToLogin}
+                        className="cursor-pointer font-semibold text-accent underline underline-offset-2"
+                      >
+                        Đăng nhập để lưu vào Góc của tôi
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* ========================================================================= */}
+        {/* BÀI VIẾT KHẢO CỨU TỪ BACKEND (GET /content/culture)                       */}
+        {/* ========================================================================= */}
+        <section
+          className="regional-section"
+          aria-labelledby="regional-articles-heading"
+        >
+          <div className="regional-section-header regional-section-header--row">
+            <div>
+              <span className="regional-eyebrow">Tư liệu đã thẩm duyệt</span>
+              <h2
+                id="regional-articles-heading"
+                className="regional-section-title"
+              >
+                Bài viết văn hóa {config.regionLabel}
+              </h2>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onBackToCulture ?? onBack}
+              className="self-start md:self-auto"
+            >
+              Xem kho bài viết
+            </Button>
+          </div>
+
+          {loadingArticles ? (
+            <div className="regional-articles-grid" aria-busy="true">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-32 animate-pulse rounded-2xl border border-line bg-surface-soft"
+                />
+              ))}
+            </div>
+          ) : relatedArticles.length > 0 ? (
+            <div className="regional-articles-grid">
+              {relatedArticles.map((article) => (
+                <button
+                  key={article.id}
+                  type="button"
+                  onClick={() =>
+                    onSelectArticle
+                      ? onSelectArticle(article.id)
+                      : (onBackToCulture ?? onBack)()
+                  }
+                  className="regional-article-card"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-accent">
+                    <BookOpen className="h-3.5 w-3.5" />
+                    <span>{formatRegionalArticleMeta(article)}</span>
+                  </span>
+                  <h3 className="font-display text-base font-bold text-ink">
+                    {article.title}
+                  </h3>
+                  {typeof article.excerpt === "string" && article.excerpt && (
+                    <p className="line-clamp-2 text-xs leading-relaxed text-muted">
+                      {article.excerpt}
+                    </p>
+                  )}
+                  <span className="mt-auto inline-flex items-center gap-1 pt-2 text-xs font-semibold text-accent">
+                    <span>Đọc bài viết</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">
+              Chưa có bài viết khảo cứu riêng cho {config.regionLabel} được xuất
+              bản. Bạn có thể xem toàn bộ thư viện tại mục Khám phá văn hóa.
+            </p>
+          )}
+        </section>
+
+        {/* ========================================================================= */}
+        {/* SỔ CHIÊM NGHIỆM VĂN HÓA (NỐI BE POST /wishes + SCHOOL SUPPORT NOTICE)     */}
+        {/* ========================================================================= */}
+        <section
+          className="regional-section"
+          aria-labelledby="regional-journal-heading"
+        >
+          <div className="regional-journal-grid">
+            <div className="space-y-4">
+              <div>
+                <span className="regional-eyebrow">Gợi ý tự soi chiếu</span>
+                <h2
+                  id="regional-journal-heading"
+                  className="regional-section-title"
+                >
+                  Giữ lại một điều lắng đọng
+                </h2>
+              </div>
+              <p className="text-sm leading-relaxed text-muted">
+                Đọc chậm lại, đặt những xao động thường nhật xuống và giữ lại
+                một câu ca, một hình ảnh hoặc một lời biết ơn khiến bạn rung
+                động nhất hôm nay.
+              </p>
+
+              <div className="regional-prompt-list">
+                {config.reflectionPrompts.map((prompt) => (
+                  <p
+                    key={prompt.title}
+                    className="text-xs leading-relaxed text-ink/90"
+                  >
+                    <strong className="font-semibold text-ink">
+                      {prompt.title}:{" "}
+                    </strong>
+                    {prompt.body}
+                  </p>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-line bg-surface-soft/55 p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-display text-base font-bold text-ink">
+                  Ghi lại cảm nhận & tâm nguyện
+                </h3>
+                <span className="text-xs tabular-nums text-muted">
+                  {note.length}/1.000 ký tự
+                </span>
+              </div>
+
+              {dirty && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-muted">
+                  <span>
+                    Bản nháp đang được giữ tạm trong phiên duyệt hiện tại.
+                  </span>
+                  {!confirmingDiscard ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDiscard(true)}
+                      className="cursor-pointer font-semibold text-accent underline underline-offset-2"
+                    >
+                      Bỏ bản nháp
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNote(savedNote);
+                          if (!hasOfferedSeaPrayer) setSeaPrayerWish("");
+                          setNoteError("");
+                          setSeaError("");
+                          setNoteSavedSuccess(false);
+                          setConfirmingDiscard(false);
+                        }}
+                        className="cursor-pointer font-semibold text-danger underline underline-offset-2"
+                      >
+                        Xác nhận bỏ nháp
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingDiscard(false)}
+                        className="cursor-pointer text-muted underline underline-offset-2"
+                      >
+                        Giữ lại
+                      </button>
+                    </span>
+                  )}
                 </div>
               )}
 
-              {/* 3D Central Sea Scene - Hiển thị trực tiếp */}
-              <div className="mt-8 pt-6 border-t border-line space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-rose-800 dark:text-rose-400 block mb-0.5">
-                      KHÔNG GIAN BIỂN 3D TRỰC QUAN
+              <Textarea
+                value={note}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                  setNoteSavedSuccess(false);
+                  setNoteSavedToAccount(false);
+                  setNoteError("");
+                  setSeaError("");
+                }}
+                maxLength={1000}
+                placeholder={config.journalPlaceholder}
+                className="min-h-32 rounded-xl border-line bg-surface text-sm"
+              />
+
+              <SchoolSupportNotice text={note} />
+
+              <div className="flex flex-col gap-3 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-xs text-muted">
+                  {noteError ? (
+                    <strong role="alert" className="text-danger">
+                      {noteError}
+                    </strong>
+                  ) : noteSavedToAccount ? (
+                    <span className="font-medium text-ink">
+                      Đã lưu vào Góc của tôi.{" "}
+                      {onGoToAccount && (
+                        <button
+                          type="button"
+                          onClick={onGoToAccount}
+                          className="cursor-pointer font-semibold text-accent underline underline-offset-2"
+                        >
+                          Xem trong Góc của tôi
+                        </button>
+                      )}
                     </span>
-                    <h4 className="font-display text-lg sm:text-xl font-bold text-ink flex items-center gap-2">
-                      <Waves className="w-5 h-5 text-rose-600 animate-pulse" />
-                      <span>Biển Khơi Duyên Hải & Thuyền Nan Vượt Sóng</span>
-                    </h4>
-                  </div>
+                  ) : noteSavedSuccess ? (
+                    <span>Đã lưu tạm trong phiên hiện tại.</span>
+                  ) : isLoggedIn && onSaveToCorner ? (
+                    <span>
+                      Sẽ lưu riêng tư vào tài khoản tại mục Góc của tôi.
+                    </span>
+                  ) : (
+                    <span>
+                      Đang lưu tạm trong phiên.{" "}
+                      {onGoToLogin && (
+                        <button
+                          type="button"
+                          onClick={onGoToLogin}
+                          className="cursor-pointer font-semibold text-accent underline underline-offset-2"
+                        >
+                          Đăng nhập để lưu vào Góc của tôi
+                        </button>
+                      )}
+                    </span>
+                  )}
                 </div>
 
-                <SceneErrorBoundary onClose={() => {}}>
-                  <Suspense fallback={<div className="h-96 rounded-2xl bg-[#0a2333] flex items-center justify-center text-xs text-stone-400">Đang khởi tạo không gian biển 3D...</div>}>
-                    <CentralSeaScene />
-                  </Suspense>
-                </SceneErrorBoundary>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
-        {/* ================= 3. TRẢI NGHIỆM SÔNG NƯỚC NAM BỘ ======================= */}
-        {/* ========================================================================= */}
-        {activeKind === "southern-culture" && (
-          <div className="space-y-12">
-            {/* Hero Magazine Section */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-              <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-widest text-emerald-800 dark:text-emerald-400">
-                      PHÙ SA & ÂN TÌNH SÔNG NƯỚC
-                    </span>
-                    <span className="text-xs text-stone-500">·</span>
-                    <span className="text-xs text-stone-500">Nam Bộ</span>
-                  </div>
-
-                  <h1
-                    tabIndex={-1}
-                    className="page-title font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-ink outline-none border-0 leading-tight"
-                  >
-                    Dòng sông kể chuyện nhà
-                  </h1>
-
-                  <p className="font-display text-base sm:text-lg text-emerald-800 dark:text-emerald-400 font-medium leading-relaxed">
-                    Khám phá nếp sống rộng rãi, nghĩa tình của miền sông nước Cửu Long
-                  </p>
-
-                  <div className="p-4 rounded-xl border-l-2 border-emerald-600 bg-emerald-500/5 dark:bg-emerald-500/10 border border-line/60">
-                    <p className="font-display italic text-xs sm:text-sm text-ink leading-relaxed">
-                      “Gió đưa bông sậy về trời — Người thương ở lại trọn đời nhớ ơn.”
-                    </p>
-                  </div>
-
-                  <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed">
-                    Nếp sống nương theo con nước lớn ròng tạo nên tính cách phóng khoáng, trọng nghĩa khinh tài.
-                    Những đêm hội hoa đăng bên bến Ninh Kiều, miếu Bà Chúa Xứ Núi Sam hay mâm cơm đầm ấm miệt vườn
-                    chở nặng ân tình sâu sắc của đất phù sa phương Nam bao dung mở cõi.
-                  </p>
-                </div>
-
-                {/* River Sound & Sensory Controls Bar */}
-                <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
+                <div className="flex flex-wrap items-center gap-2">
+                  {note.trim().length > 0 && (
+                    <Button
                       type="button"
-                      onClick={toggleSeaSound}
-                      className="w-12 h-12 rounded-xl bg-gradient-to-r from-emerald-800 to-emerald-700 text-white flex items-center justify-center shadow-md hover:scale-105 transition-all cursor-pointer"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleCopyNote()}
+                      className="cursor-pointer gap-1.5"
                     >
-                      {isPlayingSeaSound ? <VolumeX className="w-5 h-5" /> : <Waves className="w-5 h-5" />}
-                    </button>
-                    <div>
-                      <h4 className="font-display text-sm font-bold text-ink">
-                        {isPlayingSeaSound ? "Đang lắng nghe tiếng sóng nước vỗ mạn thuyền" : "Bật thanh âm sông nước & mái chèo khua"}
-                      </h4>
-                      <p className="text-xs text-stone-500">
-                        Thanh âm sóng nước dập dềnh êm dịu gợi nhớ khúc sông quê thanh bình
-                      </p>
-                    </div>
-                  </div>
-
-                  <Badge
-                    variant="outline"
-                    className={`text-xs px-3 py-1 ${
-                      isPlayingSeaSound ? "border-emerald-500 text-emerald-700 bg-emerald-500/20 animate-pulse" : "text-stone-500"
-                    }`}
-                  >
-                    {isPlayingSeaSound ? "✦ Dòng nước đang trôi" : "Tĩnh lặng"}
-                  </Badge>
-                </div>
-              </div>
-
-              {/* Right Column: Visual Artwork */}
-              <div className="lg:col-span-5 relative flex flex-col justify-center">
-                <div className="relative overflow-hidden rounded-2xl shadow-md border border-line bg-surface-soft h-72 sm:h-80 lg:h-full min-h-[340px]">
-                  <UnverifiedImage
-                    src="/images/mekong_nam_bo.jpg"
-                    alt="Sông nước miền Tây Nam Bộ"
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute top-4 left-4">
-                    <Badge className="bg-surface/90 text-emerald-800 border-emerald-400/40 text-xs font-bold px-3 py-1 backdrop-blur-md">
-                      ✦ PHÙ SA MIỆT VƯỜN
-                    </Badge>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 3 Nét Đẹp Tâm Linh Đất Phương Nam */}
-            <div className="space-y-4">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-widest text-emerald-800 dark:text-emerald-400 block mb-1">
-                  DẤU ẤN VĂN HÓA ĐẶC SẮC
-                </span>
-                <h3 className="font-display text-xl sm:text-2xl font-bold text-ink mb-1">
-                  Ba nốt son tâm linh đất phương Nam
-                </h3>
-                <p className="text-xs text-stone-500">
-                  Sự hòa quyện giữa tín ngưỡng thờ Mẫu, văn hóa sông nước miệt vườn và tình đoàn kết Kinh - Khmer - Hoa
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                <Card className="p-5 sm:p-6 rounded-2xl border-line bg-surface/95 shadow-xs flex flex-col justify-between hover:border-emerald-500/40 hover:shadow-sm transition-all">
-                  <div>
-                    <span className="text-3xl block mb-3">🌺</span>
-                    <h4 className="font-display text-base font-bold text-ink mb-2">
-                      Vía Bà Chúa Xứ Núi Sam
-                    </h4>
-                    <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                      Trung tâm hành hương tâm linh tầm vóc quy tụ hàng triệu người mỗi độ tháng tư âm lịch,
-                      thể hiện ước nguyện cầu bình an, may mắn và che chở của Thánh Mẫu.
-                    </p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-line text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                    ✦ Di sản Phi vật thể Quốc gia
-                  </div>
-                </Card>
-
-                <Card className="p-5 sm:p-6 rounded-2xl border-line bg-surface/95 shadow-xs flex flex-col justify-between hover:border-emerald-500/40 hover:shadow-sm transition-all">
-                  <div>
-                    <span className="text-3xl block mb-3">🛶</span>
-                    <h4 className="font-display text-base font-bold text-ink mb-2">
-                      Lễ Thả Hoa Đăng Bến Ninh Kiều
-                    </h4>
-                    <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                      Hàng ngàn ngọn hoa đăng lung linh thả trôi theo dòng sông Hậu, gửi gắm lời tạ ơn đất trời
-                      ban mùa màng tươi tốt và cầu nguyện cho người thân yêu luôn an hòa.
-                    </p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-line text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                    ✦ Văn hóa Sông nước Cần Thơ
-                  </div>
-                </Card>
-
-                <Card className="p-5 sm:p-6 rounded-2xl border-line bg-surface/95 shadow-xs flex flex-col justify-between hover:border-emerald-500/40 hover:shadow-sm transition-all">
-                  <div>
-                    <span className="text-3xl block mb-3">🌕</span>
-                    <h4 className="font-display text-base font-bold text-ink mb-2">
-                      Lễ Hội Cúng Trăng Ok Om Bok
-                    </h4>
-                    <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                      Lễ hội tạ ơn thần Mặt Trăng của đồng bào Khmer Nam Bộ vào rằm tháng mười,
-                      dâng cốm dẹp và thả đèn gió, đèn nước thắt chặt tình đoàn kết keo sơn Kinh - Khmer - Hoa.
-                    </p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-line text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                    ✦ Giao lưu văn hóa đa dân tộc
-                  </div>
-                </Card>
-              </div>
-            </div>
-
-            {/* 3D River Scene Section */}
-            <section className="p-6 sm:p-8 rounded-2xl border border-line bg-surface/95 shadow-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-widest text-emerald-800 dark:text-emerald-400 block mb-1">
-                    KHÔNG GIAN SÔNG NƯỚC 3D TRỰC QUAN
-                  </span>
-                  <h3 className="font-display text-xl sm:text-2xl font-bold text-ink">
-                    Đêm Hội Hoa Đăng Bến Ninh Kiều & Sông Nước Cửu Long
-                  </h3>
-                  <p className="text-xs text-stone-500 mt-1">
-                    Quan sát thuyền nan và hoa đăng trôi trên làn nước chở theo tâm nguyện an lành
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-xl overflow-hidden border border-line">
-                <SceneErrorBoundary onClose={() => {}}>
-                  <Suspense fallback={<p className="text-xs text-stone-500 py-10 text-center">Đang tải cảnh sông nước 3D...</p>}>
-                    <SouthernRiverScene
-                      key={currentUserEmail || "guest"}
-                      currentUserEmail={currentUserEmail}
-                    />
-                  </Suspense>
-                </SceneErrorBoundary>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
-        {/* ================= SỔ CHIÊM NGHIỆM VĂN HÓA (ZEN JOURNAL) ================= */}
-        {/* ========================================================================= */}
-        <section className="mt-14 pt-8 border-t border-line">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-            <div className="md:col-span-5 space-y-4">
-              <div className="flex items-center gap-2">
-                <Compass className="w-5 h-5 text-amber-700 dark:text-amber-400" />
-                <h3 className="font-display text-xl font-bold text-ink">
-                  Gợi ý tự soi chiếu
-                </h3>
-              </div>
-              <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                Đọc chậm lại, đặt những xao động thường nhật xuống và giữ lại một điều khiến bạn rung động nhất.
-                Văn hóa dân gian là tấm gương soi chiếu đạo lý làm người: biết ơn cội nguồn, thương quý xóm giềng và sống hướng thiện.
-              </p>
-              <div className="p-4 rounded-xl border border-line bg-surface-soft/60 space-y-2 text-xs text-stone-600 dark:text-stone-300">
-                {activeKind === "chau-van" ? (
-                  <>
-                    <p>✦ <strong>Hiếu kính nguồn cội:</strong> Tôn vinh công đức Thánh Mẫu và các bậc tiền nhân hộ quốc an dân.</p>
-                    <p>✦ <strong>Thanh lọc tâm hồn:</strong> Nhịp đàn phách gạn lọc âu lo, đưa tâm trí về trạng thái định tĩnh thuần khiết.</p>
-                    <p>✦ <strong>Khát vọng hướng thiện:</strong> Cầu mong gia đạo bình an, tai qua nạn khỏi và vạn sự hanh thông.</p>
-                  </>
-                ) : activeKind === "sea-prayer" ? (
-                  <>
-                    <p>✦ <strong>Biết ơn biển mẹ:</strong> Tôn kính sự bao dung và nguồn sống vô tận từ biển khơi bao la.</p>
-                    <p>✦ <strong>Nghĩa tình đùm bọc:</strong> Gắn kết với tinh thần quật cường của những người con vạn chài bám biển.</p>
-                    <p>✦ <strong>Tĩnh tâm vững vàng:</strong> Gửi mọi muộn phiền theo sóng trôi xa, giữ lại sự bình an sâu thẳm.</p>
-                  </>
-                ) : (
-                  <>
-                    <p>✦ <strong>Thơm thảo hào sảng:</strong> Nếp sống nghĩa tình, đôn hậu và bao dung của người phương Nam.</p>
-                    <p>✦ <strong>Tạ ơn đất trời:</strong> Cảm tạ dòng phù sa nuôi dưỡng mùa màng và xóm làng ấm no.</p>
-                    <p>✦ <strong>Ước nguyện thắp sáng:</strong> Ngọn hoa đăng chở theo ước vọng an hòa, may mắn cho muôn nhà.</p>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="md:col-span-7">
-              <Card className="p-6 rounded-2xl border-line bg-surface/95 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-display text-base font-bold text-ink">
-                    Ghi lại cảm nhận & Tâm nguyện
-                  </h4>
-                  <span className="text-xs text-stone-400">
-                    {note.length}/1.000 ký tự
-                  </span>
-                </div>
-
-                <Textarea
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  maxLength={1000}
-                  placeholder="Một hình ảnh, một câu ca, một điều bạn muốn giữ lại trong lòng hôm nay…"
-                  className="min-h-32 rounded-xl text-sm border-line"
-                />
-
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-line/60">
-                  <span className="text-[11px] text-stone-500 italic">
-                    {noteSavedSuccess ? "✓ Đã lưu cảm nhận an toàn vào phiên này" : "Cảm nhận được lưu riêng theo hồ sơ và vùng văn hóa"}
-                  </span>
+                      {noteCopied ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      <span>{noteCopied ? "Đã chép" : "Sao chép"}</span>
+                    </Button>
+                  )}
 
                   <Button
                     type="button"
-                    onClick={handleSaveNote}
-                    disabled={!note.trim() || (note.trim() === savedNote && !noteSavedSuccess)}
-                    className="w-full sm:w-auto min-h-10 px-5 rounded-xl bg-gradient-to-r from-red-800 via-amber-700 to-amber-900 text-white font-semibold cursor-pointer gap-2"
+                    onClick={() => void handleSaveNote()}
+                    disabled={
+                      noteSaving ||
+                      !note.trim() ||
+                      (!isLoggedIn && note.trim() === savedNote) ||
+                      (noteSavedToAccount && note.trim() === savedNote)
+                    }
+                    className="min-h-10 cursor-pointer gap-2 rounded-xl px-5"
                   >
-                    {noteSavedSuccess ? <Check className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
-                    <span>{noteSavedSuccess ? "Đã lưu thành công" : "Lưu cảm nhận"}</span>
+                    {noteSavedSuccess ? (
+                      <Check className="h-4 w-4" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                    <span>
+                      {noteSaving
+                        ? "Đang lưu…"
+                        : noteSavedToAccount
+                          ? "Đã lưu vào tài khoản"
+                          : isLoggedIn && onSaveToCorner
+                            ? "Lưu vào Góc của tôi"
+                            : noteSavedSuccess
+                              ? "Đã lưu tạm"
+                              : "Lưu tạm trong phiên"}
+                    </span>
                   </Button>
                 </div>
-              </Card>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Khám phá các không gian vùng miền khác */}
-        <section className="mt-14 pt-8 border-t border-line">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        {/* ========================================================================= */}
+        {/* TIẾP NỐI KHÔNG GIAN VÙNG MIỀN KHÁC (NO EMOJI TORII GATE!)                 */}
+        {/* ========================================================================= */}
+        <section
+          className="mt-10 space-y-5"
+          aria-labelledby="regional-next-heading"
+        >
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
             <div>
-              <span className="text-xs font-bold uppercase tracking-widest text-accent block mb-1">
-                TIẾP NỐI HÀNH TRÌNH
-              </span>
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-ink">
+              <span className="regional-eyebrow">Tiếp nối hành trình</span>
+              <h2 id="regional-next-heading" className="regional-section-title">
                 Không gian văn hóa vùng miền khác
-              </h3>
+              </h2>
             </div>
-            <p className="text-xs text-muted max-w-md sm:text-right">
-              Mỗi vùng đất là một nốt thăng trầm trong bản hòa ca tín ngưỡng và tâm hồn người Việt
+            <p className="text-xs text-muted">
+              Mỗi vùng đất lưu giữ một nếp sống và thanh âm riêng của người Việt
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {activeKind !== "chau-van" && (
-              <Card
-                onClick={() => {
-                  stopAudioSynthesizer();
-                  if (onNavigateRegion) onNavigateRegion("chau-van");
-                  else setActiveKind("chau-van");
-                }}
-                className="p-5 sm:p-6 rounded-2xl border border-line bg-surface hover:border-amber-500/50 hover:shadow-md transition-all duration-300 cursor-pointer group flex flex-col justify-between"
+          <div className="regional-next-grid">
+            {otherRegions.map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                onClick={() => navigateSibling(item.kind)}
+                className="regional-next-card"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">⛩️</span>
-                    <Badge variant="outline" className="border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-semibold">
-                      Bắc Bộ
-                    </Badge>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="regional-icon-badge" aria-hidden="true">
+                      {renderRegionalIcon(item.icon, "h-5 w-5")}
+                    </span>
+                    <span className="regional-region-pill">
+                      {item.regionLabel}
+                    </span>
                   </div>
-                  <h4 className="font-display text-base sm:text-lg font-bold text-ink mb-1 group-hover:text-accent transition-colors">
-                    Nhịp Chầu Văn & Đền Phủ Tam Phủ
-                  </h4>
-                  <p className="text-xs text-muted leading-relaxed line-clamp-2">
-                    Thưởng thức thanh âm đàn nguyệt, phách tiền và những áng văn ca kinh điển chốn linh thiêng.
+                  <h3 className="font-display text-lg font-bold text-ink">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-muted">
+                    {item.description}
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-xs font-semibold text-accent">
-                  <span>Trải nghiệm không gian</span>
-                  <span className="group-hover:translate-x-1 transition-transform">→</span>
-                </div>
-              </Card>
-            )}
-
-            {activeKind !== "sea-prayer" && (
-              <Card
-                onClick={() => {
-                  stopAudioSynthesizer();
-                  if (onNavigateRegion) onNavigateRegion("sea-prayer");
-                  else setActiveKind("sea-prayer");
-                }}
-                className="p-5 sm:p-6 rounded-2xl border border-line bg-surface hover:border-rose-500/50 hover:shadow-md transition-all duration-300 cursor-pointer group flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">🌊</span>
-                    <Badge variant="outline" className="border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs font-semibold">
-                      Trung Bộ
-                    </Badge>
-                  </div>
-                  <h4 className="font-display text-base sm:text-lg font-bold text-ink mb-1 group-hover:text-accent transition-colors">
-                    Lời Cầu Bình An Ra Biển & Lễ Cầu Ngư
-                  </h4>
-                  <p className="text-xs text-muted leading-relaxed line-clamp-2">
-                    Lắng nghe tiếng sóng vỗ bờ, gửi lời nguyện cầu thuận buồm xuôi gió cùng đạo nghĩa vạn chài.
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-xs font-semibold text-accent">
-                  <span>Trải nghiệm không gian</span>
-                  <span className="group-hover:translate-x-1 transition-transform">→</span>
-                </div>
-              </Card>
-            )}
-
-            {activeKind !== "southern-culture" && (
-              <Card
-                onClick={() => {
-                  stopAudioSynthesizer();
-                  if (onNavigateRegion) onNavigateRegion("southern-culture");
-                  else setActiveKind("southern-culture");
-                }}
-                className="p-5 sm:p-6 rounded-2xl border border-line bg-surface hover:border-emerald-500/50 hover:shadow-md transition-all duration-300 cursor-pointer group flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-3xl">🛶</span>
-                    <Badge variant="outline" className="border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">
-                      Nam Bộ
-                    </Badge>
-                  </div>
-                  <h4 className="font-display text-base sm:text-lg font-bold text-ink mb-1 group-hover:text-accent transition-colors">
-                    Sông Nước Nghĩa Tình & Thả Hoa Đăng
-                  </h4>
-                  <p className="text-xs text-muted leading-relaxed line-clamp-2">
-                    Chiêm nghiệm nét đẹp hào sảng, thơm thảo và thả ngọn hoa đăng cầu an trên dòng sông Hậu.
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-xs font-semibold text-accent">
-                  <span>Trải nghiệm không gian</span>
-                  <span className="group-hover:translate-x-1 transition-transform">→</span>
-                </div>
-              </Card>
-            )}
+                <span className="inline-flex items-center gap-1.5 border-t border-line pt-3 text-xs font-semibold text-accent">
+                  <span>Mở không gian</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            ))}
           </div>
         </section>
 
-        {/* Footnote Philosophy */}
-        <Card className="mt-14 p-6 sm:p-8 rounded-2xl border-line bg-surface/90 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-xs backdrop-blur-sm">
-          <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-amber-700 dark:text-amber-400 shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+        {/* Footnote */}
+        <aside className="regional-footnote">
+          <div className="flex items-start gap-3.5">
+            <span className="regional-icon-badge" aria-hidden="true">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 block mb-1">
-                TÔN KÍNH VĂN HÓA CỘNG ĐỒNG
-              </span>
-              <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed max-w-2xl">
-                Không gian thực hành tâm linh mở ra cơ hội tự soi chiếu và nuôi dưỡng lòng trắc ẩn.
-                Mọi thực hành đều tôn trọng nguyên bản di sản và đức tin truyền thống của nhân dân.
+              <h3 className="font-display text-sm font-bold text-ink">
+                Tôn trọng di sản văn hóa cộng đồng
+              </h3>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
+                Không gian trải nghiệm số mang tính giới thiệu văn hóa, hỗ trợ
+                tự soi chiếu và nuôi dưỡng lòng biết ơn; không thay thế nghi lễ
+                truyền thống tại địa phương.
               </p>
             </div>
           </div>
@@ -1192,12 +1666,12 @@ export const RegionalExperienceScreen: React.FC<RegionalExperienceScreenProps> =
           <Button
             type="button"
             variant="outline"
-            onClick={onBack}
-            className="rounded-xl border-line text-ink hover:text-accent font-semibold shrink-0 cursor-pointer self-start sm:self-auto min-h-11 px-5"
+            onClick={onBackToCulture ?? onBack}
+            className="min-h-10 shrink-0 cursor-pointer self-start sm:self-auto"
           >
-            Quay lại chuyên đề vùng
+            Về Khám phá văn hóa
           </Button>
-        </Card>
+        </aside>
       </main>
     </div>
   );

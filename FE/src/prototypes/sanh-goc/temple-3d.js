@@ -1,7 +1,8 @@
 ﻿import { createRockLod, selectRockRange } from './rock-lod.js';
 import { disposeThreeObjectTree, disposeThreeSceneResources } from './three-resource-utils.js';
 import { getFootPlantingPose, getFootPlantingStep, getHumanFootPose, getHumanUpperPose, getRitualPoseState, getGiftReactionBlend } from './three-gait-utils.js';
-import { getTempleRenderProfile } from './temple-render-quality.js';
+import { getTempleRenderProfile, createAdaptiveQualityGovernor } from './temple-render-quality.js';
+import { getScopedAppearanceKey } from './sanh-account-sync.js';
 
 function reportBootProgress(percent, stage) {
   window.dispatchEvent(new CustomEvent('temple:boot-progress', {
@@ -143,16 +144,31 @@ async function boot() {
     import('three'),
     import('three/addons/utils/BufferGeometryUtils.js')
   ]);
+  let performanceMode = 'auto';
+  try {
+    if (localStorage.getItem('tltl-sanh-perf-mode-v1') === 'saver') {
+      performanceMode = 'saver';
+    }
+  } catch {
+    // Restricted storage falls back to automatic tier selection.
+  }
   const renderProfile = getTempleRenderProfile({
     devicePixelRatio: window.devicePixelRatio || 1,
     deviceMemory: navigator.deviceMemory,
-    hardwareConcurrency: navigator.hardwareConcurrency
+    hardwareConcurrency: navigator.hardwareConcurrency,
+    performanceMode
   });
   const renderer = new THREE.WebGLRenderer({
-    canvas, alpha: false, antialias: true, powerPreference: 'high-performance'
+    canvas,
+    alpha: false,
+    antialias: renderProfile.antialias !== false,
+    powerPreference: 'high-performance'
   });
   renderer.setPixelRatio(renderProfile.pixelRatio);
   renderer.setSize(innerWidth, innerHeight, false);
+  const adaptiveGovernor = createAdaptiveQualityGovernor({
+    initialPixelRatio: renderProfile.pixelRatio
+  });
   renderer.setClearColor(0x160904, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -177,6 +193,8 @@ async function boot() {
   const forestLoader = new THREE.TextureLoader();
 
   const useLightForest =
+    performanceMode === 'saver' ||
+    renderProfile.tier === 'low' ||
     window.matchMedia('(pointer: coarse)').matches ||
     window.innerWidth < 900 ||
     renderer.capabilities.maxTextureSize < 4096 ||
@@ -2986,7 +3004,7 @@ async function boot() {
         pearGLTF,
         pomegranateGLTF
       ]) {
-        disposeThreeObjectTree(gltf.scene);
+        disposeThreeSceneResources(gltf.scene);
       }
 
       return;
@@ -4227,11 +4245,12 @@ async function boot() {
     halo.add(vein);
   }
 
-  // Ẩn ngay tượng giả màu trắng từ khung hình đầu tiên để không bị nháy trắng trước khi hiện tượng Phật Cleveland
-  lotusThrone.visible = false;
-  halo.visible = false;
+  // Ẩn ngay tượng giả? Không: giữ tượng procedural hiện sẵn trong lúc tải GLB để không bao giờ để trống bệ thờ.
+  // loadClevelandBuddha() sẽ ẩn tượng procedural ngay khi tượng GLB hoàn tất.
+  lotusThrone.visible = true;
+  halo.visible = true;
   for (const child of statue.children) {
-    child.visible = false;
+    child.visible = true;
   }
 
   // ===== KIẾN TRÚC CỘT GỖ TRUYỀN THỐNG =====
@@ -5954,7 +5973,10 @@ async function boot() {
   // ===== VẬT LIỆU NỀN RỪNG PBR =====
 
   const gardenImages = new THREE.ImageLoader();
-  const compactGarden = window.innerWidth < 900 ||
+  const compactGarden =
+    performanceMode === 'saver' ||
+    renderProfile.tier === 'low' ||
+    window.innerWidth < 900 ||
     renderer.capabilities.maxTextureSize < 4096 ||
     (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
 
@@ -8477,10 +8499,10 @@ async function boot() {
   );
 
   combinedRoofRibs.castShadow = false;
-  combinedRoofRibs.receiveShadow = true;
+  combinedRoofRibs.receiveShadow = !useLightForest;
 
-  // Tạm ẩn gờ ngói cũ khi sử dụng PBR
-  combinedRoofRibs.visible = true;
+  // Tạm ẩn gờ ngói cũ ở chế độ mượt máy yếu để giảm tải bóng & hình học
+  combinedRoofRibs.visible = performanceMode !== 'saver';
 
   pagodaRoof.add(combinedRoofRibs);
 
@@ -9970,13 +9992,28 @@ async function boot() {
   // The existing ritual event bus remains the single source of action behavior.
   const interactiveStations = [...ritualStations];
   const ritualHitMeshes = [];
+  const hitProxyMaterial = new THREE.MeshBasicMaterial({ visible: false });
+  const hitProxyBox = new THREE.Box3();
+  const hitProxySize = new THREE.Vector3();
+  const hitProxyCenter = new THREE.Vector3();
   for (const station of ritualStations) {
     const kind = station.userData.ritualKind;
-    station.traverse((object) => {
-      if (!object.isMesh) return;
-      object.userData.ritualKind = kind;
-      ritualHitMeshes.push(object);
-    });
+    station.updateMatrixWorld(true);
+    hitProxyBox.setFromObject(station);
+    hitProxyBox.getSize(hitProxySize);
+    hitProxyBox.getCenter(hitProxyCenter);
+    const proxy = new THREE.Mesh(
+      new THREE.BoxGeometry(
+        Math.max(hitProxySize.x, 0.8),
+        Math.max(hitProxySize.y, 1.0),
+        Math.max(hitProxySize.z, 0.8)
+      ),
+      hitProxyMaterial
+    );
+    proxy.position.copy(hitProxyCenter);
+    proxy.userData.ritualKind = kind;
+    world.add(proxy);
+    ritualHitMeshes.push(proxy);
   }
   const ritualRaycaster = new THREE.Raycaster();
   const ritualPointer = new THREE.Vector2();
@@ -10141,7 +10178,7 @@ async function boot() {
   }
 
   function onWorldPointerMove(event) {
-    if (!event.isPrimary) return;
+    if (!event.isPrimary || event.pointerType === 'touch' || orbitState.dragging || activePointers.size > 0) return;
     setHoveredRitualStation(ritualStationAtPointer(event));
   }
 
@@ -11257,12 +11294,20 @@ async function boot() {
   function applyGiftThankYouGesture(avatar, time) {
     if (avatar.gltfRoot) return;
     const blend = getAvatarGiftReactionBlend(avatar, time);
+    if (blend === 0 && avatar.kneelBlend === 0 && avatar.bowAmount === 0) {
+      avatar.upperBody.rotation.x = 0;
+      avatar.leftArm.rotation.z = 0;
+      avatar.rightArm.rotation.z = 0;
+      avatar.leftHand.rotation.z = 0;
+      avatar.rightHand.rotation.z = 0;
+      return;
+    }
     const upperPose = getHumanUpperPose({ kneelBlend: avatar.kneelBlend, bowAmount: avatar.bowAmount });
     // Sweep both forearms inward and upward so the palms meet at chest height.
     // Recompute from the ritual base pose every frame to avoid rotation drift.
     const profile = avatar.giftReactionProfile || { intensity: 0.55, bowAmount: 0.08 };
     const strength = blend * profile.intensity;
-    avatar.upperBody.rotation.x = upperPose.torsoLean - blend * profile.bowAmount;
+    avatar.upperBody.rotation.x = upperPose.torsoLean + blend * profile.bowAmount;
     const thankYouLift = strength * (0.92 + Math.sin(time * 0.007) * 0.025);
     avatar.leftArm.rotation.x = upperPose.armReach - strength * 0.08;
     avatar.rightArm.rotation.x = upperPose.armReach - strength * 0.08;
@@ -11307,8 +11352,8 @@ async function boot() {
     avatar.rightKnee.rotation.x = rightFootPose.kneeRotationX;
     avatar.leftFoot.rotation.x = leftFootPose.footRotationX;
     avatar.rightFoot.rotation.x = rightFootPose.footRotationX;
-    avatar.leftFoot.position.y = -0.24 + leftFootPose.footLift;
-    avatar.rightFoot.position.y = -0.24 + rightFootPose.footLift;
+    avatar.leftFoot.position.y = -0.24;
+    avatar.rightFoot.position.y = -0.24;
     const breathCycle = time * 0.00135 + avatar.phase;
     const breath = Math.sin(breathCycle);
     // Keep breathing on the torso mesh so the waist pivot and kneeling feet stay planted.
@@ -12488,7 +12533,9 @@ async function boot() {
 
   const dustGeometry = new THREE.BufferGeometry();
 
-  const dustCount = 220;
+  const dustCount = renderProfile.dustCount ?? 220;
+  const dustUpdateStride = renderProfile.dustUpdateStride ?? 1;
+  let dustFrameCounter = 0;
 
   const dustPositions = new Float32Array(dustCount * 3);
   const dustOrigins = new Float32Array(dustCount * 3);
@@ -12646,7 +12693,7 @@ async function boot() {
           );
 
           if (disposed) {
-            disposeThreeObjectTree(gltf.scene);
+            disposeThreeSceneResources(gltf.scene);
             return;
           }
 
@@ -12659,7 +12706,7 @@ async function boot() {
           });
 
           if (!source) {
-            disposeThreeObjectTree(gltf.scene);
+            disposeThreeSceneResources(gltf.scene);
             continue;
           }
 
@@ -12824,6 +12871,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
   // ===== TỦ ĐỒ NHÂN VẬT =====
 
   const appearanceKey = 'tltl-avatar-v1';
+  let activeAppearanceKey = appearanceKey;
   const hairChoices = ['long', 'short', 'bun'];
   const robePalettes = {
     male: [
@@ -13083,6 +13131,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     document.body.classList.add('dressing');
 
     refreshWardrobe();
+    wardrobe.querySelector('button')?.focus?.();
   };
 
   wardrobe.querySelectorAll('[data-hair]')
@@ -13120,19 +13169,54 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
 
     held.clear();
     hasWalkTarget = false;
+    if (!wardrobeBtn.hidden && !wardrobeBtn.disabled) {
+      wardrobeBtn.focus?.();
+    }
   }
 
   saveAppearanceBtn.onclick = () => {
     appearance = { ...draftAppearance };
 
     try {
-      localStorage.setItem(appearanceKey, JSON.stringify(appearance));
+      localStorage.setItem(activeAppearanceKey, JSON.stringify(appearance));
     } catch (error) {
       console.warn('[Temple3D] Diện mạo được dùng trong phiên này.', error);
     }
 
     closeWardrobe();
   };
+
+  function onAccountSynced(event) {
+    const email = event?.detail?.email;
+    const nextKey = getScopedAppearanceKey(email);
+    activeAppearanceKey = nextKey;
+    if (isDressing || guestOffering || activeSeat) return;
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(nextKey) || 'null');
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+        const nextLook = { ...appearance };
+        if (saved.model === 'male' || saved.model === 'original') {
+          nextLook.model = saved.model;
+        }
+        if (hairChoices.includes(saved.hair)) {
+          nextLook.hair = saved.hair;
+        }
+        if (colorChoices.includes(saved.color)) {
+          nextLook.color = saved.color;
+        }
+        fitLookToModel(nextLook);
+        appearance = nextLook;
+        applyAppearance(appearance);
+      }
+    } catch (error) {
+      console.warn('[Temple3D] Không thể đồng bộ diện mạo theo tài khoản:', error);
+    }
+  }
+  window.addEventListener('temple:account-synced', onAccountSynced);
+  if (window.__SANH_SYNCED_ACCOUNT__?.email) {
+    onAccountSynced({ detail: window.__SANH_SYNCED_ACCOUNT__ });
+  }
 
   cancelAppearanceBtn.onclick = () => {
     applyAppearance(appearance);
@@ -13463,6 +13547,27 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     floorRay.setFromCamera(floorPointer, camera);
 
     const hit = floorRay.ray.intersectPlane(floorPlane, walkTarget);
+    if (hit) {
+      const seatOffsets = [[0, 1.0], [0, -1.0], [1.0, 0], [-1.0, 0]];
+      for (const seat of prayerSeats) {
+        if (Math.hypot(walkTarget.x - seat.position.x, walkTarget.z - seat.position.z) >= 0.85) continue;
+        const occupied = devotees.some(npc =>
+          npc.visible &&
+          Math.hypot(npc.position.x - seat.position.x, npc.position.z - seat.position.z) < 0.9
+        );
+        if (occupied) continue;
+        for (const [ox, oz] of seatOffsets) {
+          const tx = seat.position.x + ox;
+          const tz = seat.position.z + oz;
+          if (isWalkable(tx, tz)) {
+            walkTarget.x = tx;
+            walkTarget.z = tz;
+            break;
+          }
+        }
+        break;
+      }
+    }
     hasWalkTarget = Boolean(hit && planWalkRoute(guest.position, walkTarget));
   }
 
@@ -13611,13 +13716,34 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
 
   function planWalkRoute(start, goal) {
     walkRoute.length = 0;
-    if (!isWalkable(goal.x, goal.z)) return false;
+    if (!isWalkable(goal.x, goal.z)) {
+      let snapped = null;
+      let bestDist = Infinity;
+      for (const radius of [0.45, 0.9]) {
+        for (let step = 0; step < 8; step++) {
+          const angle = (step / 8) * Math.PI * 2;
+          const cx = goal.x + Math.cos(angle) * radius;
+          const cz = goal.z + Math.sin(angle) * radius;
+          if (!isWalkable(cx, cz)) continue;
+          const dist = Math.hypot(cx - start.x, cz - start.z);
+          if (dist < bestDist) {
+            bestDist = dist;
+            snapped = { x: cx, z: cz };
+          }
+        }
+        if (snapped) break;
+      }
+      if (!snapped) return false;
+      goal.x = snapped.x;
+      goal.z = snapped.z;
+    }
 
     if (clearWalkSegment(start.x, start.z, goal.x, goal.z)) {
       walkRoute.push({ x: goal.x, z: goal.z });
       return true;
     }
 
+    const MAX_BFS_NODES = 1200;
     const cell = 0.50;
     const queue = [{ x: start.x, z: start.z, parent: -1 }];
     const seen = new Set(['0,0']);
@@ -13647,7 +13773,10 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
         return true;
       }
 
+      if (queue.length >= MAX_BFS_NODES) break;
+
       for (const [ix, iz] of directions) {
+        if (queue.length >= MAX_BFS_NODES) break;
         const x = point.x + ix * cell;
         const z = point.z + iz * cell;
         const key = `${Math.round((x - start.x) / cell)},${Math.round((z - start.z) / cell)}`;
@@ -13790,11 +13919,20 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
 
   function stopOrbitCamera(event) {
     activePointers.delete(event.pointerId);
-    if (activePointers.size < 2) {
+    let resetOrbit = false;
+    if (activePointers.size === 0) {
+      orbitState.dragging = false;
+      orbitState.pointerId = null;
       pinchStartDistance = 0;
+      resetOrbit = true;
+    } else if (activePointers.size === 1 && pinchStartDistance > 0) {
+      pinchStartDistance = 0;
+      orbitState.dragging = false;
+      orbitState.pointerId = null;
+      resetOrbit = true;
     }
 
-    if (event.pointerId !== orbitState.pointerId) {
+    if (!resetOrbit && event.pointerId !== orbitState.pointerId) {
       return;
     }
 
@@ -13981,7 +14119,22 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
   function teleportGuest(target) {
     if (isDressing) closeWardrobe();
     if (activeSeat) leavePrayerSeat();
+    if (carriedIncense) {
+      carriedIncense.stick.scale.setScalar(1);
+    }
     if (guestOffering) finishIncenseAction();
+    if ((target === 'gate' || target === 'courtyard') && carriedIncense) {
+      const { stick, tip } = carriedIncense;
+      tip.visible = false;
+      stick.scale.setScalar(1);
+      const homeParent = stick.userData.homeParent || offeringDesk;
+      homeParent.add(stick);
+      if (stick.userData.homePos) stick.position.copy(stick.userData.homePos);
+      if (stick.userData.homeQuat) stick.quaternion.copy(stick.userData.homeQuat);
+      guestStickStock.push(carriedIncense);
+      carriedIncense = null;
+      wardrobeBtn.disabled = false;
+    }
     held.clear();
     hasWalkTarget = false;
     walkRoute.length = 0;
@@ -14335,6 +14488,9 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
       .addScaledVector(pickupDir, along);
     stick.position.y += layerY;
     stick.quaternion.setFromUnitVectors(UP_AXIS, dir);
+    stick.userData.homeParent = offeringDesk;
+    stick.userData.homePos = stick.position.clone();
+    stick.userData.homeQuat = stick.quaternion.clone();
 
     addOfferingMesh(
       stickGeometry, incenseRedMaterial, 0, bambooLength / 2, 0, stick
@@ -15340,7 +15496,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
       const model = gltf.scene;
 
       if (disposed) {
-        disposeThreeObjectTree(model);
+        disposeThreeSceneResources(model);
         return;
       }
 
@@ -15508,6 +15664,14 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
   }
 
   async function upgradeBuddhaFromGLB() {
+    if (performanceMode === 'saver') {
+      lotusThrone.visible = true;
+      halo.visible = true;
+      for (const child of statue.children) child.visible = true;
+      window.__TEMPLE_BUDDHA_MODEL_SOURCE__ = 'procedural-saver';
+      return;
+    }
+
     if (modelParams.get('fallbackBuddha') !== '1') {
       try {
         await loadClevelandBuddha();
@@ -16010,28 +16174,31 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     // Chuyển động ánh nắng buổi sáng
     rayTime.value = dustTime;
 
-    for (let i = 0; i < dustCount; i++) {
-      const j = i * 3;
+    dustFrameCounter += 1;
+    if (dustFrameCounter % dustUpdateStride === 0) {
+      for (let i = 0; i < dustCount; i++) {
+        const j = i * 3;
 
-      const phase = dustPhases[i];
-      const speed = dustSpeeds[i];
-      const t = dustTime * speed;
+        const phase = dustPhases[i];
+        const speed = dustSpeeds[i];
+        const t = dustTime * speed;
 
-      dustPositions[j] =
-        dustOrigins[j] +
-        Math.sin(t + phase) * 0.25 +
-        Math.cos(t * 0.43 + phase) * 0.12;
+        dustPositions[j] =
+          dustOrigins[j] +
+          Math.sin(t + phase) * 0.25 +
+          Math.cos(t * 0.43 + phase) * 0.12;
 
-      dustPositions[j + 1] =
-        dustOrigins[j + 1] +
-        Math.sin(t * 0.67 + phase) * 0.32;
+        dustPositions[j + 1] =
+          dustOrigins[j + 1] +
+          Math.sin(t * 0.67 + phase) * 0.32;
 
-      dustPositions[j + 2] =
-        dustOrigins[j + 2] +
-        Math.cos(t * 0.72 + phase) * 0.19;
+        dustPositions[j + 2] =
+          dustOrigins[j + 2] +
+          Math.cos(t * 0.72 + phase) * 0.19;
+      }
+
+      dustGeometry.attributes.position.needsUpdate = true;
     }
-
-    dustGeometry.attributes.position.needsUpdate = true;
 
     for (let i = effects.length - 1; i >= 0; i--) {
       const effect = effects[i]; effect.elapsed += dt;
@@ -16056,6 +16223,11 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     ));
     if (refreshShadow) renderer.shadowMap.needsUpdate = true;
     if (statsEnabled && (refreshShadow || renderer.shadowMap.needsUpdate)) shadowRefreshes++;
+    const adapt = adaptiveGovernor.recordFrame(now);
+    if (adapt.changed) {
+      renderer.setPixelRatio(adapt.pixelRatio);
+      renderer.setSize(innerWidth, innerHeight, false);
+    }
     renderer.render(scene, camera);
     if (statsEnabled) measuredFrames++;
     if (statsEnabled && now - lastStatsAt >= 5000) {
@@ -16091,6 +16263,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     lastFrame = lastStatsAt = measuredFrames = shadowRefreshes = 0;
+    adaptiveGovernor.reset();
     shadowDue = createShadowClock(balancedShadows);
     onWindowBlur();
   }
@@ -16103,6 +16276,7 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     window.removeEventListener('temple:gift-action', onTempleGiftAction);
     window.removeEventListener('temple:gift-reaction', onTempleGiftReaction);
     window.removeEventListener('temple:teleport', onTeleportEvent);
+    window.removeEventListener('temple:account-synced', onAccountSynced);
     window.removeEventListener('keydown', onEscapeWardrobeKeyDown);
     window.removeEventListener('keydown', onWalkKeyDown);
     window.removeEventListener('keyup', onWalkKeyUp);
@@ -16130,6 +16304,12 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
       world.remove(effect.object);
       disposeThreeObjectTree(effect.object);
     }
+    for (const entry of avatarCache.values()) {
+      if (entry && entry !== guestBody && entry.root) {
+        disposeThreeSceneResources(entry.root);
+      }
+    }
+    avatarCache.clear();
     gardenView?.dispose();
     disposeThreeSceneResources(scene);
     renderer.dispose();
@@ -16153,7 +16333,9 @@ transformed.z += koiWave * koiTail * koiTail * uFishLength * 0.18;`
     canvas.hidden = true;
     stage.classList.remove('temple-3d-mode');
     window.__TEMPLE_3D_READY__ = false;
-    window.dispatchEvent(new Event('temple:3d-unavailable'));
+    window.dispatchEvent(new CustomEvent('temple:3d-unavailable', {
+      detail: { reason: 'context-lost' }
+    }));
   });
   window.addEventListener('pagehide', event => {
     pagePaused = true;

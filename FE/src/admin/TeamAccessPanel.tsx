@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   Lock,
   Mail,
   Plus,
@@ -16,14 +17,17 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, apiRequest } from "../lib/api";
+import { toast } from "../components/ui/Toast";
+import {
+  filterTeamMembers,
+  formatTeamResultRange,
+  summarizeTeamMembers,
+  validateTeamInviteEmail,
+  type TeamMemberRecord,
+  type TeamRoleFilter,
+} from "./teamAccessHelpers";
 
-type TeamMember = {
-  id: string;
-  full_name: string;
-  email: string;
-  role: "USER" | "EDITOR" | "ADMIN";
-  status: string;
-};
+type TeamMember = TeamMemberRecord;
 
 function getInitials(name: string) {
   if (!name) return "U";
@@ -40,10 +44,24 @@ function renderStatus(status: string) {
       </span>
     );
   }
-  if (status === "SUSPENDED" || status === "LOCKED") {
+  if (status === "BANNED") {
+    return (
+      <span className="admin-team-status-pill is-locked">
+        Bị cấm
+      </span>
+    );
+  }
+  if (status === "INACTIVE") {
     return (
       <span className="admin-team-status-pill is-locked">
         Tạm khóa
+      </span>
+    );
+  }
+  if (status === "PENDING_EMAIL_VERIFICATION") {
+    return (
+      <span className="admin-team-status-pill is-inactive">
+        Chờ xác minh email
       </span>
     );
   }
@@ -56,26 +74,30 @@ function renderStatus(status: string) {
 
 export function TeamAccessPanel() {
   const [members, setMembers] = useState<TeamMember[]>([]);
+  const [loadedOnce, setLoadedOnce] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState("");
   const [error, setError] = useState("");
+  const [revokeError, setRevokeError] = useState("");
   const [notice, setNotice] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [adding, setAdding] = useState(false);
-  const [confirmRevokeMember, setConfirmRevokeMember] = useState<TeamMember | null>(null);
+  const [confirmRevokeMember, setConfirmRevokeMember] =
+    useState<TeamMember | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"ALL" | "ADMIN" | "EDITOR">("ALL");
+  const [roleFilter, setRoleFilter] = useState<TeamRoleFilter>("ALL");
 
   async function loadMembers() {
     setLoading(true);
     setError("");
     try {
       setMembers(await apiRequest<TeamMember[]>("/admin/team-members"));
+      setLoadedOnce(true);
     } catch (loadError) {
       setError(
         loadError instanceof ApiError
           ? loadError.message
-          : "Không thể tải danh sách tài khoản quản trị."
+          : "Không thể tải danh sách tài khoản quản trị.",
       );
     } finally {
       setLoading(false);
@@ -93,27 +115,58 @@ export function TeamAccessPanel() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const stats = useMemo(() => {
-    const admins = members.filter((m) => m.role === "ADMIN").length;
-    const editors = members.filter((m) => m.role === "EDITOR").length;
-    return { total: members.length, admins, editors };
-  }, [members]);
+  useEffect(() => {
+    if (!confirmRevokeMember) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !savingId) {
+        setConfirmRevokeMember(null);
+        setRevokeError("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [confirmRevokeMember, savingId]);
 
-  const filteredMembers = useMemo(() => {
-    return members.filter((m) => {
-      if (roleFilter !== "ALL" && m.role !== roleFilter) return false;
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase().trim();
-      return (
-        m.full_name.toLowerCase().includes(q) ||
-        m.email.toLowerCase().includes(q)
-      );
-    });
-  }, [members, roleFilter, searchQuery]);
+  const stats = useMemo(() => summarizeTeamMembers(members), [members]);
+  const filteredMembers = useMemo(
+    () => filterTeamMembers(members, roleFilter, searchQuery),
+    [members, roleFilter, searchQuery],
+  );
+  const inviteCheck = useMemo(
+    () => validateTeamInviteEmail(inviteEmail, members),
+    [inviteEmail, members],
+  );
+
+  const hasFilters = roleFilter !== "ALL" || Boolean(searchQuery.trim());
+  const isInitialLoading = !loadedOnce && loading;
+  const isRefreshing = loadedOnce && loading;
+
+  const copyText = (value: string, label: string) => {
+    if (!value) return;
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard
+        .writeText(value)
+        .then(() => {
+          toast.success(`Đã sao chép ${label}.`, "Đã sao chép");
+        })
+        .catch(() => {
+          toast.error(`Không thể sao chép ${label}.`, "Sao chép thất bại");
+        });
+    } else {
+      toast.info(`${label}: ${value}`, "Sao chép thủ công");
+    }
+  };
+
+  const resetFilters = () => {
+    setRoleFilter("ALL");
+    setSearchQuery("");
+  };
 
   async function revokeEditor(member: TeamMember) {
     setSavingId(member.id);
-    setError("");
+    setRevokeError("");
     setNotice("");
     try {
       await apiRequest<TeamMember>(
@@ -121,17 +174,21 @@ export function TeamAccessPanel() {
         {
           method: "PATCH",
           body: JSON.stringify({ role: "USER" }),
-        }
+        },
       );
       setMembers((current) => current.filter((item) => item.id !== member.id));
-      setNotice(`Đã thu hồi quyền Biên tập viên của ${member.full_name}.`);
+      const msg = `Đã thu hồi quyền Biên tập viên của ${member.full_name}.`;
+      setNotice(msg);
+      toast.success(msg, "Đã thu hồi quyền");
       setConfirmRevokeMember(null);
+      setRevokeError("");
     } catch (saveError) {
-      setError(
+      const errMsg =
         saveError instanceof ApiError
           ? saveError.message
-          : "Không thể thu hồi quyền tài khoản. Hãy thử lại."
-      );
+          : "Không thể thu hồi quyền tài khoản. Hãy thử lại.";
+      setRevokeError(errMsg);
+      toast.error(errMsg, "Thu hồi quyền thất bại");
     } finally {
       setSavingId("");
     }
@@ -139,7 +196,14 @@ export function TeamAccessPanel() {
 
   async function addEditor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!inviteEmail.trim()) return;
+    const check = validateTeamInviteEmail(inviteEmail, members);
+    if (!check.valid) {
+      if (check.message) {
+        setError(check.message);
+        toast.warning(check.message, "Kiểm tra lại email");
+      }
+      return;
+    }
     setAdding(true);
     setError("");
     setNotice("");
@@ -153,13 +217,16 @@ export function TeamAccessPanel() {
         member,
       ]);
       setInviteEmail("");
-      setNotice(`Đã cấp quyền Biên tập viên thành công cho ${member.full_name}.`);
+      const msg = `Đã cấp quyền Biên tập viên thành công cho ${member.full_name}.`;
+      setNotice(msg);
+      toast.success(msg, "Cấp quyền thành công");
     } catch (addError) {
-      setError(
+      const errMsg =
         addError instanceof ApiError
           ? addError.message
-          : "Không thể cấp quyền Biên tập viên. Vui lòng kiểm tra lại email."
-      );
+          : "Không thể cấp quyền Biên tập viên. Vui lòng kiểm tra lại email.";
+      setError(errMsg);
+      toast.error(errMsg, "Cấp quyền thất bại");
     } finally {
       setAdding(false);
     }
@@ -167,9 +234,14 @@ export function TeamAccessPanel() {
 
   return (
     <section className="admin-team-panel" aria-label="Quản lý tài khoản nhóm">
-      {/* 1. Mini-Deck: Thống kê cơ cấu nhân sự nội bộ */}
+      {/* 1. Mini-Deck: Thống kê cơ cấu nhân sự nội bộ (bấm lọc nhanh) */}
       <div className="admin-team-stats-deck">
-        <div className="admin-team-stat-card">
+        <button
+          type="button"
+          className={`admin-team-stat-card is-clickable ${roleFilter === "ALL" ? "is-selected" : ""}`}
+          onClick={() => setRoleFilter("ALL")}
+          title="Hiển thị tất cả nhân sự nội bộ"
+        >
           <div className="admin-team-stat-icon is-total">
             <UsersRound size={18} />
           </div>
@@ -177,9 +249,16 @@ export function TeamAccessPanel() {
             <span className="admin-team-stat-label">Tổng nhân sự nội bộ</span>
             <strong className="admin-team-stat-val">{stats.total}</strong>
           </div>
-        </div>
+        </button>
 
-        <div className="admin-team-stat-card">
+        <button
+          type="button"
+          className={`admin-team-stat-card is-clickable ${roleFilter === "ADMIN" ? "is-selected" : ""}`}
+          onClick={() =>
+            setRoleFilter(roleFilter === "ADMIN" ? "ALL" : "ADMIN")
+          }
+          title="Lọc danh sách Quản trị viên"
+        >
           <div className="admin-team-stat-icon is-admin">
             <ShieldCheck size={18} />
           </div>
@@ -187,9 +266,16 @@ export function TeamAccessPanel() {
             <span className="admin-team-stat-label">Quản trị viên (Admin)</span>
             <strong className="admin-team-stat-val">{stats.admins}</strong>
           </div>
-        </div>
+        </button>
 
-        <div className="admin-team-stat-card">
+        <button
+          type="button"
+          className={`admin-team-stat-card is-clickable ${roleFilter === "EDITOR" ? "is-selected" : ""}`}
+          onClick={() =>
+            setRoleFilter(roleFilter === "EDITOR" ? "ALL" : "EDITOR")
+          }
+          title="Lọc danh sách Biên tập viên"
+        >
           <div className="admin-team-stat-icon is-editor">
             <UserCheck size={18} />
           </div>
@@ -197,7 +283,7 @@ export function TeamAccessPanel() {
             <span className="admin-team-stat-label">Biên tập viên (Editor)</span>
             <strong className="admin-team-stat-val">{stats.editors}</strong>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* 2. Khối Cấp quyền Biên tập viên */}
@@ -214,7 +300,10 @@ export function TeamAccessPanel() {
           </div>
         </div>
 
-        <form className="admin-team-invite-form" onSubmit={(event) => void addEditor(event)}>
+        <form
+          className="admin-team-invite-form"
+          onSubmit={(event) => void addEditor(event)}
+        >
           <div className="admin-team-input-wrapper">
             <Mail size={16} className="admin-team-input-icon" aria-hidden="true" />
             <input
@@ -223,7 +312,10 @@ export function TeamAccessPanel() {
               required
               maxLength={255}
               value={inviteEmail}
-              onChange={(event) => setInviteEmail(event.target.value)}
+              onChange={(event) => {
+                setInviteEmail(event.target.value);
+                if (error) setError("");
+              }}
               placeholder="nhap-email-thanh-vien@gmail.com"
               aria-label="Email thành viên cần cấp quyền biên tập"
             />
@@ -231,7 +323,7 @@ export function TeamAccessPanel() {
           <button
             className="admin-primary-button admin-team-submit-btn"
             type="submit"
-            disabled={adding || !inviteEmail.trim()}
+            disabled={adding || !inviteCheck.valid}
           >
             {adding ? (
               <>
@@ -244,6 +336,13 @@ export function TeamAccessPanel() {
             )}
           </button>
         </form>
+
+        {inviteEmail.trim() && !inviteCheck.valid && inviteCheck.message && (
+          <p className="admin-team-invite-hint" role="status">
+            <AlertCircle size={13} aria-hidden="true" />
+            <span>{inviteCheck.message}</span>
+          </p>
+        )}
       </div>
 
       {/* 3. Băng thông báo trang nhã (Dismissable) */}
@@ -281,8 +380,10 @@ export function TeamAccessPanel() {
         </div>
       )}
 
-      {/* 4. Bộ điều khiển Bảng: Tìm kiếm & Lọc vai trò */}
-      <div className="admin-team-table-card">
+      {/* 4. Bộ điều khiển Bảng: Tìm kiếm, Lọc vai trò & Làm mới */}
+      <div
+        className={`admin-team-table-card ${isRefreshing ? "is-refreshing" : ""}`}
+      >
         <div className="admin-team-table-controls">
           <div className="admin-team-search-bar">
             <Search size={15} className="admin-team-search-icon" aria-hidden="true" />
@@ -305,33 +406,78 @@ export function TeamAccessPanel() {
             )}
           </div>
 
-          <div className="admin-team-filter-tabs">
+          <div className="admin-team-controls-right">
+            <div className="admin-team-filter-tabs">
+              <button
+                type="button"
+                className={`admin-team-filter-tab ${roleFilter === "ALL" ? "is-active" : ""}`}
+                onClick={() => setRoleFilter("ALL")}
+              >
+                Tất cả ({stats.total})
+              </button>
+              <button
+                type="button"
+                className={`admin-team-filter-tab ${roleFilter === "ADMIN" ? "is-active" : ""}`}
+                onClick={() => setRoleFilter("ADMIN")}
+              >
+                Quản trị viên ({stats.admins})
+              </button>
+              <button
+                type="button"
+                className={`admin-team-filter-tab ${roleFilter === "EDITOR" ? "is-active" : ""}`}
+                onClick={() => setRoleFilter("EDITOR")}
+              >
+                Biên tập viên ({stats.editors})
+              </button>
+            </div>
+
             <button
               type="button"
-              className={`admin-team-filter-tab ${roleFilter === "ALL" ? "is-active" : ""}`}
-              onClick={() => setRoleFilter("ALL")}
+              className="admin-team-refresh-btn"
+              disabled={loading}
+              aria-label="Làm mới danh sách tài khoản nhóm"
+              title="Làm mới danh sách"
+              onClick={() => void loadMembers()}
             >
-              Tất cả ({stats.total})
-            </button>
-            <button
-              type="button"
-              className={`admin-team-filter-tab ${roleFilter === "ADMIN" ? "is-active" : ""}`}
-              onClick={() => setRoleFilter("ADMIN")}
-            >
-              Quản trị viên ({stats.admins})
-            </button>
-            <button
-              type="button"
-              className={`admin-team-filter-tab ${roleFilter === "EDITOR" ? "is-active" : ""}`}
-              onClick={() => setRoleFilter("EDITOR")}
-            >
-              Biên tập viên ({stats.editors})
+              <RefreshCw
+                size={14}
+                className={loading ? "admin-spin-icon" : ""}
+                aria-hidden="true"
+              />
+              <span>Làm mới</span>
             </button>
           </div>
         </div>
 
+        {!isInitialLoading && (
+          <div className="admin-result-context-bar">
+            <div className="admin-result-context-meta">
+              <span>{formatTeamResultRange(stats.total, filteredMembers.length)}</span>
+              {roleFilter !== "ALL" && (
+                <span className="admin-context-pill">
+                  Vai trò: {roleFilter === "ADMIN" ? "Quản trị viên" : "Biên tập viên"}
+                </span>
+              )}
+              {searchQuery.trim() && (
+                <span className="admin-context-pill">
+                  Từ khóa: &ldquo;{searchQuery.trim()}&rdquo;
+                </span>
+              )}
+            </div>
+            {hasFilters && (
+              <button
+                type="button"
+                className="admin-inline-link-btn"
+                onClick={resetFilters}
+              >
+                Đặt lại bộ lọc
+              </button>
+            )}
+          </div>
+        )}
+
         {/* 5. Bảng dữ liệu thành viên */}
-        {loading ? (
+        {isInitialLoading ? (
           <div className="admin-loading-card" role="status">
             <RefreshCw size={20} className="admin-spin-icon" /> Đang tải danh sách tài khoản…
           </div>
@@ -352,21 +498,55 @@ export function TeamAccessPanel() {
                   <tr key={member.id}>
                     <td>
                       <div className="admin-team-member-cell">
-                        <span className={`admin-team-avatar ${member.role === "ADMIN" ? "is-admin" : "is-editor"}`}>
+                        <span
+                          className={`admin-team-avatar ${member.role === "ADMIN" ? "is-admin" : "is-editor"}`}
+                        >
                           {getInitials(member.full_name)}
                         </span>
                         <div className="admin-team-member-meta">
                           <strong>{member.full_name}</strong>
-                          <small className="admin-team-member-id">{member.id.slice(0, 8)}…</small>
+                          <small className="inline-flex items-center gap-1 admin-team-member-id">
+                            <span title={member.id}>{member.id.slice(0, 8)}…</span>
+                            <button
+                              type="button"
+                              className="admin-membership-copy-btn"
+                              title="Sao chép mã tài khoản"
+                              aria-label={`Sao chép mã tài khoản ${member.full_name}`}
+                              onClick={() => copyText(member.id, "mã tài khoản")}
+                            >
+                              <Copy size={11} />
+                            </button>
+                          </small>
                         </div>
                       </div>
                     </td>
-                    <td className="admin-team-email-cell">{member.email}</td>
+                    <td className="admin-team-email-cell">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="break-all">{member.email}</span>
+                        <button
+                          type="button"
+                          className="admin-membership-copy-btn"
+                          title="Sao chép email"
+                          aria-label={`Sao chép email ${member.email}`}
+                          onClick={() => copyText(member.email, "email")}
+                        >
+                          <Copy size={11} />
+                        </button>
+                      </span>
+                    </td>
                     <td>{renderStatus(member.status)}</td>
                     <td>
-                      <span className={`admin-role-badge is-${member.role.toLowerCase()}`}>
-                        {member.role === "ADMIN" ? <ShieldCheck size={14} /> : <UserRound size={14} />}
-                        {member.role === "ADMIN" ? "Quản trị viên" : "Biên tập viên"}
+                      <span
+                        className={`admin-role-badge is-${member.role.toLowerCase()}`}
+                      >
+                        {member.role === "ADMIN" ? (
+                          <ShieldCheck size={14} />
+                        ) : (
+                          <UserRound size={14} />
+                        )}
+                        {member.role === "ADMIN"
+                          ? "Quản trị viên"
+                          : "Biên tập viên"}
                       </span>
                     </td>
                     <td>
@@ -378,7 +558,10 @@ export function TeamAccessPanel() {
                         <button
                           type="button"
                           className="admin-team-revoke-btn"
-                          onClick={() => setConfirmRevokeMember(member)}
+                          onClick={() => {
+                            setRevokeError("");
+                            setConfirmRevokeMember(member);
+                          }}
                           disabled={savingId === member.id}
                           title={`Thu hồi quyền biên tập của ${member.full_name}`}
                         >
@@ -392,9 +575,20 @@ export function TeamAccessPanel() {
                 {filteredMembers.length === 0 && (
                   <tr>
                     <td colSpan={5} className="admin-team-empty-cell">
-                      {searchQuery || roleFilter !== "ALL"
-                        ? "Không tìm thấy tài khoản nào khớp với bộ lọc."
-                        : "Chưa có tài khoản nào được phân quyền."}
+                      <div>
+                        {hasFilters
+                          ? "Không tìm thấy tài khoản nào khớp với bộ lọc."
+                          : "Chưa có tài khoản nào được phân quyền."}
+                      </div>
+                      {hasFilters && (
+                        <button
+                          type="button"
+                          className="admin-inline-link-btn mt-2"
+                          onClick={resetFilters}
+                        >
+                          Đặt lại bộ lọc
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -406,7 +600,21 @@ export function TeamAccessPanel() {
 
       {/* 6. Modal xác nhận Thu hồi quyền an toàn (Safety Confirmation Dialog) */}
       {confirmRevokeMember && (
-        <div className="admin-review-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-revoke-title">
+        <div
+          className="admin-review-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-revoke-title"
+          onClick={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              savingId !== confirmRevokeMember.id
+            ) {
+              setConfirmRevokeMember(null);
+              setRevokeError("");
+            }
+          }}
+        >
           <div className="admin-team-modal-card">
             <div className="admin-team-modal-icon">
               <ShieldAlert size={28} />
@@ -420,11 +628,19 @@ export function TeamAccessPanel() {
             <p className="admin-team-modal-sub">
               Sau khi thu hồi, tài khoản này sẽ trở về quyền người dùng tiêu chuẩn và không còn quyền tạo, chỉnh sửa hoặc gửi duyệt nội dung văn hóa nữa.
             </p>
+            {revokeError && (
+              <p role="alert" className="admin-alert admin-team-modal-error">
+                {revokeError}
+              </p>
+            )}
             <div className="admin-team-modal-actions">
               <button
                 type="button"
                 className="admin-secondary-button"
-                onClick={() => setConfirmRevokeMember(null)}
+                onClick={() => {
+                  setConfirmRevokeMember(null);
+                  setRevokeError("");
+                }}
                 disabled={savingId === confirmRevokeMember.id}
               >
                 Hủy bỏ

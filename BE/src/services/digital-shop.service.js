@@ -439,7 +439,21 @@ async function closeExpiredWindow(userId, id) {
   return getOrder(userId, id);
 }
 
+async function pendingOrder(userId, db = prisma) {
+  return db.digital_orders.findFirst({
+    where: {
+      user_id: userId,
+      status: "PENDING",
+      payment_provider: "SEPAY",
+      payment_environment: env.SEPAY_ENV,
+    },
+    orderBy: [{ created_at: "desc" }, { id: "asc" }],
+    select: { id: true },
+  });
+}
+
 module.exports = {
+  pendingOrder,
   abandonAttempt,
   catalog,
   checkout,

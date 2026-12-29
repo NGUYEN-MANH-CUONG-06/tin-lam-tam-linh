@@ -5,6 +5,7 @@ const { planOriginalImport, toOriginalDraftRecord } = require("../src/services/o
 
 async function main() {
   const apply = process.argv.includes("--apply");
+  const allowProdDrafts = process.argv.includes("--allow-production-drafts");
   const file = path.resolve(__dirname, "../data/xin-xam/tltl-original-100-v1.json");
   const dataset = JSON.parse(fs.readFileSync(file, "utf8"));
   if (!apply) {
@@ -18,8 +19,8 @@ async function main() {
 
   const databaseUrl = process.env.DATABASE_URL || "";
   const testDatabaseUrl = process.env.TEST_DATABASE_URL || "";
-  if (!["development", "test"].includes(env.NODE_ENV)) {
-    throw new Error("Chỉ cho phép nhập nháp trong development hoặc test.");
+  if (!["development", "test"].includes(env.NODE_ENV) && !(env.NODE_ENV === "production" && allowProdDrafts)) {
+    throw new Error("Chỉ cho phép nhập nháp trong development/test, hoặc production khi kèm cờ --allow-production-drafts.");
   }
 
   if (!databaseUrl) {

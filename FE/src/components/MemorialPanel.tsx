@@ -77,6 +77,7 @@ export function MemorialPanel({rows,onRows,status}:{status:string;rows:Anniversa
   },[refresh,onRows]);
   const initialEntry=useRef<Entry>(blank);
   const [editing,setEditing]=useState(false);
+  const [confirmDiscard,setConfirmDiscard]=useState(false);
   const dirty=editing && !deleting &&
     JSON.stringify(payload(draft))!==JSON.stringify(payload(initialEntry.current));
   useEffect(()=>{
@@ -91,12 +92,22 @@ export function MemorialPanel({rows,onRows,status}:{status:string;rows:Anniversa
   },[dirty]);
   function requestClose(){
     if(submitting.current)return;
-    if(dirty && !window.confirm("Bạn có thay đổi chưa lưu. Bỏ thay đổi và đóng biểu mẫu ngày giỗ?"))return;
+    if(dirty){
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    modal.current?.close();
+  }
+  function forceClose(){
+    if(submitting.current)return;
+    setConfirmDiscard(false);
     modal.current?.close();
   }
   function open(x?:Anniversary,del=false){
     initialEntry.current=x?payload(x):blank;
     checkAgain(false);
+    setConfirmDiscard(false);
     setEditing(!del);
     set(initialEntry.current);select(x?.id||"");remove(del);warn("");say("");
     modal.current?.showModal();
@@ -145,7 +156,7 @@ export function MemorialPanel({rows,onRows,status}:{status:string;rows:Anniversa
       }
     }finally{writing.current=null;submitting.current=false;lock(false)}
   }
-  const patch=(v:Partial<Entry>)=>{set({...draft,...v});warn("")};
+  const patch=(v:Partial<Entry>)=>{set({...draft,...v});warn("");setConfirmDiscard(false)};
   const lunar=draft.calendar==="LUNAR";
   const maxDay=maximum(draft);
   const invalidDay=draft.day>maxDay;
@@ -181,7 +192,7 @@ export function MemorialPanel({rows,onRows,status}:{status:string;rows:Anniversa
       </article>)}
     <div className="mem-row mem-foot"><p>Giờ Việt Nam (UTC+7). {status}</p>
       <button disabled={loading} onClick={()=>{say("");reload(n=>n+1)}}>{failed?"Thử lại":"Tải lại"}</button></div>
-    <dialog data-editor={!deleting} className="bg-surface text-ink" ref={modal} aria-labelledby="mem-title" onClose={()=>setEditing(false)} onCancel={e=>{e.preventDefault();requestClose()}}>
+    <dialog data-editor={!deleting} className="bg-surface text-ink" ref={modal} aria-labelledby="mem-title" onClose={()=>{setEditing(false);setConfirmDiscard(false)}} onCancel={e=>{e.preventDefault();requestClose()}}>
       <form onSubmit={e=>{e.preventDefault();void save()}}>
         <div className="mem-row"><h2 id="mem-title" className="font-display">{deleting?"Xóa ngày giỗ?":id?"Sửa ngày giỗ":"Thêm ngày giỗ"}</h2>
           <button type="button" aria-label="Đóng" disabled={busy} onClick={requestClose}><X size={18}/></button></div>
@@ -233,6 +244,19 @@ export function MemorialPanel({rows,onRows,status}:{status:string;rows:Anniversa
           </div>
         </fieldset></div></>}
         {error&&<p role="alert">{error}</p>}
+        {confirmDiscard && dirty && (
+          <div role="alert" className="mem-discard-confirm">
+            <p>Bạn có thay đổi chưa lưu. Bỏ thay đổi và đóng biểu mẫu ngày giỗ?</p>
+            <div className="mem-discard-actions">
+              <button type="button" onClick={() => setConfirmDiscard(false)}>
+                Tiếp tục sửa
+              </button>
+              <button type="button" className="mem-danger" onClick={forceClose}>
+                Bỏ thay đổi &amp; đóng
+              </button>
+            </div>
+          </div>
+        )}
         <div className="mem-actions"><button disabled={busy} type="button" onClick={requestClose}>Hủy</button>
         <button className="mem-main" disabled={busy||(!deleting&&!uncertain&&invalidDay)} type="submit">{busy?"Đang xử lý…":uncertain?"Kiểm tra danh sách":deleting?"Xác nhận xóa":"Lưu ngày giỗ"}</button></div>
       </form>

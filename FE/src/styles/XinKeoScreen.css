@@ -1,347 +1,230 @@
 /* ==========================================================================
-   TIN LẮM TÂM LINH — XIN KEO ÂM DƯƠNG 10/10 STYLES
-   Sân Khấu Gieo Keo Cổ Phong, Bức Trướng Âm Dương & Đồng Bộ Dark Mode
+   TIN LẮM TÂM LINH — XIN KEO ÂM DƯƠNG (ĐỒNG BỘ DESIGN SYSTEM MÀN 1–6)
    ========================================================================== */
 
-/* 1. DẤU TRIỆN SON "KEO / BỐI" (筶) & TIÊU ĐỀ */
-.xinkeo-seal-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #8b1e28 0%, #68131b 100%);
-  border: 1.5px solid rgba(245, 195, 110, 0.7);
-  box-shadow: 0 3px 10px rgba(139, 30, 40, 0.32);
-  color: #fde8c4;
-  font-family: "Noto Serif", Georgia, serif;
-  font-weight: 700;
-  font-size: 16px;
-  line-height: 1;
-  margin-right: 12px;
-  vertical-align: middle;
-  user-select: none;
-}
-
-/* Triệt tiêu hoàn toàn viền focus outline đỏ bao quanh tiêu đề */
-h1.xinkeo-page-title,
-.xinkeo-page-title,
 .xinkeo-page-title:focus,
-.xinkeo-page-title:focus-visible,
-.xinkeo-page-title:active {
-  outline: none !important;
-  box-shadow: none !important;
-  border: none !important;
+.xinkeo-page-title:focus-visible {
+  outline: none;
 }
 
-/* 2. THẺ CHỌN CHỦ ĐỀ CHIÊM NGHIỆM */
+/* 1. KHUNG NỘI DUNG & Ô NHẬP */
+.xinkeo-panel {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 28%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+  padding: clamp(1.15rem, 2.5vw, 1.65rem);
+}
+
+.xinkeo-textarea {
+  width: 100%;
+  resize: vertical;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 38%, var(--ui-surface));
+  padding: 0.875rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.xinkeo-textarea::placeholder {
+  color: color-mix(in srgb, var(--ui-muted) 78%, transparent);
+}
+
+.xinkeo-textarea:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  background: var(--ui-surface);
+}
+
+.xinkeo-textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+/* 2. CHỦ ĐỀ: THÀNH VIÊN & XEM TRƯỚC CHO KHÁCH */
 .xinkeo-topic-card {
-  position: relative;
   display: flex;
+  min-height: 3.5rem;
+  min-width: 0;
+  cursor: pointer;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
+  gap: 0.6rem;
   border-radius: 14px;
-  border: 1.5px solid rgba(215, 185, 150, 0.45);
-  background: rgba(255, 252, 247, 0.85);
-  color: #4a382c;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 220ms ease;
-  user-select: none;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.75rem 0.85rem;
+  text-align: left;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
-.xinkeo-topic-card:hover {
-  background: #ffffff;
-  border-color: rgba(185, 135, 75, 0.75);
-  color: #8b1e28;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(60, 30, 15, 0.05);
+.xinkeo-topic-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+}
+
+.xinkeo-topic-card:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.xinkeo-topic-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
 }
 
 .xinkeo-topic-card--active {
-  background: linear-gradient(145deg, rgba(255, 250, 245, 0.98) 0%, rgba(253, 242, 235, 0.95) 100%);
-  border-color: #8b1e28;
-  color: #8b1e28;
-  box-shadow: 0 4px 14px rgba(139, 30, 40, 0.12);
-  transform: translateY(-1px);
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  color: var(--ui-accent);
+  box-shadow: 0 8px 20px -14px rgba(143, 32, 43, 0.25);
 }
 
-/* 3. SÂN KHẤU GIEO KEO LINH THIÊNG (ALTAR STAGE) */
-.xinkeo-altar-stage {
+.xinkeo-topic-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--ui-line) 92%, var(--ui-gold));
+  background: color-mix(in srgb, var(--ui-surface-soft) 48%, var(--ui-surface));
+  padding: 0.72rem 0.85rem;
+  color: var(--ui-ink);
+}
+
+/* 3. KHAY GIEO KEO ÂM DƯƠNG */
+.xinkeo-altar-tray {
   position: relative;
-  isolation: isolate;
-  border-radius: 24px;
-  border: 1px solid rgba(215, 185, 140, 0.55);
-  background: radial-gradient(
-    ellipse at 50% 25%,
-    rgba(255, 252, 246, 0.98) 0%,
-    rgba(250, 243, 230, 0.94) 100%
-  );
-  box-shadow:
-    0 8px 32px rgba(45, 25, 15, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  padding: clamp(1.75rem, 4vw, 2.75rem);
+  overflow: visible;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 36%, var(--ui-line));
+  background:
+    radial-gradient(circle at 50% 38%, rgba(217, 165, 71, 0.16) 0%, rgba(143, 32, 43, 0.05) 48%, transparent 78%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ui-surface-soft) 80%, var(--ui-surface)) 0%, var(--ui-surface) 100%);
+  padding: clamp(0.9rem, 2.4vw, 1.75rem) clamp(0.65rem, 2vw, 1.5rem);
   text-align: center;
-  overflow: hidden;
+  transition: border-color 300ms ease, box-shadow 300ms ease;
 }
 
-.xinkeo-altar-stage-rim {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(215, 175, 75, 0.4) 15%,
-    rgba(235, 195, 105, 1) 50%,
-    rgba(215, 175, 75, 0.4) 85%,
-    transparent 100%
-  );
-  box-shadow: 0 1px 8px rgba(212, 175, 55, 0.45);
+.xinkeo-altar-tray--casting {
+  border-color: color-mix(in srgb, var(--ui-gold) 78%, var(--ui-accent));
+  box-shadow: 0 18px 36px -22px rgba(180, 120, 40, 0.36);
 }
 
-/* Đĩa gốm men rạn / Mâm đồng cổ khảm hoàng kim */
-.xinkeo-dish-platform {
+.xinkeo-mat {
   position: relative;
-  margin: 0 auto;
-  max-width: 520px;
-  width: 100%;
-  border-radius: 36px;
-  border: 2px solid rgba(212, 175, 55, 0.6);
-  background: radial-gradient(
-    circle at 50% 50%,
-    #fefbf3 0%,
-    #f7eedb 60%,
-    #e8d8be 100%
-  );
-  box-shadow:
-    0 20px 50px rgba(45, 20, 10, 0.15),
-    inset 0 0 40px rgba(180, 120, 60, 0.15),
-    inset 0 2px 4px rgba(255, 255, 255, 0.9);
-  padding: 2rem 1.5rem;
-  overflow: hidden;
+  margin-inline: auto;
+  max-width: 32rem;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 18%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-surface) 92%, transparent);
+  box-shadow: inset 0 2px 14px rgba(32, 18, 11, 0.06);
+  padding: clamp(1rem, 2.5vw, 1.75rem);
 }
 
-.dark .xinkeo-dish-platform {
-  border-color: rgba(225, 185, 95, 0.5);
-  background: radial-gradient(
-    circle at 50% 50%,
-    #2a221d 0%,
-    #1f1814 65%,
-    #140f0c 100%
-  );
-  box-shadow:
-    0 20px 50px rgba(0, 0, 0, 0.6),
-    inset 0 0 40px rgba(0, 0, 0, 0.5),
-    inset 0 1px 2px rgba(255, 235, 200, 0.1);
+.dark .xinkeo-mat {
+  border-color: color-mix(in srgb, var(--ui-gold) 24%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-surface) 88%, #0d0a09);
+  box-shadow: inset 0 2px 18px rgba(0, 0, 0, 0.38);
 }
 
-/* Biểu tượng Thái Cực Âm Dương mờ ẩn dưới lòng đĩa */
-.xinkeo-taiji-watermark {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 240px;
-  height: 240px;
-  opacity: 0.06;
-  pointer-events: none;
-  background: radial-gradient(circle, #b45309 30%, transparent 70%);
-}
-
-.dark .xinkeo-taiji-watermark {
-  opacity: 0.08;
-}
-
-/* Làn khói trầm hương bay lượn trên mâm */
-.xinkeo-incense-smoke {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 60px;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 0%, rgba(254, 240, 138, 0.2) 0%, transparent 70%);
-  animation: smokeDrift 6s infinite alternate ease-in-out;
-}
-
-@keyframes smokeDrift {
-  0% { transform: translateY(0) scaleX(1); opacity: 0.5; }
-  50% { transform: translateY(8px) scaleX(1.08); opacity: 0.8; }
-  100% { transform: translateY(-4px) scaleX(0.95); opacity: 0.6; }
-}
-
-/* Sóng chấn động hào quang khi keo chạm đất */
-.xinkeo-landing-ripple {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 140px;
-  height: 80px;
-  border-radius: 50%;
-  border: 2px solid rgba(245, 158, 11, 0.7);
-  box-shadow: 0 0 20px rgba(245, 158, 11, 0.5);
-  animation: rippleOut 1.2s ease-out forwards;
-  pointer-events: none;
-}
-
-@keyframes rippleOut {
-  0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
-  100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
-}
-
-
-
-/* 4. NÚT GIEO KEO CHU SA ÁNH KIM */
-.xinkeo-cast-btn {
+/* 4. KẾT QUẢ & TRIỆN SON (TƯƠNG PHẢN CHUẨN LIGHT / DARK) */
+.xinkeo-result-card {
   position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 44%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 16px 38px -24px rgba(32, 18, 11, 0.28);
+  padding: clamp(1.15rem, 3vw, 2rem);
+}
+
+.xinkeo-seal-stamp {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 34px;
-  overflow: hidden;
-  border-radius: 14px;
-  border: 1px solid rgba(135, 28, 20, 0.95);
-  background:
-    radial-gradient(120% 140% at 50% 0%, rgba(255, 140, 110, 0.25), transparent 55%),
-    linear-gradient(180deg, #b3342a 0%, #9a2219 55%, #841812 100%);
-  box-shadow:
-    0 4px 18px rgba(130, 30, 20, 0.35),
-    inset 0 1px 0 rgba(255, 215, 180, 0.35);
-  color: #fff6ed;
-  font-family: var(--font-display, "Fraunces", serif);
-  font-size: 16.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: all 220ms ease;
   user-select: none;
+  transform: rotate(1.5deg);
+  border-radius: 12px;
+  border: 2px solid rgba(153, 27, 27, 0.72);
+  background: rgba(153, 27, 27, 0.06);
+  color: #991b1b;
+  padding: 0.25rem;
 }
 
-.xinkeo-cast-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
-  box-shadow: 0 6px 24px rgba(130, 30, 20, 0.45);
-  transform: translateY(-2px);
+.xinkeo-seal-stamp-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 8px;
+  border: 1px dashed rgba(153, 27, 27, 0.46);
+  padding: 0.22rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
-.xinkeo-cast-btn:disabled {
-  opacity: 0.85;
-  cursor: wait;
+.dark .xinkeo-seal-stamp {
+  border-color: rgba(252, 165, 165, 0.55);
+  background: rgba(127, 29, 29, 0.38);
+  color: #fde68a;
 }
 
-.xinkeo-btn-sheen {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-  pointer-events: none;
-  transform: translateX(-110%);
-  transition: transform 700ms ease;
+.dark .xinkeo-seal-stamp-inner {
+  border-color: rgba(253, 230, 138, 0.38);
 }
 
-.xinkeo-cast-btn:hover .xinkeo-btn-sheen {
-  transform: translateX(110%);
+/* 5. THAM KHẢO 3 THẾ KEO & LỊCH SỬ PHIÊN GẦN ĐÂY */
+.xinkeo-catalog-card {
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 32%, var(--ui-surface));
+  padding: 1.15rem;
 }
 
-/* 5. BỨC TRƯỚNG KẾT QUẢ GIEO KEO (KEO OUTCOME SCROLL) */
-.xinkeo-result-card {
-  position: relative;
-  isolation: isolate;
-  border-radius: 20px;
-  border: 1.5px solid rgba(212, 175, 55, 0.55);
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(255, 252, 246, 0.98) 0%,
-    rgba(250, 243, 230, 0.95) 100%
-  );
-  box-shadow:
-    0 6px 24px rgba(45, 25, 15, 0.07),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  padding: clamp(1.25rem, 3vw, 1.75rem);
+.xinkeo-history-card {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 0.4rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.9rem 1rem;
   text-align: left;
-  overflow: hidden;
-  transition: all 300ms ease;
+  color: var(--ui-ink);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
-/* 6. ĐỒNG BỘ DARK MODE CHO XIN KEO */
-.dark .xinkeo-seal-badge {
-  background: linear-gradient(135deg, #8a242c 0%, #5c141a 100%);
-  border-color: rgba(225, 175, 95, 0.65);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
-  color: #fae4c3;
+.xinkeo-history-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  box-shadow: 0 10px 22px -18px rgba(32, 18, 11, 0.28);
 }
 
-.dark .xinkeo-topic-card {
-  background: rgba(32, 27, 24, 0.75);
-  border-color: rgba(90, 75, 65, 0.5);
-  color: #dfd3c5;
+.xinkeo-history-card:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
 }
 
-.dark .xinkeo-topic-card:hover {
-  background: rgba(42, 34, 30, 0.95);
-  border-color: rgba(200, 150, 85, 0.6);
-  color: #f7a8b0;
+.xinkeo-history-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
-.dark .xinkeo-topic-card--active {
-  background: linear-gradient(145deg, rgba(58, 28, 30, 0.9) 0%, rgba(42, 20, 22, 0.95) 100%);
-  border-color: #c94a53;
-  color: #ffd8dc;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+.xinkeo-history-card--active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 8%, var(--ui-surface));
 }
 
-.dark .xinkeo-altar-stage {
-  border-color: rgba(140, 110, 75, 0.4);
-  background: radial-gradient(
-    ellipse at 50% 25%,
-    rgba(34, 28, 25, 0.98) 0%,
-    rgba(22, 18, 16, 0.95) 100%
-  );
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.dark .xinkeo-altar-stage-rim {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(185, 140, 55, 0.35) 15%,
-    rgba(225, 175, 75, 0.85) 50%,
-    rgba(185, 140, 55, 0.35) 85%,
-    transparent 100%
-  );
-  box-shadow: 0 1px 10px rgba(212, 175, 55, 0.25);
-}
-
-
-
-.dark .xinkeo-cast-btn {
-  border-color: rgba(180, 45, 35, 0.95);
-  background:
-    radial-gradient(120% 140% at 50% 0%, rgba(255, 140, 110, 0.2), transparent 55%),
-    linear-gradient(180deg, #99241b 0%, #7e1912 55%, #63120c 100%);
-  box-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 195, 160, 0.25);
-  color: #fff2e5;
-}
-
-.dark .xinkeo-result-card {
-  border-color: rgba(185, 145, 75, 0.45);
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(36, 29, 25, 0.98) 0%,
-    rgba(24, 20, 18, 0.95) 100%
-  );
-  box-shadow:
-    0 8px 28px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+@media (prefers-reduced-motion: reduce) {
+  .xinkeo-topic-card,
+  .xinkeo-textarea,
+  .xinkeo-altar-tray,
+  .xinkeo-history-card {
+    transition: none;
+  }
 }

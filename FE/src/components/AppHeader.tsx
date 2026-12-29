@@ -51,6 +51,7 @@ interface AppHeaderProps {
   dark?: boolean;
   onToggleDark?: () => void;
   onLoginClick?: () => void;
+  onRegisterClick?: () => void;
   user?: { name: string; email: string; role?: string } | null;
   onLogout?: () => void;
 }
@@ -69,6 +70,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   dark = false,
   onToggleDark,
   onLoginClick,
+  onRegisterClick,
   user,
   onLogout,
 }) => {
@@ -165,17 +167,47 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       >
         Sảnh Chùa 3D
       </a>
+      {mobile && user && (
+        <>
+          <button
+            type="button"
+            className={`nav-link text-left ${currentScreen === "account" ? "is-active" : ""}`}
+            onClick={() => goTo("account")}
+          >
+            Góc của tôi
+          </button>
+          <button
+            type="button"
+            className={`nav-link text-left ${currentScreen === "settings" ? "is-active" : ""}`}
+            onClick={() => goTo("settings")}
+          >
+            Cài đặt
+          </button>
+        </>
+      )}
       {mobile && !user && (
-        <Button
-          variant="default"
-          className="mt-2 w-full"
-          onClick={() => {
-            (onLoginClick || (() => onNavigate("login")))();
-            closeMenu();
-          }}
-        >
-          Đăng nhập
-        </Button>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => {
+              (onLoginClick || (() => onNavigate("login")))();
+              closeMenu();
+            }}
+          >
+            Đăng nhập
+          </Button>
+          <Button
+            variant="default"
+            className="w-full"
+            onClick={() => {
+              (onRegisterClick || (() => onNavigate("register")))();
+              closeMenu();
+            }}
+          >
+            Đăng ký
+          </Button>
+        </div>
       )}
       {mobile && (isAdmin || isEditor) && (
         <a
@@ -213,7 +245,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <span className="brand-mark">
             <img src="/logo.png" alt="" />
           </span>
-          <span className="min-w-0">
+          <span className="brand-copy">
             <span className="brand-name">Tin Lắm Tâm Linh</span>
             <span className="brand-caption">Vạn Sự Tùy Duyên</span>
           </span>
@@ -228,19 +260,20 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             className="icon-control"
             onClick={onToggleDark}
             aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
-            title={dark ? "Chuyển sang Màu Be (Ban Ngày)" : "Chuyển sang Màu Đỏ (Ban Đêm)"}
+            title={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
           >
-            {dark ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
+            {dark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
           </button>
 
           {(isAdmin || isEditor) && (
             <a
               href={workspaceHref}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-serif text-xs font-semibold text-amber-950 dark:text-amber-200 bg-amber-400/20 hover:bg-amber-400/35 border border-amber-500/50 shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="header-workspace-link hidden sm:inline-flex"
               title={workspaceLabel}
+              aria-label={workspaceLabel}
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-              <span>{isAdmin ? "Cổng Quản Trị" : "Không gian biên tập"}</span>
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{isAdmin ? "Quản trị" : "Biên tập"}</span>
             </a>
           )}
 
@@ -248,7 +281,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <>
               <button
                 type="button"
-                className="header-account aria-[current=page]:ring-2 aria-[current=location]:ring-2 ring-accent ring-offset-2 ring-offset-surface inline-flex min-h-9 max-w-48 items-center gap-2 rounded-full border border-line/60 bg-surface/70 px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent/40 hover:bg-surface-soft transition-all"
+                className="header-account !min-h-0 h-10 max-w-40 shrink-0 whitespace-nowrap aria-[current=page]:ring-2 aria-[current=location]:ring-2 ring-accent ring-offset-2 ring-offset-surface inline-flex items-center gap-2 rounded-full border border-line/60 bg-surface/70 px-2.5 text-xs font-semibold text-ink hover:border-accent/40 hover:bg-surface-soft transition-all"
                 onClick={() => goTo("account")}
                 aria-current={
                   currentScreen === "account" ? "page" :
@@ -260,7 +293,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <ProfileAvatar
                   email={user?.email}
                   name={user?.name}
-                  className="h-6 w-6 border border-line text-[11px]"
+                  className="h-6 w-6 shrink-0 border border-line text-[11px]"
                 />
                 <span className="hidden truncate sm:inline">{user.name}</span>
                 <ChevronDown className="h-3 w-3 text-muted shrink-0" aria-hidden="true" />
@@ -271,7 +304,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 </button>
               )}
             </>
-          ) : currentScreen === "login" ? (
+          ) : currentScreen === "login" || currentScreen === "register" ? (
             <button
               type="button"
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-serif text-xs font-medium text-amber-900/80 dark:text-amber-200/80 hover:text-amber-950 dark:hover:text-amber-100 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-600/25 transition-all cursor-pointer"
@@ -281,13 +314,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               <span>← Về trang chủ</span>
             </button>
           ) : (
-            <button
-              type="button"
-              className="hidden sm:inline-flex items-center gap-1.5 px-4.5 py-1.5 rounded-full font-serif text-xs font-semibold tracking-wide text-[#fffaf3] bg-gradient-to-r from-[#8f202b] via-[#a32734] to-[#781721] hover:from-[#a32734] hover:via-[#b82e3c] hover:to-[#8f202b] border border-amber-300/60 shadow-[0_2px_10px_rgba(143,32,43,0.28)] hover:shadow-[0_4px_16px_rgba(143,32,43,0.42)] transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-              onClick={onLoginClick || (() => onNavigate("login"))}
-            >
-              <span>Đăng nhập</span>
-            </button>
+            <div className="hidden sm:inline-flex items-center gap-2">
+              <button
+                type="button"
+                className="inline-flex min-h-10 items-center justify-center rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                onClick={onLoginClick || (() => onNavigate("login"))}
+              >
+                <span>Đăng nhập</span>
+              </button>
+              <button
+                type="button"
+                className="inline-flex min-h-10 items-center justify-center rounded-full border border-[#781721] bg-gradient-to-b from-[#9c2430] to-[#821a24] px-4.5 text-xs font-semibold tracking-wide text-[#fffaf3] shadow-[0_3px_10px_rgba(130,26,36,0.24)] transition-all hover:brightness-108 hover:-translate-y-px active:translate-y-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                onClick={onRegisterClick || (() => onNavigate("register"))}
+              >
+                <span>Đăng ký</span>
+              </button>
+            </div>
           )}
 
           <button

@@ -16,26 +16,36 @@ interface MembershipAttempt {
 }
 
 function readMembershipAttempt(
-  key: string | null
+  key: string | null,
 ): MembershipAttempt | null {
   if (!key) return null;
 
-  const raw = sessionStorage.getItem(key);
-  if (!raw) return null;
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
 
-  const value = JSON.parse(raw);
+    const value = JSON.parse(raw);
 
-  if (
-    typeof value?.requestId !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      value.requestId
-    ) ||
-    !["monthly", "yearly"].includes(value.term)
-  ) {
-    throw new Error("Thông tin đơn đang lưu không hợp lệ.");
+    if (
+      typeof value?.requestId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        value.requestId,
+      ) ||
+      !["monthly", "yearly"].includes(value.term)
+    ) {
+      sessionStorage.removeItem(key);
+      return null;
+    }
+
+    return value;
+  } catch {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // ignore storage errors
+    }
+    return null;
   }
-
-  return value;
 }
 
 export interface Status {
@@ -59,11 +69,22 @@ export interface Status {
     id: string;
     expires_at: string;
   } | null;
-  benefits: Array<{ name: string; free: string; premium: string; availability: string }>;
+  benefits: Array<{
+    name: string;
+    free: string;
+    premium: string;
+    availability: string;
+  }>;
   aiUsage: {
-    windowHours: number; successfulLimit: number; providerAttemptLimit: number;
-    successfulUsed: number; inProgress: number; successfulRemaining: number; attemptsUsed: number;
-    attemptsRemaining: number; nextUsableAt: string | null;
+    windowHours: number;
+    successfulLimit: number;
+    providerAttemptLimit: number;
+    successfulUsed: number;
+    inProgress: number;
+    successfulRemaining: number;
+    attemptsUsed: number;
+    attemptsRemaining: number;
+    nextUsableAt: string | null;
   };
 }
 
@@ -71,12 +92,14 @@ interface MembershipCheckoutProps {
   email?: string;
   onLogin: (term: MembershipTerm) => void;
   onStatusChange?: (status: Status | null) => void;
+  onOpenHistory?: () => void;
 }
 
 export function MembershipCheckout({
   email,
   onLogin,
   onStatusChange,
+  onOpenHistory,
 }: MembershipCheckoutProps) {
   const [status, setStatus] = useState<Status | null>(null);
   const [term, setTerm] = useState<MembershipTerm>("monthly");
@@ -85,17 +108,13 @@ export function MembershipCheckout({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [pendingOrder, setPendingOrder] = useState(false);
-  const [paymentWindowExpired, setPaymentWindowExpired] =
-    useState(false);
-
-  const [acceptNewOrder, setAcceptNewOrder] =
-    useState(false);
+  const [paymentWindowExpired, setPaymentWindowExpired] = useState(false);
+  const [acceptNewOrder, setAcceptNewOrder] = useState(false);
   const [displayOrderId, setDisplayOrderId] = useState("");
   const [canResumeOrder, setCanResumeOrder] = useState(false);
 
   const orderBlocksCheckout =
-    pendingOrder &&
-    !(paymentWindowExpired && acceptNewOrder);
+    pendingOrder && !(paymentWindowExpired && acceptNewOrder);
 
   const requestVersion = useRef(0);
   const checkoutLock = useRef(false);
@@ -114,24 +133,15 @@ export function MembershipCheckout({
     setPaymentWindowExpired(false);
     setCanResumeOrder(false);
 
-    
-
     try {
-      let nextStatus = await apiRequest<Status>(
-        "/membership/status",
-      );
+      let nextStatus = await apiRequest<Status>("/membership/status");
 
       const params = new URLSearchParams(window.location.search);
-
       const returnedOrderId =
         params.get("orderId") ?? params.get("vnp_TxnRef");
-
       const savedAttempt = readMembershipAttempt(attemptStorageKey);
 
-      if (
-        version === requestVersion.current &&
-        savedAttempt
-      ) {
+      if (version === requestVersion.current && savedAttempt) {
         setTerm(savedAttempt.term);
       }
 
@@ -147,7 +157,7 @@ export function MembershipCheckout({
       const orderId = savedOrderId ?? validReturnedOrderId;
 
       if (version === requestVersion.current) {
-        setDisplayOrderId(email ? orderId ?? "" : "");
+        setDisplayOrderId(email ? (orderId ?? "") : "");
       }
 
       let nextMessage = "";
@@ -170,12 +180,12 @@ export function MembershipCheckout({
             `/payments/sepay/orders/${encodeURIComponent(orderId)}/reconcile`,
             {
               method: "POST",
-            }
+            },
           );
-        } catch (error) {
+        } catch (err) {
           if (
-            error instanceof ApiError &&
-            error.status === 404 &&
+            err instanceof ApiError &&
+            err.status === 404 &&
             savedOrderId !== null &&
             savedOrderId === orderId
           ) {
@@ -185,7 +195,7 @@ export function MembershipCheckout({
               paymentWindowExpired: false,
             };
           } else {
-            throw error;
+            throw err;
           }
         }
 
@@ -194,17 +204,16 @@ export function MembershipCheckout({
         if (
           attemptStorageKey &&
           savedOrderId === orderId &&
-          ["PAID", "FAILED", "CANCELLED"].includes(order.status)
+          ["PAID", "FAILED", "CANCELLED", "EXPIRED", "ABANDONED"].includes(
+            order.status,
+          )
         ) {
           sessionStorage.removeItem(attemptStorageKey);
         }
 
         if (order.status === "PAID") {
           nextMessage = "Thanh toán đã được xác nhận.";
-
-          nextStatus = await apiRequest<Status>(
-            "/membership/status",
-          );
+          nextStatus = await apiRequest<Status>("/membership/status");
         } else if (order.status === "CANCELLED") {
           nextMessage =
             "SePay đã xác nhận đơn bị hủy. Đơn này chưa cấp hội viên. " +
@@ -225,15 +234,11 @@ export function MembershipCheckout({
               nextMessage +=
                 " Bạn có thể xác nhận kiểm tra đơn cũ bên dưới để tạo đơn khác.";
             }
-          } else if (
-            order.reconciliation === "NOT_FOUND_ON_PROVIDER"
-          ) {
+          } else if (order.reconciliation === "NOT_FOUND_ON_PROVIDER") {
             nextMessage =
               "Đơn đã được tạo trên ứng dụng nhưng chưa tìm thấy trên SePay. " +
               "Bạn chưa được cấp hội viên từ đơn này.";
-          } else if (
-            order.reconciliation === "AWAITING_PAYMENT"
-          ) {
+          } else if (order.reconciliation === "AWAITING_PAYMENT") {
             nextMessage = windowExpired
               ? "Đơn đã hết thời hạn mở thanh toán và chưa được xác nhận trả tiền. " +
                 "Hãy kiểm tra giao dịch cũ trước khi tạo đơn khác."
@@ -245,12 +250,16 @@ export function MembershipCheckout({
                 "Nếu đã bị trừ tiền, hãy tiếp tục kiểm tra trạng thái."
               : "Đang chờ xác nhận thanh toán. Hãy kiểm tra lại trước khi tạo đơn khác.";
           }
+        } else if (order.status === "EXPIRED" || order.status === "ABANDONED") {
+          waitingForOrder = false;
+          windowExpired = false;
+          nextMessage =
+            "Phiên chờ thanh toán của đơn cũ đã đóng. Bạn có thể chọn gói và tạo đơn mới. Nếu đã bị trừ tiền từ giao dịch cũ, hãy giữ mã đơn để đối soát.";
         } else if (order.status === "NOT_CREATED") {
           nextMessage =
             "Đơn chưa được tạo. Bạn có thể thử lại bằng cùng mã yêu cầu.";
         } else {
           waitingForOrder = true;
-
           nextMessage =
             "Trạng thái giao dịch chưa được ứng dụng hỗ trợ. Chưa thể tạo đơn mới từ màn hình này.";
         }
@@ -263,17 +272,17 @@ export function MembershipCheckout({
       setCanResumeOrder(
         Boolean(
           waitingForOrder &&
-          !windowExpired &&
-          attempt &&
-          attempt.requestId.replace(/-/g, "").toLowerCase() === orderId
-        )
+            !windowExpired &&
+            attempt &&
+            attempt.requestId.replace(/-/g, "").toLowerCase() === orderId,
+        ),
       );
 
       setStatus(nextStatus);
       setTerm((currentTerm) =>
         nextStatus.plans.some((plan) => plan.term === currentTerm)
           ? currentTerm
-          : nextStatus.plans[0]?.term ?? "monthly",
+          : (nextStatus.plans[0]?.term ?? "monthly"),
       );
       onStatusChange?.(nextStatus);
       setPendingOrder(waitingForOrder);
@@ -284,7 +293,6 @@ export function MembershipCheckout({
 
       setStatus(null);
       onStatusChange?.(null);
-
       setError(
         "Chưa kiểm tra được trạng thái hội viên. Bạn hãy kiểm tra kết nối rồi thử lại.",
       );
@@ -307,8 +315,22 @@ export function MembershipCheckout({
 
     void refresh();
 
+    const onCommerceUpdated = () => {
+      void refresh();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        checkoutLock.current = false;
+        setBusy(false);
+      }
+    };
+    window.addEventListener("tltl:commerce-updated", onCommerceUpdated);
+    window.addEventListener("pageshow", onPageShow);
+
     return () => {
       requestVersion.current += 1;
+      window.removeEventListener("tltl:commerce-updated", onCommerceUpdated);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [email]);
 
@@ -351,15 +373,12 @@ export function MembershipCheckout({
         };
 
         // Lưu trước khi gửi để khôi phục được khi request timeout.
-        sessionStorage.setItem(
-          attemptStorageKey,
-          JSON.stringify(attempt)
-        );
+        sessionStorage.setItem(attemptStorageKey, JSON.stringify(attempt));
       }
 
       if (attempt.term !== term) {
         throw new Error(
-          "Bạn có yêu cầu tạo đơn cho gói khác. Hãy chọn lại gói cũ và kiểm tra trạng thái trước."
+          "Bạn có yêu cầu tạo đơn cho gói khác. Hãy chọn lại gói cũ và kiểm tra trạng thái trước.",
         );
       }
 
@@ -371,7 +390,7 @@ export function MembershipCheckout({
             term: attempt.term,
             requestId: attempt.requestId,
           }),
-        }
+        },
       );
 
       const expectedOrderId = attempt.requestId
@@ -388,77 +407,94 @@ export function MembershipCheckout({
         return;
       }
 
-      submitSePayCheckout(order);
-    } catch (error) {
+      try {
+        submitSePayCheckout(order);
+      } finally {
+        checkoutLock.current = false;
+        setBusy(false);
+      }
+    } catch (err) {
       checkoutLock.current = false;
       setBusy(false);
 
       setError(
         `${
-          error instanceof Error
-            ? error.message
-            : "Chưa mở được thanh toán."
-        } Hãy bấm “Kiểm tra lại trạng thái” trước khi tiếp tục.`
+          err instanceof Error ? err.message : "Chưa mở được thanh toán."
+        } Hãy bấm “Kiểm tra lại trạng thái” trước khi tiếp tục.`,
       );
     }
   };
 
-  const selectedPlan = status?.plans.find(
-    (plan) => plan.term === term
-  );
-
+  const selectedPlan = status?.plans.find((plan) => plan.term === term);
   const formattedPrice = selectedPlan
-    ? new Intl.NumberFormat("vi-VN").format(
-        selectedPlan.price
-      )
+    ? new Intl.NumberFormat("vi-VN").format(selectedPlan.price)
     : "";
 
   return (
     <section
-      className="my-6 rounded-3xl border-2 border-amber-500/35 bg-surface p-5 shadow-xs sm:p-6"
+      className="rounded-3xl border border-line bg-surface p-5 shadow-xs sm:p-6 space-y-4"
       aria-labelledby="membership-checkout-title"
     >
-      <h2
-        id="membership-checkout-title"
-        className="text-xl font-semibold text-ink sm:text-2xl"
-      >
-        Gói Hội viên Tâm An
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Chọn thời hạn phù hợp. Giá và trạng thái thanh toán được cập nhật từ máy chủ.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2
+            id="membership-checkout-title"
+            className="font-display text-xl font-bold text-ink sm:text-2xl"
+          >
+            Gói Hội viên Tâm An
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Chọn thời hạn phù hợp. Giá và trạng thái thanh toán được cập nhật từ
+            máy chủ.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={loading || busy}
+          onClick={() => void refresh()}
+          className="rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors disabled:opacity-50 cursor-pointer !min-h-0 h-9"
+        >
+          {loading ? "Đang kiểm tra…" : "Kiểm tra lại trạng thái"}
+        </button>
+      </div>
 
       {loading && (
-        <p role="status" className="mt-3 text-sm text-muted">
-          Đang kiểm tra trạng thái hội viên…
-        </p>
+        <div
+          role="status"
+          aria-label="Đang kiểm tra trạng thái hội viên"
+          className="space-y-3 animate-pulse"
+        >
+          <div className="h-12 rounded-xl bg-surface-soft" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="h-16 rounded-2xl bg-surface-soft/75" />
+            <div className="h-16 rounded-2xl bg-surface-soft/75" />
+          </div>
+        </div>
       )}
 
       {!loading && status && (
         <>
           {status.paymentEnvironment === "sandbox" && (
-            <p
-              role="status"
-              className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
-            >
-              Môi trường thử nghiệm: giao dịch giả lập, không chuyển
-              tiền thật. Hội viên và vật phẩm được cấp ở đây chỉ dùng
-              để kiểm tra chức năng.
+            <p role="status" className="membership-sandbox-banner">
+              Môi trường thử nghiệm: giao dịch giả lập, không chuyển tiền thật.
+              Hội viên và vật phẩm được cấp ở đây chỉ dùng để kiểm tra chức
+              năng.
             </p>
           )}
 
           {status.subscription && (
-            <p className="mt-3 text-sm text-ink">
+            <p className="rounded-xl border border-success/25 bg-success-soft px-3.5 py-2.5 text-sm font-medium text-success">
               Hội viên đang hoạt động đến{" "}
-              {new Date(
-                status.subscription.expires_at,
-              ).toLocaleDateString("vi-VN")}
+              {new Date(status.subscription.expires_at).toLocaleDateString(
+                "vi-VN",
+              )}
               .
             </p>
           )}
 
           {!status.checkoutAvailable && (
-            <p className="mt-3 text-sm text-muted">
+            <p className="rounded-xl border border-line bg-surface-soft px-3.5 py-2.5 text-sm text-muted">
               {status.salesEnabled
                 ? "Đăng ký và gia hạn đang tạm thời không khả dụng."
                 : "Gói hội viên chưa mở bán. Bạn vẫn có thể sử dụng các tính năng miễn phí hiện có."}
@@ -468,51 +504,65 @@ export function MembershipCheckout({
           {status.plans.length > 0 && (
             <>
               <fieldset
-                disabled={busy || loading || orderBlocksCheckout || !status.checkoutAvailable}
-                className="mt-4 flex flex-wrap gap-3"
+                disabled={
+                  busy ||
+                  loading ||
+                  orderBlocksCheckout ||
+                  !status.checkoutAvailable
+                }
+                className="grid gap-3 sm:grid-cols-2"
               >
-                <legend className="mb-2 text-sm font-semibold text-ink">
+                <legend className="mb-2 text-sm font-semibold text-ink col-span-full">
                   Chọn thời hạn
                 </legend>
 
                 {status.plans.map((plan) => {
                   const isYearly = plan.term === "yearly";
-                  const originalPrice = isYearly ? (plan.originalPrice || 588000) : undefined;
-                  const discountAmount = originalPrice ? originalPrice - plan.price : 0;
+                  const originalPrice = isYearly
+                    ? plan.originalPrice || 588000
+                    : undefined;
+                  const discountAmount = originalPrice
+                    ? originalPrice - plan.price
+                    : 0;
                   const isSelected = term === plan.term;
 
                   return (
                     <label
                       key={plan.term}
-                      className={`flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-2xl border p-3.5 sm:px-4 sm:py-3.5 text-sm transition-all ${
-                        isSelected
-                          ? "border-amber-600/70 bg-amber-500/10 shadow-xs ring-1 ring-amber-500/30 font-medium"
-                          : "border-line bg-surface hover:bg-surface-soft text-ink"
-                      }`}
+                      className={`membership-plan-card ${isSelected ? "membership-plan-card--selected" : ""}`}
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <input
                           type="radio"
                           name="membership-term"
                           checked={isSelected}
                           onChange={() => setTerm(plan.term)}
-                          className="accent-amber-600 h-4 w-4 shrink-0"
+                          className="accent-accent h-4 w-4 shrink-0"
                         />
-                        <span className="font-semibold text-ink">{plan.name}</span>
+                        <span className="font-semibold text-sm text-ink">
+                          {plan.name}
+                        </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-right">
+                      <div className="flex flex-wrap items-center justify-end gap-2 text-right">
                         {originalPrice && (
-                          <span className="line-through text-stone-400 dark:text-stone-500 text-xs sm:text-sm">
-                            {new Intl.NumberFormat("vi-VN").format(originalPrice)}đ
+                          <span className="line-through text-muted text-xs tabular-nums">
+                            {new Intl.NumberFormat("vi-VN").format(
+                              originalPrice,
+                            )}
+                            đ
                           </span>
                         )}
-                        <span className="font-bold text-accent text-sm sm:text-base">
+                        <span className="font-bold text-accent text-sm sm:text-base tabular-nums">
                           {new Intl.NumberFormat("vi-VN").format(plan.price)}đ
                         </span>
                         {isYearly && discountAmount > 0 && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                            Tiết kiệm {new Intl.NumberFormat("vi-VN").format(discountAmount)}đ
+                          <span className="membership-badge membership-badge--gold text-[11px]">
+                            Tiết kiệm{" "}
+                            {new Intl.NumberFormat("vi-VN").format(
+                              discountAmount,
+                            )}
+                            đ
                           </span>
                         )}
                       </div>
@@ -521,44 +571,64 @@ export function MembershipCheckout({
                 })}
               </fieldset>
 
-              <div className="mt-4 p-3.5 rounded-2xl bg-amber-500/5 border border-amber-500/20 text-sm">
-                <div className="flex items-baseline gap-2 flex-wrap mb-1.5">
-                  <span className="font-semibold text-ink">
-                    Chi phí:
-                  </span>
-                  {term === "yearly" && (
-                    <span className="line-through text-stone-400 dark:text-stone-500 text-sm">
-                      588.000đ
-                    </span>
-                  )}
-                  <span className="font-bold text-accent text-base">
-                    {formattedPrice}đ/{term === "yearly" ? "1 năm (12 tháng)" : "tháng"}
-                  </span>
-                  {term === "yearly" && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                      Ưu đãi khuyến mãi · Tiết kiệm 89.000đ
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-muted leading-relaxed">
-                  Gia hạn thủ công, không tự động trừ tiền. Cả hai gói đều có quyền diễn giải AI theo năm và đọc bài trong thư viện hội viên. Gói 1 năm được tặng kèm một lượt đèn hoa đăng trang trí và quyền sở hữu bình sen ngọc.
-                </p>
-              </div>
+              {(() => {
+                const monthlyPlan = status.plans.find(
+                  (p) => p.term === "monthly",
+                );
+                const yearlyPlan = status.plans.find(
+                  (p) => p.term === "yearly",
+                );
+                const baselineYearlyPrice = monthlyPlan
+                  ? monthlyPlan.price * 12
+                  : 0;
+                const savings =
+                  term === "yearly" &&
+                  yearlyPlan &&
+                  baselineYearlyPrice > yearlyPlan.price
+                    ? baselineYearlyPrice - yearlyPlan.price
+                    : 0;
+                return (
+                  <div className="rounded-2xl border border-gold/25 bg-surface-soft/55 p-4 text-sm space-y-1.5">
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <span className="font-semibold text-ink">Chi phí:</span>
+                      {savings > 0 && (
+                        <span className="line-through text-muted text-sm tabular-nums">
+                          {baselineYearlyPrice.toLocaleString("vi-VN")}đ
+                        </span>
+                      )}
+                      <span className="font-bold text-accent text-base tabular-nums">
+                        {formattedPrice}đ/
+                        {term === "yearly" ? "1 năm (12 tháng)" : "tháng"}
+                      </span>
+                      {savings > 0 && (
+                        <span className="membership-badge membership-badge--gold text-xs">
+                          Tiết kiệm {savings.toLocaleString("vi-VN")}đ
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted leading-relaxed">
+                      Gia hạn thủ công, không tự động trừ tiền. Cả hai gói đều
+                      có quyền diễn giải AI theo năm và đọc bài trong thư viện
+                      hội viên. Gói 1 năm được tặng kèm một lượt đèn hoa đăng
+                      trang trí và quyền sở hữu bình sen ngọc.
+                    </p>
+                  </div>
+                );
+              })()}
 
               {status.checkoutAvailable && (
-                <>
-                  <p className="mt-2 text-sm text-muted">
+                <div className="space-y-3">
+                  <p className="text-xs sm:text-sm text-muted leading-relaxed">
                     Giới hạn AI: tối đa{" "}
-                    {status.aiLimits.successfulReadingsPer24Hours} bản
-                    diễn giải trong 24 giờ; tối đa{" "}
-                    {status.aiLimits.providerAttemptsPer24Hours} lượt gọi
-                    dịch vụ trong 24 giờ, gồm cả lượt thất bại.
-                    Diễn giải dùng để tự suy ngẫm, không tính lá số hoặc
-                    dự báo chắc chắn tương lai.
+                    {status.aiLimits.successfulReadingsPer24Hours} bản diễn giải
+                    trong 24 giờ; tối đa{" "}
+                    {status.aiLimits.providerAttemptsPer24Hours} lượt gọi dịch
+                    vụ trong 24 giờ, gồm cả lượt thất bại. Diễn giải dùng để tự
+                    suy ngẫm, không tính lá số hoặc dự báo chắc chắn tương lai.
                   </p>
 
                   {pendingOrder && paymentWindowExpired && (
-                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-line p-4">
+                    <label className="flex items-start gap-3 rounded-xl border border-line bg-surface-soft/50 p-4 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={acceptNewOrder}
@@ -568,21 +638,22 @@ export function MembershipCheckout({
                         }
                         className="mt-1 h-4 w-4 shrink-0 accent-accent"
                       />
-
                       <span className="text-sm leading-relaxed text-muted">
-                        Tôi đã kiểm tra giao dịch cũ và muốn tạo đơn khác.
-                        Tôi hiểu đơn cũ vẫn có thể được xác nhận muộn;
-                        nếu cả hai đơn thanh toán thành công, cả hai sẽ
-                        được tính vào thời hạn hội viên.
+                        Tôi đã kiểm tra giao dịch cũ và muốn tạo đơn khác. Tôi
+                        hiểu đơn cũ vẫn có thể được xác nhận muộn; nếu cả hai
+                        đơn thanh toán thành công, cả hai sẽ được tính vào thời
+                        hạn hội viên.
                       </span>
                     </label>
                   )}
 
                   <button
                     type="button"
-                    disabled={busy || (orderBlocksCheckout && !canResumeOrder)}
+                    disabled={
+                      busy || (orderBlocksCheckout && !canResumeOrder)
+                    }
                     onClick={() => void checkout()}
-                    className="mt-4 min-h-11 rounded-xl bg-accent px-5 py-3 font-semibold text-white disabled:opacity-50"
+                    className="min-h-11 rounded-xl bg-action px-5 py-2.5 text-sm font-semibold text-on-action hover:bg-action-hover disabled:opacity-50 cursor-pointer shadow-sm transition-colors"
                   >
                     {busy
                       ? "Đang mở thanh toán…"
@@ -596,7 +667,7 @@ export function MembershipCheckout({
                               ? "Gia hạn qua SePay"
                               : "Đăng ký qua SePay"}
                   </button>
-                </>
+                </div>
               )}
             </>
           )}
@@ -604,38 +675,45 @@ export function MembershipCheckout({
       )}
 
       {email && displayOrderId && (
-        <div className="mt-3 rounded-xl border border-line p-3">
-          <p className="break-all text-xs text-muted">
-            Mã đơn: {displayOrderId}
-          </p>
-
-          <p className="mt-2 text-xs text-muted">
-            Khi cần hỗ trợ, hãy cung cấp mã đơn và thời điểm
-            giao dịch. Không cung cấp mật khẩu hoặc mã OTP ngân hàng.
+        <div className="rounded-xl border border-line bg-surface-soft/50 p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="break-all text-xs font-medium text-ink">
+              Mã đơn: {displayOrderId}
+            </p>
+            {onOpenHistory && (
+              <button
+                type="button"
+                onClick={onOpenHistory}
+                className="text-xs font-semibold text-accent hover:underline cursor-pointer !min-h-0"
+              >
+                Xem lịch sử đơn thanh toán →
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-muted">
+            Khi cần hỗ trợ, hãy cung cấp mã đơn và thời điểm giao dịch. Không
+            cung cấp mật khẩu hoặc mã OTP ngân hàng.
           </p>
         </div>
       )}
 
       {message && (
-        <p role="status" className="mt-3 text-sm text-muted">
+        <p
+          role="status"
+          className="rounded-xl border border-line bg-surface-soft/60 px-3.5 py-2.5 text-sm text-ink"
+        >
           {message}
         </p>
       )}
 
       {error && (
-        <p role="alert" className="mt-3 text-sm text-danger">
+        <p
+          role="alert"
+          className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+        >
           {error}
         </p>
       )}
-
-      <button
-        type="button"
-        disabled={loading || busy}
-        onClick={() => void refresh()}
-        className="mt-4 rounded-xl border border-line px-4 py-3 text-sm disabled:opacity-50"
-      >
-        {loading ? "Đang kiểm tra…" : "Kiểm tra lại trạng thái"}
-      </button>
     </section>
   );
 }

@@ -1,581 +1,298 @@
 /* ==========================================================================
-   TIN LẮM TÂM LINH — XIN XĂM SCREEN & TRADITIONAL XAM 10/10 STYLES
-   Ống Xăm Cổ Phong, Bức Trướng Thẻ Tre & Xăm Truyền Thống Quan Âm / Quan Thánh
+   TIN LẮM TÂM LINH — XIN XĂM VĂN HÓA (ĐỒNG BỘ DESIGN SYSTEM MÀN 1–5)
    ========================================================================== */
 
-/* 1. DẤU TRIỆN SON "XĂM" (籤) & TIÊU ĐỀ */
-.xinxam-seal-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #8b1e28 0%, #68131b 100%);
-  border: 1.5px solid rgba(245, 195, 110, 0.7);
-  box-shadow: 0 3px 10px rgba(139, 30, 40, 0.32);
-  color: #fde8c4;
-  font-family: "Noto Serif", Georgia, serif;
-  font-weight: 700;
-  font-size: 16px;
-  line-height: 1;
-  margin-right: 12px;
-  vertical-align: middle;
-  user-select: none;
-}
-
-/* Triệt tiêu hoàn toàn viền focus outline đỏ bao quanh tiêu đề */
-h1.xinxam-page-title,
-.xinxam-page-title,
 .xinxam-page-title:focus,
-.xinxam-page-title:focus-visible,
-.xinxam-page-title:active {
-  outline: none !important;
-  box-shadow: none !important;
-  border: none !important;
+.xinxam-page-title:focus-visible {
+  outline: none;
 }
 
-/* 2. THANH TIẾN TRÌNH CỔ PHONG (STEP BAR) */
-.xinxam-step-indicator {
+/* 1. THANH TIẾN TRÌNH 3 BƯỚC */
+.xinxam-step-track {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.xinxam-step-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 14px;
-  border-radius: 9999px;
-  border: 1px solid rgba(185, 145, 95, 0.4);
-  background: rgba(255, 252, 247, 0.75);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  font-size: 12px;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.28rem 0.72rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ui-muted);
+}
+
+.xinxam-step-pill--active {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+  color: var(--ui-accent);
   font-weight: 600;
-  color: #7b593f;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
-.xinxam-step-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #8b1e28;
-  box-shadow: 0 0 6px rgba(139, 30, 40, 0.4);
+.xinxam-step-pill--done {
+  border-color: color-mix(in srgb, #10b981 36%, var(--ui-line));
+  background: color-mix(in srgb, #10b981 9%, var(--ui-surface));
+  color: #047857;
 }
 
-/* 3. THẺ CHỌN VÙNG MIỀN & CHỦ ĐỀ (STEP 1) */
-.xinxam-region-card {
+/* 2. KHUNG FORM & TEXTAREA */
+.xinxam-panel {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 32%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+  padding: clamp(1.15rem, 2.6vw, 1.65rem);
+}
+
+.xinxam-textarea {
+  width: 100%;
+  resize: vertical;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 38%, var(--ui-surface));
+  padding: 0.875rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.xinxam-textarea::placeholder {
+  color: color-mix(in srgb, var(--ui-muted) 75%, transparent);
+}
+
+.xinxam-textarea:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  background: var(--ui-surface);
+}
+
+/* 3. THẺ CHỌN CHỦ ĐỀ, SKELETON & BÁO LỖI BE */
+.xinxam-topic-card {
   position: relative;
-  overflow: hidden;
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  border: 1.5px solid rgba(215, 185, 150, 0.45);
-  background: rgba(255, 252, 247, 0.85);
+  min-width: 0;
   cursor: pointer;
-  transition: all 220ms ease;
-  user-select: none;
-}
-
-.xinxam-region-card:hover {
-  background: #ffffff;
-  border-color: rgba(185, 135, 75, 0.75);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(60, 30, 15, 0.06);
-}
-
-.xinxam-region-card--active {
-  background: linear-gradient(145deg, rgba(255, 250, 245, 0.98) 0%, rgba(253, 242, 235, 0.95) 100%);
-  border-color: #8b1e28;
-  box-shadow: 0 4px 16px rgba(139, 30, 40, 0.12);
-  transform: translateY(-1px);
-}
-
-.xinxam-topic-pill {
-  display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 10px 18px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(215, 185, 150, 0.45);
-  background: rgba(255, 252, 247, 0.8);
-  color: #4a382c;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 200ms ease;
-  user-select: none;
+  gap: 0.5rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1rem 0.65rem;
+  text-align: center;
+  color: var(--ui-ink);
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
-.xinxam-topic-pill:hover {
-  background: #ffffff;
-  border-color: rgba(185, 135, 75, 0.7);
-  color: #8b1e28;
-  transform: translateY(-1px);
+.xinxam-topic-card:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
 }
 
-.xinxam-topic-pill--active {
-  background: linear-gradient(135deg, #8b1e28 0%, #71151f 100%);
-  border-color: #dfbd7d;
-  color: #fff6ed;
-  font-weight: 600;
-  box-shadow: 0 3px 12px rgba(139, 30, 40, 0.25);
-  transform: translateY(-1px);
+.xinxam-topic-card:has(input:focus-visible) {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
 }
 
-/* 4. SÂN KHẤU LẮC ỐNG XĂM THIÊNG LIÊNG (STEP 2) */
+.xinxam-topic-card--active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  color: var(--ui-accent);
+  box-shadow: 0 8px 20px -14px rgba(143, 32, 43, 0.25);
+}
+
+.xinxam-topic-icon {
+  display: inline-flex;
+  height: 2.5rem;
+  width: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ui-surface-soft);
+  color: var(--ui-muted);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.xinxam-topic-card--active .xinxam-topic-icon {
+  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-surface));
+  color: var(--ui-accent);
+}
+
+.xinxam-topic-skeleton {
+  height: 5.75rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface)) 0%,
+    color-mix(in srgb, var(--ui-surface-soft) 95%, var(--ui-surface)) 50%,
+    color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface)) 100%
+  );
+  background-size: 200% 100%;
+  animation: xinxamShimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes xinxamShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.xinxam-error-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 32%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-surface));
+  padding: 1rem 1.15rem;
+}
+
+/* 4. THẺ ĐỒNG HÀNH CỘT PHẢI (BƯỚC 1) */
+.xinxam-companion-card {
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+}
+
 .xinxam-tube-stage {
   position: relative;
-  isolation: isolate;
-  border-radius: 24px;
-  border: 1px solid rgba(215, 185, 140, 0.55);
-  background: radial-gradient(
-    ellipse at 50% 30%,
-    rgba(255, 252, 246, 0.98) 0%,
-    rgba(250, 243, 230, 0.92) 100%
-  );
-  box-shadow:
-    0 8px 32px rgba(45, 25, 15, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  padding: clamp(2rem, 5vw, 3.5rem);
-  text-align: center;
-  overflow: hidden;
-}
-
-.xinxam-tube-stage-rim {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(215, 175, 75, 0.4) 15%,
-    rgba(235, 195, 105, 1) 50%,
-    rgba(215, 175, 75, 0.4) 85%,
-    transparent 100%
-  );
-  box-shadow: 0 1px 8px rgba(212, 175, 55, 0.45);
-}
-
-/* Hoạt ảnh lắc ống xăm */
-.xinxam-tube-shaking {
-  animation: tubeRattle 0.35s ease-in-out infinite alternate;
-}
-
-@keyframes tubeRattle {
-  0% { transform: rotate(-3deg) translateY(-2px); }
-  50% { transform: rotate(0deg) translateY(3px); }
-  100% { transform: rotate(3deg) translateY(-2px); }
-}
-
-/* Nút Lắc ống xăm đỏ trầm son ánh kim */
-.xinxam-draw-btn {
-  position: relative;
-  display: inline-flex;
+  display: flex;
+  min-height: 225px;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 32px;
+  gap: 0.75rem;
   overflow: hidden;
-  border-radius: 14px;
-  border: 1px solid rgba(135, 28, 20, 0.95);
   background:
-    radial-gradient(120% 140% at 50% 0%, rgba(255, 140, 110, 0.25), transparent 55%),
-    linear-gradient(180deg, #b3342a 0%, #9a2219 55%, #841812 100%);
-  box-shadow:
-    0 4px 18px rgba(130, 30, 20, 0.35),
-    inset 0 1px 0 rgba(255, 215, 180, 0.35);
-  color: #fff6ed;
-  font-family: var(--font-display, "Fraunces", serif);
-  font-size: 16.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: all 220ms ease;
+    radial-gradient(circle at 50% 42%, rgba(217, 165, 71, 0.22) 0%, rgba(143, 32, 43, 0.08) 44%, rgba(24, 16, 12, 0.04) 100%),
+    linear-gradient(180deg, #f8f1e6 0%, #ede2d0 100%);
+  padding: 1.25rem 1rem 1rem;
 }
 
-.xinxam-draw-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
-  box-shadow: 0 6px 24px rgba(130, 30, 20, 0.45);
-  transform: translateY(-2px);
+.xinxam-tube-stage svg {
+  height: 185px;
+  width: auto;
 }
 
-.xinxam-draw-btn:disabled {
-  opacity: 0.85;
-  cursor: wait;
-}
-
-.xinxam-btn-sheen {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-  pointer-events: none;
-  transform: translateX(-110%);
-  transition: transform 700ms ease;
-}
-
-.xinxam-draw-btn:hover .xinxam-btn-sheen {
-  transform: translateX(110%);
-}
-
-/* 5. BỨC TRƯỚNG THẺ XĂM KẾT QUẢ (STEP 3) */
-.xinxam-result-scroll {
-  position: relative;
-  isolation: isolate;
-  border-radius: 22px;
-  border: 1px solid rgba(215, 185, 140, 0.55);
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(255, 252, 246, 0.98) 0%,
-    rgba(250, 243, 230, 0.94) 100%
-  );
-  box-shadow:
-    0 8px 32px rgba(45, 25, 15, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  padding: clamp(1.75rem, 4vw, 2.75rem);
-  overflow: hidden;
-}
-
-.xinxam-scroll-golden-rim {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(215, 175, 75, 0.4) 15%,
-    rgba(235, 195, 105, 1) 50%,
-    rgba(215, 175, 75, 0.4) 85%,
-    transparent 100%
-  );
-  box-shadow: 0 1px 8px rgba(212, 175, 55, 0.45);
-}
-
-.xinxam-scroll-corner {
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  color: rgba(195, 155, 110, 0.35);
-  pointer-events: none;
-  transition: color 220ms ease;
-}
-
-.xinxam-result-scroll:hover .xinxam-scroll-corner {
-  color: rgba(185, 125, 55, 0.75);
-}
-
-.xinxam-scroll-corner--tl { top: 8px; left: 8px; }
-.xinxam-scroll-corner--br { bottom: 8px; right: 8px; transform: rotate(180deg); }
-
-/* Câu thơ thẻ xăm chữ lớn */
-.xinxam-poem-lines {
-  font-family: "Cormorant Garamond", "Noto Serif", Georgia, serif;
-  font-size: clamp(1.5rem, 2.4vw, 2.1rem);
-  font-weight: 600;
-  color: #24140b;
-  line-height: 1.5;
-  margin: 1.25rem 0 1rem;
-  text-wrap: balance;
-  position: relative;
-}
-
-.xinxam-poem-lines::before {
-  content: "“";
-  font-family: Georgia, serif;
-  color: rgba(139, 30, 40, 0.22);
-  font-size: 3.2rem;
-  line-height: 0;
-  position: absolute;
-  left: -1.6rem;
-  top: 1.2rem;
-}
-
-/* 6. BỘ XĂM TRUYỀN THỐNG QUAN ÂM / QUAN THÁNH (TRADITIONAL XAM STYLES) */
-.traditional-xam-panel {
-  border-radius: 20px;
-  border: 1.5px solid rgba(215, 175, 110, 0.55);
-  background: linear-gradient(
-    145deg,
-    rgba(255, 252, 246, 0.98) 0%,
-    rgba(252, 244, 230, 0.92) 100%
-  );
-  box-shadow: 0 6px 26px rgba(45, 25, 15, 0.06);
-  padding: clamp(1.5rem, 4vw, 2.25rem);
-  overflow: hidden;
-  position: relative;
-}
-
-.traditional-collection-pill {
-  display: flex;
+.xinxam-tube-caption {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 18px;
-  border-radius: 14px;
-  border: 1.5px solid rgba(215, 185, 150, 0.45);
-  background: rgba(255, 252, 247, 0.85);
-  cursor: pointer;
-  transition: all 220ms ease;
-  user-select: none;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 35%, var(--ui-line));
+  background: rgba(255, 251, 245, 0.86);
+  backdrop-filter: blur(6px);
+  padding: 0.24rem 0.72rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #4a3525;
+  white-space: nowrap;
 }
 
-.traditional-collection-pill:hover {
-  background: #ffffff;
-  border-color: rgba(185, 135, 75, 0.8);
-  transform: translateY(-1px);
-}
-
-.traditional-collection-pill--active {
-  background: linear-gradient(135deg, #8b1e28 0%, #71151f 100%);
-  border-color: #dfbd7d;
-  color: #fff6ed;
-  box-shadow: 0 4px 16px rgba(139, 30, 40, 0.25);
-}
-
-.traditional-stick-card {
-  position: relative;
+/* 5. NGUYÊN TẮC BƯỚC 2 & THẺ KẾT QUẢ BƯỚC 3 */
+.xinxam-principle-card {
   border-radius: 18px;
-  border: 1px solid rgba(215, 185, 140, 0.55);
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(255, 253, 248, 0.98) 0%,
-    rgba(252, 245, 235, 0.94) 100%
-  );
-  box-shadow: 0 6px 22px rgba(45, 25, 15, 0.05);
-  padding: clamp(1.5rem, 3.5vw, 2rem);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1.15rem 1.25rem;
+  text-align: left;
 }
 
-/* Khối chữ Hán nguyên văn phồn thể */
-.traditional-chinese-block {
-  font-family: "Noto Serif TC", "KaiTi", "SongTi", serif;
-  font-size: clamp(1.3rem, 2vw, 1.65rem);
-  line-height: 1.65;
-  color: #8b1e28;
-  letter-spacing: 0.12em;
-  padding: 14px 18px;
-  border-radius: 12px;
-  border: 1px solid rgba(139, 30, 40, 0.2);
-  background: rgba(139, 30, 40, 0.04);
+.xinxam-sacred-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 44%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 14px 36px -20px rgba(32, 18, 11, 0.24);
+  padding: clamp(1.25rem, 2.8vw, 1.85rem);
   text-align: center;
 }
 
-/* ==========================================================================
-   DARK MODE ADAPTATIONS
-   ========================================================================== */
-.dark .xinxam-step-indicator {
-  background: rgba(45, 36, 38, 0.85);
-  border-color: rgba(95, 65, 70, 0.7);
-  color: #dfbd7d;
+.xinxam-ai-invite-card {
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-surface));
+  padding: 1.25rem;
 }
 
-.dark .xinxam-region-card {
-  background: rgba(33, 27, 29, 0.92);
-  border-color: rgba(95, 65, 70, 0.55);
+.xinxam-keo-bridge {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 26%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-surface));
+  padding: 0.9rem 1rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease;
 }
 
-.dark .xinxam-region-card:hover {
-  background: rgba(45, 36, 38, 0.96);
-  border-color: rgba(223, 189, 125, 0.6);
+.xinxam-keo-bridge:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
 }
 
-.dark .xinxam-region-card--active {
-  background: linear-gradient(145deg, rgba(55, 35, 40, 0.98) 0%, rgba(42, 26, 30, 0.95) 100%);
-  border-color: #f18a83;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+/* 6. ĐỒNG BỘ DARK MODE */
+.dark .xinxam-step-pill--done {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.38);
+  background: rgba(6, 78, 59, 0.28);
 }
 
-.dark .xinxam-topic-pill {
-  background: rgba(33, 27, 29, 0.85);
-  border-color: rgba(95, 65, 70, 0.55);
-  color: var(--ui-ink);
+.dark .xinxam-panel,
+.dark .xinxam-companion-card,
+.dark .xinxam-principle-card,
+.dark .xinxam-sacred-card {
+  border-color: rgba(140, 108, 92, 0.45);
 }
 
-.dark .xinxam-topic-pill:hover {
-  background: rgba(45, 36, 38, 0.95);
-  border-color: rgba(223, 189, 125, 0.6);
-  color: #dfbd7d;
+.dark .xinxam-topic-card--active {
+  border-color: rgba(235, 194, 118, 0.68);
+  background: rgba(143, 32, 43, 0.32);
+  color: #fde68a;
 }
 
-.dark .xinxam-topic-pill--active {
-  background: linear-gradient(135deg, #ad3545 0%, #881e28 100%);
-  border-color: #dfbd7d;
-  color: #fffaf5;
-  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+.dark .xinxam-topic-card--active .xinxam-topic-icon {
+  background: rgba(235, 194, 118, 0.16);
+  color: #fde68a;
 }
 
 .dark .xinxam-tube-stage {
-  background: radial-gradient(
-    ellipse at 50% 30%,
-    rgba(38, 29, 32, 0.98) 0%,
-    rgba(28, 22, 24, 0.92) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(217, 165, 71, 0.24) 0%, rgba(143, 32, 43, 0.16) 46%, rgba(16, 12, 10, 0.85) 100%),
+    linear-gradient(180deg, #211813 0%, #150f0c 100%);
 }
 
-.dark .xinxam-result-scroll {
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(38, 29, 32, 0.98) 0%,
-    rgba(28, 22, 24, 0.94) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+.dark .xinxam-tube-caption {
+  background: rgba(18, 12, 8, 0.72);
+  border-color: rgba(235, 194, 118, 0.32);
+  color: #fde68a;
 }
 
-.dark .xinxam-scroll-corner {
-  color: rgba(223, 189, 125, 0.35);
-}
-
-.dark .xinxam-result-scroll:hover .xinxam-scroll-corner {
-  color: rgba(223, 189, 125, 0.8);
-}
-
-.dark .xinxam-poem-lines {
-  color: #f7f0e9;
-}
-
-.dark .xinxam-poem-lines::before {
-  color: rgba(241, 138, 131, 0.35);
-}
-
-.dark .traditional-xam-panel {
-  background: linear-gradient(
-    145deg,
-    rgba(38, 29, 32, 0.98) 0%,
-    rgba(28, 22, 24, 0.92) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.4);
-}
-
-.dark .traditional-collection-pill {
-  background: rgba(33, 27, 29, 0.85);
-  border-color: rgba(95, 65, 70, 0.55);
-  color: var(--ui-ink);
-}
-
-.dark .traditional-collection-pill:hover {
-  background: rgba(45, 36, 38, 0.95);
-  border-color: rgba(223, 189, 125, 0.6);
-}
-
-.dark .traditional-collection-pill--active {
-  background: linear-gradient(135deg, #ad3545 0%, #881e28 100%);
-  border-color: #dfbd7d;
-  color: #fffaf5;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
-}
-
-.dark .traditional-stick-card {
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(38, 29, 32, 0.98) 0%,
-    rgba(28, 22, 24, 0.94) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4);
-}
-
-.dark .traditional-chinese-block {
-  color: #f18a83;
-  background: rgba(241, 138, 131, 0.08);
-  border-color: rgba(241, 138, 131, 0.25);
-}
-
-/* ==========================================================================
-   SACRED SLIP & ZEN MODE ENHANCEMENTS (UI/UX PRO MAX)
-   ========================================================================== */
-.xinxam-sacred-card {
-  position: relative;
-  isolation: isolate;
-  border-radius: 24px;
-  border: 1.5px solid rgba(212, 175, 55, 0.4);
-  background: radial-gradient(
-    ellipse at 50% 10%,
-    rgba(255, 253, 248, 0.99) 0%,
-    rgba(250, 244, 232, 0.96) 60%,
-    rgba(244, 235, 218, 0.92) 100%
-  );
-  box-shadow:
-    0 16px 48px -12px rgba(60, 25, 15, 0.12),
-    0 2px 10px rgba(60, 25, 15, 0.04),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.8),
-    inset 0 1px 0 rgba(255, 255, 255, 1);
-  transition: transform 300ms ease, box-shadow 300ms ease;
-}
-
-.xinxam-sacred-card:hover {
-  box-shadow:
-    0 20px 56px -12px rgba(60, 25, 15, 0.16),
-    0 4px 16px rgba(60, 25, 15, 0.06),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.9);
-}
-
-.dark .xinxam-sacred-card {
-  border-color: rgba(212, 175, 55, 0.35);
-  background: radial-gradient(
-    ellipse at 50% 10%,
-    rgba(40, 29, 33, 0.99) 0%,
-    rgba(32, 23, 26, 0.96) 60%,
-    rgba(24, 17, 19, 0.94) 100%
-  );
-  box-shadow:
-    0 16px 48px -12px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.dark .xinxam-sacred-card:hover {
-  box-shadow:
-    0 20px 56px -12px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
-.xinxam-zen-container {
-  max-width: 960px;
-  margin-inline: auto;
-  padding-block: 1rem;
-}
-
-/* ========================================================
-   ANIMATION LẮC ỐNG XĂM VIBRANT & SỐNG ĐỘNG (BƯỚC 2)
-   Lắc tức thì, không xung đột transition transform
-   ======================================================== */
-@keyframes xamVibrantRattle {
-  0% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
+@media (prefers-reduced-motion: reduce) {
+  .xinxam-topic-skeleton {
+    animation: none;
   }
-  15% {
-    transform: translate3d(-5px, -22px, 0) rotate(-3.5deg);
-  }
-  30% {
-    transform: translate3d(6px, 14px, 0) rotate(3deg);
-  }
-  45% {
-    transform: translate3d(-7px, -26px, 0) rotate(-4deg);
-  }
-  60% {
-    transform: translate3d(7px, 12px, 0) rotate(3.5deg);
-  }
-  75% {
-    transform: translate3d(-4px, -18px, 0) rotate(-2deg);
-  }
-  90% {
-    transform: translate3d(4px, 8px, 0) rotate(1.5deg);
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-}
 
-.anim-xam-up-down {
-  animation: xamVibrantRattle 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite !important;
-  transform-origin: bottom center !important;
-  will-change: transform !important;
-  transition: none !important;
+  .xinxam-textarea,
+  .xinxam-topic-card,
+  .xinxam-topic-icon,
+  .xinxam-keo-bridge {
+    transition: none;
+  }
 }

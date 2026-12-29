@@ -22,6 +22,7 @@ import {
   Grid,
   Layers,
   LayoutGrid,
+  Lightbulb,
   List,
   Moon,
   Plus,
@@ -35,6 +36,7 @@ import {
   Sparkle,
   Sparkles,
   Sun,
+  Target,
   User,
   X,
 } from "lucide-react";
@@ -46,6 +48,13 @@ import { toast } from "../components/ui/Toast";
 import { UnverifiedImage } from "../components/UnverifiedImage";
 import { WithdrawModal } from "./WithdrawModal";
 import { useTheme } from "../hooks/useTheme";
+import {
+  formatEmptyCreateLabel,
+  formatSignalDraftCardSummary,
+  formatSignalResultRange,
+  getSignalHeatmapTier,
+  sumSignalStatusCounts,
+} from "./signalAdminHelpers";
 
 type EditorialStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "PUBLISHED" | "HIDDEN" | "REVOKED";
 type SourceRecord = { id?: string; title: string; authorOrOrganization?: string; url: string; bibliographicReference?: string; locator: string; accessedOn?: string };
@@ -245,11 +254,12 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
   const [reviewNote, setReviewNote] = useState("");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [showWithdrawOwn, setShowWithdrawOwn] = useState(false);
+  const [withdrawTarget, setWithdrawTarget] = useState<SignalRow | null>(null);
   const [pendingAdminTransition, setPendingAdminTransition] = useState<"hide" | "revoke" | null>(null);
   const [coverageExpanded, setCoverageExpanded] = useState(true);
   const request = useRef(0);
   const detailRequest = useRef(0);
+  const listAnchorRef = useRef<HTMLDivElement>(null);
 
   const loadPage = useCallback(async (requestedPage = page): Promise<boolean> => {
     const current = ++request.current;
@@ -481,6 +491,14 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (pendingAdminTransition && !saving) {
+          setPendingAdminTransition(null);
+          return;
+        }
+        if (withdrawTarget && !saving) {
+          setWithdrawTarget(null);
+          return;
+        }
         if (editing && !saving) {
           if (showDiscardConfirm) resumeEditing();
           else closeEditor();
@@ -490,7 +508,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [editing, selected, saving, showDiscardConfirm, resumeEditing, closeEditor, closeDetail]);
+  }, [pendingAdminTransition, withdrawTarget, editing, selected, saving, showDiscardConfirm, resumeEditing, closeEditor, closeDetail]);
 
   function setFormField<K extends keyof DraftForm>(key: K, value: DraftForm[K]) {
     setEditing((current) => current ? { ...current, form: { ...current.form, [key]: value } } : current);
@@ -670,30 +688,32 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
       return;
     }
     setError("");
-    setSelected(target);
-    setShowWithdrawOwn(true);
+    setWithdrawTarget(target);
   }
 
   async function confirmWithdrawOwnSignal(reason: string) {
-    if (!selected) return;
+    if (!withdrawTarget) return;
+    const targetId = withdrawTarget.id;
+    const targetTitle = withdrawTarget.title;
+    const expectedUpdatedAt = withdrawTarget.updated_at;
     setSaving(true); setError("");
     try {
-      await apiRequest<SignalRow>("/admin/signals/" + encodeURIComponent(selected.id) + "/withdraw", {
+      await apiRequest<SignalRow>("/admin/signals/" + encodeURIComponent(targetId) + "/withdraw", {
         method: "POST",
-        body: JSON.stringify({ expectedUpdatedAt: selected.updated_at, reviewNote: reason }),
+        body: JSON.stringify({ expectedUpdatedAt, reviewNote: reason }),
       });
       setNotice("Đã rút nội dung về Bản nháp.");
-      toast.success(`Đã chuyển lời chiêm nghiệm "${selected.title}" về bản nháp.`, "Rút bài thành công");
-      const targetId = selected.id;
-      setShowWithdrawOwn(false);
-      closeDetail();
+      toast.success(`Đã chuyển lời chiêm nghiệm "${targetTitle}" về bản nháp.`, "Rút bài thành công");
+      setWithdrawTarget(null);
+      if (selected?.id === targetId) closeDetail();
       await loadPage(page);
       void openEditor(targetId);
     } catch (withdrawError) {
       const raw = withdrawError instanceof Error ? withdrawError.message : "Không thể rút nội dung về bản nháp.";
       if (raw.includes("Signal changed after it was opened") || raw.includes("Reload before")) {
         toast.info("Lời chiêm nghiệm vừa được cập nhật. Đã đồng bộ phiên bản mới nhất; hãy thử lại.", "Đã đồng bộ dữ liệu");
-        await openDetail(selected.id);
+        if (selected?.id === targetId) await openDetail(targetId);
+        else await loadPage(page);
       } else {
         const msg = raw.replace("Signal changed after it was opened. Reload before withdrawing.", "Lời chiêm nghiệm đã thay đổi. Vui lòng tải lại trước khi rút về bản nháp.");
         setError(msg);
@@ -762,7 +782,11 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
   const coveragePercent = totalMatrixCells > 0 ? Math.round((coveredMatrixCells / totalMatrixCells) * 100) : 0;
   const publishedCount = statusCounts.PUBLISHED || 0;
   const inReviewCount = statusCounts.IN_REVIEW || 0;
-  const draftCount = statusCounts.DRAFT || 0;
+  const filteredStatusTotal = useMemo(
+    () => sumSignalStatusCounts(statusCounts),
+    [statusCounts],
+  );
+  const tabAllCount = data?.stats.statuses ? filteredStatusTotal : totalSignals;
 
   const hasActiveFilters = Boolean(query || status !== "all" || mood !== "all" || contextKey !== "all");
 
@@ -774,7 +798,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
           <span className="deck-eyebrow">TỔNG LỜI CHIÊM NGHIỆM</span>
           <div className="deck-main-num">
             <strong>{totalSignals.toLocaleString("vi-VN")}</strong>
-            <small>lời chiêm nghiệm</small>
+            <small>bản ghi</small>
           </div>
           <div className="deck-progress">
             <div className="deck-progress-bar" style={{ width: "100%", background: "var(--admin-gold)" }} />
@@ -815,7 +839,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
           <div className="deck-progress">
             <div className="deck-progress-bar" style={{ width: `${totalSignals > 0 ? Math.round((inReviewCount / totalSignals) * 100) : 0}%`, background: "var(--admin-crimson)" }} />
           </div>
-          <span className="deck-sub">{draftCount} bản nháp đang hoàn thiện</span>
+          <span className="deck-sub">{formatSignalDraftCardSummary(statusCounts)}</span>
         </div>
       </div>
 
@@ -834,6 +858,11 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
             </div>
           </div>
           <div className="admin-signal-coverage-actions">
+            <div className="admin-signal-heat-legend" aria-label="Chú giải mật độ">
+              <span className="heat-legend-item"><i className="heat-swatch is-tier-1" aria-hidden="true" /> 1 bài</span>
+              <span className="heat-legend-item"><i className="heat-swatch is-tier-2" aria-hidden="true" /> 2 bài</span>
+              <span className="heat-legend-item"><i className="heat-swatch is-tier-3" aria-hidden="true" /> 3+ bài</span>
+            </div>
             <span className="admin-signal-coverage-pill">
               {coveredMatrixCells}/{totalMatrixCells} ô có nội dung ({coveragePercent}%)
             </span>
@@ -890,13 +919,14 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                       </th>
                       {checkInCatalog.contexts.map((ctx) => {
                         const count = data?.stats.coverage[m.key]?.[ctx.key] || 0;
+                        const heatTier = getSignalHeatmapTier(count);
                         const isCurrentActive = mood === m.key && contextKey === ctx.key;
 
                         return (
                           <td key={ctx.key} className="td-matrix-cell">
                             <button
                               type="button"
-                              className={`matrix-cell-btn ${count > 0 ? "is-covered" : "is-empty"} ${isCurrentActive ? "is-active-filter" : ""}`}
+                              className={`matrix-cell-btn ${count > 0 ? `is-covered is-${heatTier}` : "is-empty"} ${isCurrentActive ? "is-active-filter" : ""}`}
                               onClick={() => {
                                 if (isCurrentActive) {
                                   // Click lại chính ô đang chọn => Hủy chọn (bỏ lọc)
@@ -905,6 +935,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                                 } else {
                                   setMood(m.key);
                                   setContextKey(ctx.key);
+                                  listAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                                 }
                                 setPage(1);
                               }}
@@ -954,7 +985,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
       </div>
 
       {/* 3. STATUS TABS BAR (LINEAR / SAAS WORKSPACE STYLE) */}
-      <div className="admin-signal-status-tabs-bar">
+      <div className="admin-signal-status-tabs-bar" ref={listAnchorRef}>
         <div className="admin-signal-status-tabs">
           <button
             type="button"
@@ -962,7 +993,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
             onClick={() => { setStatus("all"); setPage(1); }}
           >
             <span>Tất cả</span>
-            <span className="admin-signal-tab-badge">{totalSignals}</span>
+            <span className="admin-signal-tab-badge">{tabAllCount}</span>
           </button>
           <button
             type="button"
@@ -993,22 +1024,33 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
           </button>
           <button
             type="button"
-            className={`admin-signal-tab is-approved ${status === "APPROVED" || status === "HIDDEN" ? "is-active" : ""}`}
+            className={`admin-signal-tab is-approved ${status === "APPROVED" ? "is-active" : ""}`}
             onClick={() => { setStatus("APPROVED"); setPage(1); }}
           >
             <span className="tab-dot dot-approved" />
-            <span>Đã duyệt · ẩn</span>
-            <span className="admin-signal-tab-badge">{(statusCounts.APPROVED || 0) + (statusCounts.HIDDEN || 0)}</span>
+            <span>Đã duyệt</span>
+            <span className="admin-signal-tab-badge">{statusCounts.APPROVED || 0}</span>
           </button>
           <button
             type="button"
-            className={`admin-signal-tab is-revoked ${status === "REVOKED" ? "is-active" : ""}`}
-            onClick={() => { setStatus("REVOKED"); setPage(1); }}
+            className={`admin-signal-tab is-hidden ${status === "HIDDEN" ? "is-active" : ""}`}
+            onClick={() => { setStatus("HIDDEN"); setPage(1); }}
           >
-            <span className="tab-dot dot-revoked" />
-            <span>Đã thu hồi (dữ liệu cũ)</span>
-            <span className="admin-signal-tab-badge">{statusCounts.REVOKED || 0}</span>
+            <span className="tab-dot dot-hidden" />
+            <span>Đã ẩn</span>
+            <span className="admin-signal-tab-badge">{statusCounts.HIDDEN || 0}</span>
           </button>
+          {((statusCounts.REVOKED || 0) > 0 || status === "REVOKED") && (
+            <button
+              type="button"
+              className={`admin-signal-tab is-revoked ${status === "REVOKED" ? "is-active" : ""}`}
+              onClick={() => { setStatus("REVOKED"); setPage(1); }}
+            >
+              <span className="tab-dot dot-revoked" />
+              <span>Đã thu hồi (dữ liệu cũ)</span>
+              <span className="admin-signal-tab-badge">{statusCounts.REVOKED || 0}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1104,6 +1146,50 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
         </div>
       </div>
 
+      {!loading && data && (
+        <div className="admin-result-context-bar">
+          <div className="admin-result-context-meta">
+            <span>
+              {formatSignalResultRange(
+                page,
+                data.pagination.pageSize,
+                data.pagination.total,
+                items.length,
+              )}
+            </span>
+            {status !== "all" && (
+              <span className="admin-context-pill">
+                Trạng thái: {STATUS_LABELS[status]}
+              </span>
+            )}
+            {mood !== "all" && (
+              <span className="admin-context-pill">
+                Cảm xúc: {moodName(mood)}
+              </span>
+            )}
+            {contextKey !== "all" && (
+              <span className="admin-context-pill">
+                Ngữ cảnh: {contextName(contextKey)}
+              </span>
+            )}
+            {query && (
+              <span className="admin-context-pill">
+                Từ khóa: &ldquo;{query}&rdquo;
+              </span>
+            )}
+          </div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="admin-inline-link-btn"
+              onClick={resetAllFilters}
+            >
+              Đặt lại bộ lọc
+            </button>
+          )}
+        </div>
+      )}
+
       {/* FEEDBACK BANNERS */}
       {error && (
         <div className="admin-alert" role="alert">
@@ -1156,19 +1242,21 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
               <button type="button" className="admin-secondary-button" onClick={resetAllFilters}>
                 <RotateCcw size={14} /> Xóa bộ lọc hiện tại
               </button>
-              <button
-                type="button"
-                className="admin-signal-create-cta"
-                onClick={() => void openEditor(undefined, mood !== "all" ? mood : undefined, contextKey !== "all" ? contextKey : undefined)}
-              >
-                <Plus size={16} /> Soạn cho [{moodName(mood)} · {contextName(contextKey)}]
-              </button>
+              {!canReview && (
+                <button
+                  type="button"
+                  className="admin-signal-create-cta"
+                  onClick={() => void openEditor(undefined, mood !== "all" ? mood : undefined, contextKey !== "all" ? contextKey : undefined)}
+                >
+                  <Plus size={16} /> {formatEmptyCreateLabel(mood, contextKey, moodName(mood), contextName(contextKey))}
+                </button>
+              )}
             </div>
-          ) : (
+          ) : !canReview ? (
             <button type="button" className="admin-signal-create-cta" onClick={() => void openEditor()}>
               <Plus size={16} /> Soạn lời chiêm nghiệm đầu tiên
             </button>
-          )}
+          ) : null}
         </div>
       )}
 
@@ -1185,7 +1273,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                     <th style={{ width: "140px" }}>Mã nguồn</th>
                     <th style={{ width: "125px" }}>Trạng thái</th>
                     <th style={{ width: "110px" }}>Thẩm định</th>
-                    <th style={{ width: "140px", textAlign: "right" }}>Thao tác</th>
+                    <th style={{ width: "168px", textAlign: "right" }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1209,12 +1297,17 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                             <strong className="signal-table-quote-title">
                               {row.title || row.source}
                             </strong>
+                            <span className={`signal-table-kind-row ${isFolk ? "is-folk" : ""}`}>
+                              {isFolk ? <Quote size={10} aria-hidden="true" /> : <FileText size={10} aria-hidden="true" />}
+                              {isFolk ? "Trích dẫn dân gian" : "Biên tập nguyên bản"}
+                            </span>
                             <p className="signal-table-poem-preview">
                               {content.poem.line1 || content.reflection.content || "Chưa có nội dung"}
                             </p>
                             {content.reflection.advice && (
-                              <small className="signal-table-advice-preview">
-                                💡 {content.reflection.advice}
+                              <small className="signal-table-advice-preview has-icon">
+                                <Lightbulb size={12} aria-hidden="true" />
+                                <span>{content.reflection.advice}</span>
                               </small>
                             )}
                             {row.editorial_status === "IN_REVIEW" && row.submitted_by && (
@@ -1251,12 +1344,12 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                         <td style={{ textAlign: "right" }}>
                           <div className="admin-signal-table-actions">
                             <button
-                              className="table-action-icon-btn is-preview"
+                              className="admin-mini-action-btn edit"
                               type="button"
                               title="Xem chi tiết / Thẩm định"
                               onClick={() => void openDetail(row.id)}
                             >
-                              <Eye size={14} />
+                              <Eye size={13} aria-hidden="true" /> Xem chi tiết
                             </button>
                             {!canReview && row.editorial_status === "IN_REVIEW" && <button
                               className="table-action-icon-btn is-edit"
@@ -1340,13 +1433,13 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                     <div className="admin-signal-card-extras">
                       {content.reflection.advice && (
                         <div className="card-extra-item">
-                          <span className="extra-label">💡 Lời khuyên:</span>
+                          <span className="extra-label"><Lightbulb size={12} aria-hidden="true" /> Lời khuyên:</span>
                           <span className="extra-val">{content.reflection.advice}</span>
                         </div>
                       )}
                       {content.action.title && (
                         <div className="card-extra-item">
-                          <span className="extra-label">🎯 Việc nhỏ:</span>
+                          <span className="extra-label"><Target size={12} aria-hidden="true" /> Việc nhỏ:</span>
                           <span className="extra-val">
                             <strong>{content.action.title}</strong>
                             {content.action.duration && ` · ${content.action.duration}`}
@@ -1424,9 +1517,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
             disabled={page <= 1 || loading}
             aria-label="Trang trước"
             onClick={() => {
-              const next = page - 1;
-              setPage(next);
-              void loadPage(next);
+              setPage(page - 1);
             }}
           >
             <ChevronLeft size={16} />
@@ -1444,9 +1535,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
             disabled={page >= data.pagination.pageCount || loading}
             aria-label="Trang sau"
             onClick={() => {
-              const next = page + 1;
-              setPage(next);
-              void loadPage(next);
+              setPage(page + 1);
             }}
           >
             <span>Trang sau</span>
@@ -1519,6 +1608,15 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                 </button>
               </div>
             </header>
+
+            {error && (
+              <div className="admin-alert" role="alert" style={{ margin: "12px 24px 0" }}>
+                <span>{error}</span>
+                <button type="button" aria-label="Đóng thông báo lỗi" onClick={() => setError("")}>
+                  <X size={15} />
+                </button>
+              </div>
+            )}
 
             {editing.loading ? (
               <div className="admin-signal-editor-loading-state">
@@ -1658,7 +1756,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                       <span className="field-title">Người / nhóm biên soạn</span>
                       <input
                         maxLength={300}
-                        placeholder="vd: Ban Biên Tập Tín Lâm"
+                        placeholder="vd: Ban Biên Tập Tin Lắm Tâm Linh"
                         value={editing.form.content.metadata.contentAuthor}
                         onChange={(event) => setMetaField("contentAuthor", event.target.value)}
                       />
@@ -2269,8 +2367,10 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                         <div className="mockup-poem-block">
                           <div className="mockup-quote-mark">“</div>
                           <blockquote className="mockup-poem-lines">
-                            <p className="m-0">{selectedContent.poem.line1 || "Sương mai giăng kín mây mờ, chớ ngại mông lung giữa dòng đời trôi."}</p>
-                            <p className="m-0 mt-1">{selectedContent.poem.line2 || "Giữ tâm trong sáng thiện lành, mây tan nắng ấm trời xanh lại về."}</p>
+                            <p className="m-0">{selectedContent.poem.line1 || "Chưa có dòng thơ thứ nhất"}</p>
+                            {selectedContent.poem.line2 && (
+                              <p className="m-0 mt-1">{selectedContent.poem.line2}</p>
+                            )}
                           </blockquote>
                           <p className="mockup-poem-subtext">
                             {selectedContent.poem.subtext || "Lời gợi mở chiêm nghiệm đương đại · Đồng hành cùng tâm an."}
@@ -2411,13 +2511,13 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                         <div className="provenance-item">
                           <span className="provenance-label">Người biên soạn:</span>
                           <span className="provenance-value">
-                            {selectedContent.metadata.contentAuthor || "Nhóm biên soạn Tín Lâm"}
+                            {selectedContent.metadata.contentAuthor || "Chưa khai báo"}
                           </span>
                         </div>
                         <div className="provenance-item">
                           <span className="provenance-label">Căn cứ quyền sử dụng:</span>
                           <span className="provenance-value">
-                            {selectedContent.metadata.contentRightsBasis || "Bản quyền sản phẩm nguyên bản của dự án"}
+                            {selectedContent.metadata.contentRightsBasis || "Chưa khai báo"}
                           </span>
                         </div>
                         {selectedContent.metadata.originCommunity && (
@@ -2476,7 +2576,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                             <strong>Trạng thái: Đang thu hồi phê duyệt</strong>
                           </div>
                           <p className="revoke-feedback-text">
-                            Nội dung này đang tạm ngưng hiển thị công khai. Bạn có thể <strong>Trả về bản nháp</strong> để biên tập viên chỉnh sửa theo góp ý, hoặc <strong>Tái duyệt phiên bản này</strong> nếu đã kiểm tra đạt chuẩn.
+                            Nội dung này đang ở trạng thái đã thu hồi và ngừng hiển thị công khai. Hãy chuyển về <strong>Bản nháp</strong> để biên tập viên chỉnh sửa và gửi duyệt lại.
                           </p>
                         </div>
                       )}
@@ -2523,7 +2623,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                         <span>
                           Tôi xác nhận đã đối chiếu kỹ lưỡng căn cứ quyền sử dụng và tính chuẩn xác của nội dung.
                           <small style={{ display: "block", color: "var(--admin-muted)", fontSize: "11px", marginTop: "2px" }}>
-                            (Bắt buộc khi bấm Duyệt hoặc Tái duyệt phiên bản)
+                            (Bắt buộc khi bấm Duyệt nội dung)
                           </small>
                         </span>
                       </label>
@@ -2532,7 +2632,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                       <div className="admin-signal-action-buttons-strip">
                         {/* 0. TRƯỜNG HỢP: BẢN NHÁP (DRAFT) */}
                         {selected.editorial_status === "DRAFT" && (
-                          <div className="admin-status-draft-notice" style={{ padding: "12px 14px", borderRadius: "10px", background: "rgba(16, 185, 129, 0.08)", border: "1px solid rgba(16, 185, 129, 0.25)", color: "#065f46", fontSize: "13px", lineHeight: "1.5", display: "flex", alignItems: "center", gap: "8px" }}>
+                          <div className="admin-status-draft-notice" style={{ padding: "12px 14px", borderRadius: "10px", background: "rgba(16, 185, 129, 0.08)", border: "1px solid rgba(16, 185, 129, 0.25)", color: "var(--admin-ink)", fontSize: "13px", lineHeight: "1.5", display: "flex", alignItems: "center", gap: "8px" }}>
                             <Check size={18} style={{ flexShrink: 0, color: "#10b981" }} />
                             <span>Nội dung này đã được chuyển về <strong>Bản nháp</strong>. Biên tập viên có thể mở lại để chỉnh sửa và gửi duyệt phiên bản mới.</span>
                           </div>
@@ -2783,7 +2883,7 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
       )}
 
       {pendingAdminTransition && selected && (
-        <div className="admin-review-overlay" role="alertdialog" aria-modal="true" aria-labelledby="signal-transition-title">
+        <div className="admin-review-overlay admin-withdraw-overlay" role="alertdialog" aria-modal="true" aria-labelledby="signal-transition-title">
           <section className="admin-review-panel">
             <h3 id="signal-transition-title">{pendingAdminTransition === "revoke" ? "Thu hồi duyệt để chỉnh sửa?" : "Ẩn nội dung?"}</h3>
             <p className="admin-muted">
@@ -2791,7 +2891,29 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
                 ? "Nội dung sẽ ngừng hiển thị công khai và trở về bản nháp. Editor cần chỉnh sửa, gửi duyệt và chờ duyệt lại. Lịch sử duyệt cũ vẫn được giữ lại."
                 : "Nội dung sẽ tạm ngừng hiển thị. Kết quả duyệt được giữ lại."}
             </p>
-            <p className="admin-muted">{pendingAdminTransition === "revoke" ? "Lý do thu hồi duyệt" : "Lý do ẩn"} cần có ít nhất 8 ký tự.</p>
+            <label className="admin-signal-review-note-label" style={{ display: "block", marginTop: "12px" }}>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="field-title font-semibold text-xs">
+                  {pendingAdminTransition === "revoke" ? "Lý do thu hồi duyệt" : "Lý do ẩn"} (tối thiểu 8 ký tự) *
+                </span>
+                <span className={`text-[11px] ${reviewNote.trim().length >= 8 ? "text-emerald-500" : "text-amber-500"}`}>
+                  {reviewNote.trim().length}/500 ký tự
+                </span>
+              </div>
+              <textarea
+                required
+                rows={3}
+                minLength={8}
+                maxLength={500}
+                value={reviewNote}
+                onChange={(event) => setReviewNote(event.target.value)}
+                placeholder={
+                  pendingAdminTransition === "revoke"
+                    ? "Nêu lý do hủy hiệu lực duyệt và việc cần rà soát…"
+                    : "Nêu lý do tạm dừng hiển thị nội dung…"
+                }
+              />
+            </label>
             <div className="admin-review-actions">
               <button type="button" className="admin-secondary-button" disabled={saving} onClick={() => setPendingAdminTransition(null)}>Hủy</button>
               <button
@@ -2814,10 +2936,10 @@ export function SignalAdminPanel({ canReview = true }: { canReview?: boolean }) 
 
       {/* Modal rút tín hiệu về bản nháp */}
       <WithdrawModal
-        isOpen={showWithdrawOwn}
-        itemTitle={selected?.title || "Lời chiêm nghiệm"}
+        isOpen={Boolean(withdrawTarget)}
+        itemTitle={withdrawTarget?.title || "Lời chiêm nghiệm"}
         itemTypeLabel="lời chiêm nghiệm"
-        onClose={() => setShowWithdrawOwn(false)}
+        onClose={() => setWithdrawTarget(null)}
         onConfirm={confirmWithdrawOwnSignal}
       />
     </section>

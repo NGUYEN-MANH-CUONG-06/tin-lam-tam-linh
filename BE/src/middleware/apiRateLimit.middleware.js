@@ -40,7 +40,11 @@ async function apiRateLimit(req, res, next) {
     if (now - lastCleanupAt > Math.max(env.RATE_LIMIT_WINDOW_MS, 60_000)) {
       lastCleanupAt = now;
       const oldestWindow = BigInt(Math.floor((now - 3 * env.RATE_LIMIT_WINDOW_MS) / env.RATE_LIMIT_WINDOW_MS));
-      await prisma.$executeRaw`DELETE FROM api_rate_limit_buckets WHERE window_id < ${oldestWindow}`;
+      try {
+        await prisma.$executeRaw`DELETE FROM api_rate_limit_buckets WHERE window_id < ${oldestWindow}`;
+      } catch {
+        // Ignore transient cleanup failures so authorized requests still succeed.
+      }
     }
     return next();
   } catch (error) {

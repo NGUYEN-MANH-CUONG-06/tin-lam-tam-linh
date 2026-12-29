@@ -159,6 +159,10 @@ export const CelestialAuthLeft: React.FC<CelestialAuthLeftProps> = ({
         window.clearInterval(ambientLoopRef.current);
         ambientLoopRef.current = null;
       }
+      if (audioContextRef.current) {
+        void audioContextRef.current.close().catch(() => {});
+        audioContextRef.current = null;
+      }
     };
   }, []);
 
@@ -575,10 +579,18 @@ export const CelestialAuthLeft: React.FC<CelestialAuthLeftProps> = ({
       animId = requestAnimationFrame(render);
     };
 
+    const handleVisibilityChange = () => {
+      if (!document.hidden && !disposed && animId === null) {
+        animId = requestAnimationFrame(render);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     animId = requestAnimationFrame(render);
 
     return () => {
       disposed = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (animId !== null) cancelAnimationFrame(animId);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     };

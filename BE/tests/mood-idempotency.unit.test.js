@@ -199,9 +199,11 @@ test("saved result snapshot lookup is scoped to its owner and includes the store
   const original = {
     findByIdForUser: moodRepository.findByIdForUser,
     isPublishable: signalRepository.isPublishable,
+    findFavorites: signalRepository.findFavorites,
   };
   context.after(() => { moodRepository.findByIdForUser = original.findByIdForUser; });
   context.after(() => { signalRepository.isPublishable = original.isPublishable; });
+  context.after(() => { signalRepository.findFavorites = original.findFavorites; });
 
   let requestedOwner;
   moodRepository.findByIdForUser = async (id, userId) => {
@@ -221,10 +223,15 @@ test("saved result snapshot lookup is scoped to its owner and includes the store
     };
   };
   signalRepository.isPublishable = () => true;
+  signalRepository.findFavorites = async (userId, ids) =>
+    userId === "user-a" && ids.includes(signalSnapshot.dbId)
+      ? [{ target_id: signalSnapshot.dbId }]
+      : [];
 
   const saved = await signalService.getSavedSignal("user-a", "saved-id");
   assert.equal(requestedOwner, "user-a");
   assert.equal(saved.item.journal, "riêng tư");
+  assert.equal(saved.item.starred, true);
   assert.equal(saved.signal.aiExplanation.reflection, "AI trong snapshot");
   assert.equal(saved.contentStatus, "available");
   await assert.rejects(signalService.getSavedSignal("user-b", "saved-id"), (error) => error.statusCode === 404);

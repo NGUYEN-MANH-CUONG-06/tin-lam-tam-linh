@@ -37,6 +37,22 @@ router.use("/membership", membershipRoutes);
 router.use("/horoscope", require("./horoscope.routes"));
 router.use("/push", require("./push.routes"));
 router.use("/analytics", analyticsRoutes);
+router.use(
+  "/admin/payments",
+  require("./admin-payment.routes")
+);
+router.use(
+  "/admin/users",
+  require("./admin-users.routes")
+);
+router.use(
+  "/admin/memberships",
+  require("./admin-memberships.routes")
+);
+router.use(
+  "/admin/notifications",
+  require("./admin-notifications.routes")
+);
 router.use("/admin", adminRoutes);
 router.use(
   "/inventory",
@@ -65,11 +81,6 @@ router.post("/xam/toss-keo", authenticate, validate(xinKeoTossSchema), reflectio
 router.use(
   "/payments",
   require("./payment-reconcile.routes")
-);
-
-router.use(
-  "/admin/payments",
-  require("./admin-payment.routes")
 );
 
 router.use(

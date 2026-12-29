@@ -1,5 +1,14 @@
-export function canReadDraw(production: boolean, signedIn: boolean, id: string) {
-  return !production && signedIn && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+export function canReadDraw(
+  production: boolean,
+  signedIn: boolean,
+  id: string,
+  enabledInProduction = false,
+) {
+  return (!production || enabledInProduction) && signedIn && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+}
+
+export function isReadingAiEnabledInBuild(production: boolean, flag?: string) {
+  return !production || flag === "true";
 }
 
 export function parseReading(data: unknown, kind: "XAM" | "KEO" = "XAM"): [string, string][] {

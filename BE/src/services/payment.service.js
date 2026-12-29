@@ -38,11 +38,14 @@ const TAM_AN_CODES = Object.values(PLANS).map(
 );
 
 function isConfigured() { return Boolean(env.VNPAY_TMN_CODE && env.VNPAY_HASH_SECRET && env.VNPAY_RETURN_URL); }
+function hasAiProviderConfigured() {
+  return Boolean(env.GEMINI_API_KEY || env.GROQ_API_KEY);
+}
 function canStartCheckout() {
   return (
     env.MEMBERSHIP_SALES_ENABLED === true &&
     isSePayConfigured() &&
-    Boolean(env.GEMINI_API_KEY)
+    hasAiProviderConfigured()
   );
 }
 async function getMembership(userId) {
@@ -59,6 +62,7 @@ async function getMembership(userId) {
     select: { id: true, started_at: true, expires_at: true },
   }) : null;
   const aiLimits = { successfulReadingsPer24Hours: 3, providerAttemptsPer24Hours: 5 };
+  const hasAiProvider = hasAiProviderConfigured();
   return {
     subscription,
     price: PLANS.monthly.price,
@@ -75,7 +79,8 @@ async function getMembership(userId) {
     benefits: [
       { name: "Check-in cảm xúc", free: "Có", premium: "Có", availability: "Đang hoạt động" },
       { name: "Lưu và xem lại lời chiêm nghiệm", free: "Có, theo tài khoản", premium: "Có, theo tài khoản", availability: "Đang hoạt động" },
-      { name: "AI chiêm nghiệm theo năm", free: "Chưa khả dụng", premium: `Tối đa ${aiLimits.successfulReadingsPer24Hours} bản thành công và ${aiLimits.providerAttemptsPer24Hours} lần gọi trong 24 giờ`, availability: env.GEMINI_API_KEY ? "Yêu cầu hội viên đang hiệu lực" : "AI chưa được cấu hình" },
+      { name: "AI chiêm nghiệm theo năm", free: "Chưa khả dụng", premium: `Tối đa ${aiLimits.successfulReadingsPer24Hours} bản thành công và ${aiLimits.providerAttemptsPer24Hours} lần gọi trong 24 giờ`, availability: hasAiProvider ? "Yêu cầu hội viên đang hiệu lực" : "AI chưa được cấu hình" },
+      { name: "AI luận giải xin keo / xin xăm", free: "Tối đa 1 lượt/ngày", premium: "Tối đa 10 lượt/ngày", availability: hasAiProvider ? "Phụ thuộc cấu hình AI hệ thống" : "AI chưa được cấu hình" },
       { name: "Thư viện hội viên", free: "Không bao gồm", premium: "Các bài đã phát hành", availability: "Phụ thuộc bài đã được phát hành" },
       { name: "Thư viện xin xăm đã thẩm định", free: "Chưa khả dụng", premium: "Chưa khả dụng", availability: "Chờ nhóm xác nhận nội dung và quyền sử dụng" },
       { name: "Quà trang trí gói năm", free: "Không bao gồm", premium: "Cấp sau khi máy chủ xác nhận đơn năm", availability: "Theo điều kiện gói năm" },

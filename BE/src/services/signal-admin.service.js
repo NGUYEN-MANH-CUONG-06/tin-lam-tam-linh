@@ -168,6 +168,8 @@ async function review(id, actorId, input, client = prisma) {
     if (nextWorkflow.reviewRequired) throw new ApiError(422, "Hãy gửi lời chiêm nghiệm chờ duyệt trước khi duyệt nội dung.");
     if (nextWorkflow.reviewAndPublishInOneStep) throw new ApiError(422, "Hãy duyệt lời chiêm nghiệm trước, sau đó dùng thao tác công khai.");
     if (nextWorkflow.approvalRequired) throw new ApiError(422, "Hãy duyệt phiên bản hiện tại trước khi công khai.");
+    if (nextWorkflow.invalidTransition) throw new ApiError(422, "Thao tác chuyển trạng thái không hợp lệ ở trạng thái hiện tại.");
+    if (nextWorkflow.revokeApprovalRequired) throw new ApiError(422, "Hãy thu hồi duyệt trước khi thực hiện thao tác này.");
 
     if (input.verified === true) {
       await ensureDifferentReviewer(tx, repository.TARGET, id, actorId);

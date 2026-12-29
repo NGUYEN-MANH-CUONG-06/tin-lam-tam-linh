@@ -16,7 +16,8 @@ async function deliver(db,notificationId,subscriptionId,env,send=webpush.sendNot
     return "disabled";
   if(!z.uuid().safeParse(notificationId).success || !z.uuid().safeParse(subscriptionId).success)return "invalid";
   const row=await db.push_subscriptions.findFirst({
-    where:{id:subscriptionId, users:{status:"ACTIVE",user_settings:{push_notifications:true},
+    where:{id:subscriptionId, users:{status:"ACTIVE",
+      OR:[{user_settings:{is:null}},{user_settings:{is:{push_notifications:true}}}],
       notifications:{some:{id:notificationId,type:"REMINDER",is_read:false,delivered_at:null,
         created_at:{gte:new Date(Date.now()-3600000)}}}}},
     select:{endpoint:true,p256dh:true,auth:true,created_at:true,user_id:true}

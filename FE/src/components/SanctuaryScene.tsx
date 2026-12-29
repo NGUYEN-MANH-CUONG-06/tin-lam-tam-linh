@@ -3,8 +3,6 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { Button } from "./ui/button";
-import { Badge } from "./ui/badge";
 import { Flame, RotateCcw, Compass, Volume2, VolumeX } from "lucide-react";
 import {
   createDigitalDecoration,
@@ -47,6 +45,10 @@ function playIncenseBellSound() {
     osc1.connect(gain);
     osc2.connect(gain);
     gain.connect(ctx.destination);
+
+    osc1.onended = () => {
+      void ctx.close().catch(() => {});
+    };
 
     osc1.start(now);
     osc2.start(now);
@@ -94,7 +96,6 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
     controller.light(() => {
       setIncenseLighting(false);
       setIncenseLit(true);
-      playIncenseBellSound();
     });
   };
 
@@ -248,7 +249,7 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
     let woodMaterialForFallback: THREE.MeshPhysicalMaterial | null = null;
     let doorMaterialForFallback: THREE.MeshPhysicalMaterial | null = null;
     const woodTexture = textureLoader.load(
-      "/textures/altar-walnut-v1.png",
+      "/textures/altar-walnut-v1-q94.webp",
       undefined,
       undefined,
       () => {
@@ -1675,7 +1676,7 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
     const remembranceMaterial = new THREE.MeshBasicMaterial({
       map: remembranceTexture,
       transparent: true,
-      depthTest: false,
+      depthTest: true,
       depthWrite: false,
     });
 
@@ -1687,7 +1688,7 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
       remembranceMaterial,
     );
 
-    remembranceText.position.set(0, 2.55, -0.94);
+    remembranceText.position.set(0, 2.55, -0.92);
     remembranceText.renderOrder = 10;
     remembranceText.userData.skipShadow = true;
 
@@ -2255,7 +2256,8 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
       }
     };
 
-    const handleContextLost = () => {
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
       contextLost = true;
       stopSmokeAnimation();
       finishRitualImmediately();
@@ -2270,7 +2272,21 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
       );
     };
 
+    const handleContextRestored = () => {
+      if (disposed) return;
+      contextLost = false;
+      controls.enabled = true;
+      setError("");
+      renderer.shadowMap.needsUpdate = true;
+      renderScene?.();
+      syncSmokeAnimation();
+    };
+
     renderer.domElement.addEventListener("webglcontextlost", handleContextLost);
+    renderer.domElement.addEventListener(
+      "webglcontextrestored",
+      handleContextRestored,
+    );
 
     reducedMotion.addEventListener("change", syncSmokeAnimation);
     document.addEventListener("visibilitychange", syncSmokeAnimation);
@@ -2477,6 +2493,10 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
         renderer.shadowMap.needsUpdate = true;
         render();
       }
+
+      if (!sceneWasRevealed && pendingInitialModelLoads.size === 0) {
+        revealSceneWhenReady();
+      }
     };
 
     const setSingleDecoration = (id: DecorationId | null) => {
@@ -2512,6 +2532,10 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
       renderer.domElement.removeEventListener(
         "webglcontextlost",
         handleContextLost,
+      );
+      renderer.domElement.removeEventListener(
+        "webglcontextrestored",
+        handleContextRestored,
       );
 
       reducedMotion.removeEventListener("change", syncSmokeAnimation);
@@ -2601,20 +2625,15 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
   }, [decoration, decorations]);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs flex flex-col h-full">
+    <div className="altar-scene-shell">
       {/* 3D Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-soft/80 px-3 py-2 sm:px-4">
-        <div className="flex items-center gap-2">
-          <Badge
-            variant="outline"
-            className="text-[11px] px-2 py-0.5 font-semibold bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-400/40 gap-1"
-          >
-            <Compass className="w-3 h-3" />
-            <span>3D Tương tác</span>
-          </Badge>
+      <div className="altar-scene-toolbar">
+        <div className="flex items-center gap-1.5 text-xs text-muted">
+          <Compass className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+          <span>Kéo xoay · Cuộn thu phóng</span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {/* Incense Light Button inside Header */}
           <button
             type="button"
@@ -2626,20 +2645,19 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
             title={
               incenseLit ? "Nén hương đang thắp ấm cúng" : "Thắp nén hương lòng"
             }
-            className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
-              incenseLit
-                ? "bg-amber-950/20 text-amber-800 dark:text-amber-200 border border-amber-500/30"
-                : "bg-gradient-to-r from-red-800 to-amber-800 text-white hover:from-red-700 hover:to-amber-700 shadow-2xs"
-            }`}
+            className={`${
+              incenseLit ? "tltl-btn-secondary" : "tltl-btn-primary"
+            } min-h-9 px-3 text-xs disabled:opacity-65 disabled:cursor-not-allowed`}
           >
             <Flame
-              className={`w-3 h-3 ${
+              className={`w-3.5 h-3.5 ${
                 incenseLighting || incenseLit
-                  ? "text-amber-400 animate-pulse fill-current"
-                  : "text-amber-200"
+                  ? "animate-pulse fill-current"
+                  : ""
               }`}
+              aria-hidden="true"
             />
-            <span className="text-[11px]">
+            <span>
               {incenseLighting
                 ? "Đang thắp…"
                 : incenseLit
@@ -2649,45 +2667,47 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
           </button>
 
           {onToggleMusic && (
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="sm"
+              data-audio-toggle="true"
+              aria-pressed={Boolean(musicPlaying)}
               title={musicPlaying ? "Tắt nhạc nền thiền" : "Bật nhạc nền thiền"}
               aria-label={
                 musicPlaying ? "Tắt nhạc nền thiền" : "Bật nhạc nền thiền"
               }
               onClick={onToggleMusic}
-              className="h-7 px-2 text-xs border-line text-stone-700 dark:text-stone-300 hover:text-accent cursor-pointer gap-1"
+              className="tltl-btn-secondary min-h-9 px-3 text-xs"
             >
               {musicPlaying ? (
                 <>
-                  <Volume2 className="w-3 h-3 text-accent animate-pulse" />
-                  <span className="hidden sm:inline text-[11px]">
-                    Nhạc thiền
-                  </span>
+                  <Volume2
+                    className="w-3.5 h-3.5 text-accent animate-pulse"
+                    aria-hidden="true"
+                  />
+                  <span className="hidden sm:inline">Nhạc thiền</span>
                 </>
               ) : (
                 <>
-                  <VolumeX className="w-3 h-3 text-muted" />
-                  <span className="hidden sm:inline text-[11px]">Bật nhạc</span>
+                  <VolumeX
+                    className="w-3.5 h-3.5 text-muted"
+                    aria-hidden="true"
+                  />
+                  <span className="hidden sm:inline">Bật nhạc</span>
                 </>
               )}
-            </Button>
+            </button>
           )}
 
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="sm"
             disabled={Boolean(error)}
             onClick={() => resetRef.current?.()}
             title="Đặt lại góc nhìn bàn thờ"
-            className="h-7 px-2 text-xs border-line text-stone-700 dark:text-stone-300 hover:text-accent cursor-pointer gap-1"
+            className="tltl-btn-secondary min-h-9 px-3 text-xs disabled:opacity-55"
           >
-            <RotateCcw className="w-3 h-3" />
-            <span className="hidden sm:inline text-[11px]">Đặt lại góc</span>
-          </Button>
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Đặt lại góc</span>
+          </button>
         </div>
       </div>
 
@@ -2733,35 +2753,24 @@ export const SanctuaryScene: React.FC<SanctuarySceneProps> = ({
             </div>
           )}
 
-          {/* Quick Incense Status Pill over 3D Canvas */}
-          <div
-            role="status"
-            aria-live="polite"
-            className="absolute top-3.5 left-3.5 pointer-events-none z-10"
-          >
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold backdrop-blur-md shadow-sm transition-all ${
-                incenseLighting || incenseLit
-                  ? "bg-amber-950/80 text-amber-200 border border-amber-400/50"
-                  : "bg-black/50 text-stone-200 border border-white/20"
-              }`}
+          {/* Incense Status Pill (only shown once lit or lighting so it does not repeat the toolbar button) */}
+          {(incenseLighting || incenseLit) && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="absolute top-3.5 left-3.5 pointer-events-none z-10"
             >
-              <Flame
-                className={`w-3.5 h-3.5 ${
-                  incenseLighting || incenseLit
-                    ? "text-amber-400 animate-pulse fill-current"
-                    : "text-stone-400"
-                }`}
-              />
-              <span>
-                {incenseLighting
-                  ? "Đang thắp hương"
-                  : incenseLit
-                    ? "Hương đang thắp"
-                    : "Hương chưa thắp"}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold backdrop-blur-md shadow-sm bg-amber-950/80 text-amber-200 border border-amber-400/50">
+                <Flame
+                  className="w-3.5 h-3.5 text-amber-400 animate-pulse fill-current"
+                  aria-hidden="true"
+                />
+                <span>
+                  {incenseLighting ? "Đang thắp hương" : "Hương đang thắp"}
+                </span>
               </span>
-            </span>
-          </div>
+            </div>
+          )}
         </div>
       )}
       {children}

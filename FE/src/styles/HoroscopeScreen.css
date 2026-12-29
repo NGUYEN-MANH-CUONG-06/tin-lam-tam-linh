@@ -1,0 +1,272 @@
+/* ==========================================================================
+   TIN LẮM TÂM LINH — CHIÊM NGHIỆM THEO NĂM (ĐỒNG BỘ DESIGN SYSTEM MÀN 1–7)
+   ========================================================================== */
+
+.horoscope-page-title:focus,
+.horoscope-page-title:focus-visible {
+  outline: none;
+}
+
+/* 1. KHUNG NỘI DUNG & CTA MỞ KHÓA */
+.horoscope-panel {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 28%, var(--ui-line));
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px -20px rgba(32, 18, 11, 0.22);
+  padding: clamp(1.15rem, 2.5vw, 1.75rem);
+}
+
+.horoscope-pillar-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 36%, var(--ui-surface));
+  padding: 1rem 1.1rem;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.horoscope-pillar-card:hover {
+  border-color: color-mix(in srgb, var(--ui-gold) 52%, var(--ui-line));
+}
+
+.horoscope-pillar-icon {
+  display: inline-flex;
+  height: 2.35rem;
+  width: 2.35rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 22%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  color: var(--ui-accent);
+}
+
+.horoscope-cta-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 44%, var(--ui-line));
+  background:
+    radial-gradient(circle at 92% 8%, rgba(217, 165, 71, 0.16) 0%, transparent 56%),
+    linear-gradient(180deg, var(--ui-surface) 0%, color-mix(in srgb, var(--ui-surface-soft) 52%, var(--ui-surface)) 100%);
+  box-shadow: 0 16px 36px -24px rgba(32, 18, 11, 0.28);
+  padding: clamp(1.25rem, 2.8vw, 1.85rem);
+}
+
+.dark .horoscope-cta-card {
+  border-color: color-mix(in srgb, var(--ui-gold) 42%, var(--ui-line));
+  background:
+    radial-gradient(circle at 92% 8%, rgba(217, 165, 71, 0.14) 0%, transparent 58%),
+    linear-gradient(180deg, var(--ui-surface) 0%, color-mix(in srgb, var(--ui-surface-soft) 72%, #0e0a09) 100%);
+  box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.55);
+}
+
+/* 2. QUOTA HUD & THANH TIẾN TRÌNH 24H */
+.horoscope-quota-bar {
+  height: 0.55rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-line) 75%, var(--ui-surface-soft));
+}
+
+.horoscope-quota-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ui-accent), color-mix(in srgb, var(--ui-gold) 85%, var(--ui-accent)));
+  transition: width 260ms ease;
+}
+
+.horoscope-quota-fill--empty {
+  background: color-mix(in srgb, var(--ui-muted) 65%, var(--ui-line));
+}
+
+/* 3. FORM NHẬP & CHỌN NHANH NĂM */
+.horoscope-input {
+  width: 100%;
+  min-height: 2.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 38%, var(--ui-surface));
+  padding: 0.6rem 0.9rem;
+  font-size: 0.9375rem;
+  color: var(--ui-ink);
+  color-scheme: light;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.dark .horoscope-input {
+  color-scheme: dark;
+}
+
+.horoscope-input:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  background: var(--ui-surface);
+}
+
+.horoscope-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.68;
+}
+
+.horoscope-year-chip {
+  display: inline-flex;
+  min-height: 2.2rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.25rem 0.78rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ui-muted);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.horoscope-year-chip:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  color: var(--ui-ink);
+}
+
+.horoscope-year-chip--active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+  color: var(--ui-accent);
+  font-weight: 600;
+}
+
+.horoscope-year-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.horoscope-consent-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 45%, var(--ui-surface));
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+}
+
+.horoscope-consent-box:has(input:focus-visible) {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+/* 4. LỊCH SỬ & 4 MỤC BẢN CHIÊM NGHIỆM */
+.horoscope-reading-tab {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.35rem 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ui-ink);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.horoscope-reading-tab:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+}
+
+.horoscope-reading-tab--active {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-surface));
+  color: var(--ui-accent);
+  font-weight: 600;
+}
+
+.horoscope-reading-tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.horoscope-section-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 32%, var(--ui-surface));
+  padding: 1.15rem 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.dark .horoscope-section-card {
+  background: color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface));
+}
+
+.horoscope-section-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 28%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-surface));
+  padding: 0.15rem 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ui-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5. SKELETON SHIMMER */
+.horoscope-skeleton {
+  border-radius: 16px;
+  border: 1px solid var(--ui-line);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface)) 0%,
+    color-mix(in srgb, var(--ui-surface-soft) 95%, var(--ui-surface)) 50%,
+    color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface)) 100%
+  );
+  background-size: 200% 100%;
+  animation: horoscopeShimmer 1.5s ease-in-out infinite;
+}
+
+.dark .horoscope-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  background-size: 200% 100%;
+}
+
+@keyframes horoscopeShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .horoscope-pillar-card,
+  .horoscope-quota-fill,
+  .horoscope-input,
+  .horoscope-year-chip,
+  .horoscope-reading-tab {
+    transition: none;
+  }
+
+  .horoscope-skeleton {
+    animation: none;
+  }
+}

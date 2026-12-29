@@ -330,3 +330,33 @@ for (const field of portFields) {
     });
   }
 }
+
+test("SMTP_USER accepts non-email provider usernames such as apikey and resend", (t) => {
+  for (const user of ["apikey", "resend"]) {
+    const env = loadEnv(t, {
+      SMTP_USER: user,
+    });
+    assert.equal(env.SMTP_USER, user);
+  }
+});
+
+test("reminder background job flags default to false", (t) => {
+  const env = loadEnv(t, {});
+  assert.equal(env.LUNAR_REMINDERS_ENABLED, "false");
+  assert.equal(env.MEMORIAL_REMINDERS_ENABLED, "false");
+});
+
+test("AI model defaults and production AI gate are valid and fail-closed", (t) => {
+  const env = loadEnv(t, {});
+  assert.equal(env.GEMINI_MODEL, "gemini-3.8-flash");
+  assert.equal(env.GROQ_MODEL, "openai/gpt-oss-20b");
+  assert.equal(env.READING_AI_ENABLED, false);
+  assert.equal(env.READING_AI_DAILY_ATTEMPTS, 0);
+
+  const enabledEnv = loadEnv(t, {
+    READING_AI_ENABLED: "true",
+    READING_AI_DAILY_ATTEMPTS: "25",
+  });
+  assert.equal(enabledEnv.READING_AI_ENABLED, true);
+  assert.equal(enabledEnv.READING_AI_DAILY_ATTEMPTS, 25);
+});

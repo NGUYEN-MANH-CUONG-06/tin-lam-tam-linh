@@ -1,4 +1,4 @@
-import {StrictMode, Suspense, lazy} from 'react';
+import { Component, StrictMode, Suspense, lazy, type ReactNode } from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
@@ -88,9 +88,42 @@ window.addEventListener("tltl:session-ended", event => {
     </main>
   );
 });
+class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="grid min-h-dvh place-items-center bg-surface p-5 text-ink">
+          <section role="alert" className="max-w-md rounded-3xl border border-line p-7 text-center shadow-sm">
+            <h1 className="font-display text-2xl font-bold">Tin Lắm Tâm Linh</h1>
+            <p className="my-5 text-muted">
+              Trang vừa gặp sự cố hiển thị ngoài dự kiến. Hãy tải lại trang để tiếp tục.
+            </p>
+            <button
+              type="button"
+              className="min-h-11 rounded-xl bg-action px-5 font-semibold text-on-action hover:bg-action-hover cursor-pointer"
+              onClick={() => window.location.reload()}
+            >
+              Tải lại trang
+            </button>
+          </section>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 root.render(
   <StrictMode>
-    {isAdminPath ? <Suspense fallback={<div role="status">Đang tải cổng quản trị…</div>}><AdminApp /></Suspense> : isEditorPath ? <Suspense fallback={<div role="status">Đang tải không gian biên tập…</div>}><EditorApp /></Suspense> : <App />}
+    <AppErrorBoundary>
+      {isAdminPath ? <Suspense fallback={<div role="status">Đang tải cổng quản trị…</div>}><AdminApp /></Suspense> : isEditorPath ? <Suspense fallback={<div role="status">Đang tải không gian biên tập…</div>}><EditorApp /></Suspense> : <App />}
+    </AppErrorBoundary>
   </StrictMode>,
 );
 

@@ -20,7 +20,10 @@ router.get("/key", (_req, res) => {
 });
 router.post("/subscriptions", validate(subscriptionSchema), async (req, res) => {
   const { endpoint, keys } = req.body;
-  await prisma.push_subscriptions.upsert({ where: { endpoint }, create: { user_id: req.user.id, endpoint, ...keys }, update: { user_id: req.user.id, ...keys } });
+  await prisma.$transaction(async (tx) => {
+    await tx.push_subscriptions.upsert({ where: { endpoint }, create: { user_id: req.user.id, endpoint, ...keys }, update: { user_id: req.user.id, ...keys } });
+    await tx.user_settings.upsert({ where: { user_id: req.user.id }, create: { user_id: req.user.id, push_notifications: true }, update: { push_notifications: true } });
+  });
   return sendSuccess(res, { message: "Đã bật nhắc giỗ trên thiết bị này" });
 });
 router.delete("/subscriptions", validate(endpointSchema), async (req, res) => {

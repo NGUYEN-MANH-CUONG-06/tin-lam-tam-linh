@@ -3,6 +3,12 @@ import type { RegionType, TopicType } from "./xinXamData";
 import { trackProductEvent } from "./productAnalytics";
 import type { SavedWishItem, SavedXinXamItem } from "../screens/AccountScreen";
 import type { ContentMetadata } from "./contentMetadata";
+import {
+  getXinKeoOutcomeCatalog,
+  type XinKeoOutcomeCatalogItem,
+} from "./xinKeoOutcomeCatalog";
+
+export type { XinKeoOutcomeCatalogItem };
 
 export interface SourcedProverb {
   id: string;
@@ -195,28 +201,26 @@ export interface XinKeoCast {
   meaning: string;
   guidance: string;
   guidanceBasis?: "OUTCOME" | "TOPIC";
-}
-
-export interface XinKeoOutcomeCatalogItem {
-  result: "YES" | "UNCLEAR" | "NO";
-  type: XinKeoCast["type"];
-  title: string;
-  subTitle: string;
-  statusLabel: string;
-  meaning: string;
-  guidance: string;
-  guidanceBasis?: "OUTCOME" | "TOPIC";
+  aiExplanation?: unknown;
 }
 
 export function loadXinKeoOutcomeCatalog(): Promise<XinKeoOutcomeCatalogItem[]> {
-  return Promise.resolve([]);
+  return Promise.resolve(getXinKeoOutcomeCatalog());
 }
 
 export interface XinKeoSession {
   id: string;
   question: string;
   drawId: string | null;
+  finalResult?: string | null;
+  createdAt?: string;
   throws: XinKeoCast[];
+}
+
+export function loadXinKeoSessions(): Promise<XinKeoSession[]> {
+  return apiRequest<{ items: XinKeoSession[] }>(
+    "/reflections/xin-keo/sessions",
+  ).then((result) => (Array.isArray(result?.items) ? result.items : []));
 }
 
 export function loadXinKeoSession(

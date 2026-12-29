@@ -1,0 +1,179 @@
+/* ==========================================================================
+   TIN LẮM TÂM LINH — VỀ CHÚNG TÔI & MINH BẠCH (MÀN 18)
+   ========================================================================== */
+
+.about-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  border: 1px solid var(--ui-line);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--ui-gold-soft) 45%, var(--ui-surface)) 0%,
+    var(--ui-surface) 58%,
+    color-mix(in srgb, var(--ui-accent-soft) 36%, var(--ui-surface)) 100%
+  );
+  box-shadow: 0 18px 42px -34px rgba(32, 18, 11, 0.35);
+}
+
+.about-hero-title-accent {
+  background: linear-gradient(100deg, var(--ui-accent) 0%, var(--ui-gold) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.about-hero-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.35rem;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 32%, var(--ui-line));
+  background: var(--ui-surface-soft);
+  box-shadow: 0 18px 36px -28px rgba(32, 18, 11, 0.45);
+}
+
+.about-hero-caption {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 2.25rem 1rem 0.9rem;
+  background: linear-gradient(to top, rgba(22, 14, 12, 0.84) 0%, rgba(22, 14, 12, 0.32) 60%, transparent 100%);
+  color: #fffaf5;
+}
+
+.about-anchor-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.about-anchor-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.125rem;
+  padding: 0.25rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.about-anchor-pill:hover {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.about-manifesto-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 30%, var(--ui-line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ui-gold-soft) 50%, var(--ui-surface)) 0%,
+    var(--ui-surface) 64%,
+    color-mix(in srgb, var(--ui-accent-soft) 34%, var(--ui-surface)) 100%
+  );
+  box-shadow: 0 14px 32px -28px rgba(32, 18, 11, 0.32);
+}
+
+.about-explore-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 1.5rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1.25rem;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.about-explore-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface));
+  box-shadow: 0 14px 28px -24px rgba(32, 18, 11, 0.38);
+}
+
+.about-explore-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 28%, transparent);
+}
+
+.about-credit-band {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: 1.1rem;
+  border: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-surface-soft) 65%, var(--ui-surface));
+}
+
+@media (min-width: 768px) {
+  .about-credit-band {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.about-support-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin-top: 1.25rem;
+  padding: 1.1rem 1.35rem;
+  border-radius: 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 24%, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-accent-soft) 52%, var(--ui-surface));
+}
+
+@media (min-width: 640px) {
+  .about-support-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.about-outro-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 30%, var(--ui-line));
+  background: linear-gradient(
+    130deg,
+    color-mix(in srgb, var(--ui-accent-soft) 48%, var(--ui-surface)) 0%,
+    var(--ui-surface) 52%,
+    color-mix(in srgb, var(--ui-gold-soft) 48%, var(--ui-surface)) 100%
+  );
+  box-shadow: 0 18px 36px -30px rgba(32, 18, 11, 0.36);
+}
+
+.dark .about-hero,
+.dark .about-manifesto-card,
+.dark .about-outro-card {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--ui-gold-soft) 28%, var(--ui-surface)) 0%,
+    var(--ui-surface) 60%,
+    color-mix(in srgb, var(--ui-accent-soft) 28%, var(--ui-surface)) 100%
+  );
+}
+
+.dark .about-support-bar {
+  background: color-mix(in srgb, var(--ui-accent-soft) 36%, var(--ui-surface));
+}

@@ -136,16 +136,74 @@ export function adaptRemoteRitual(item: RemoteContentItem): RitualGuideItem {
     const step = asRecord(value);
     return { stepNumber: asText(step.stepNumber) || String(index + 1), title: asText(step.title), desc: asText(step.desc) };
   }).filter((step) => step.title && step.desc);
+  const prayers: RitualPrayer[] = asArray(item.prayers).map((value, index) => {
+    const prayer = asRecord(value);
+    const prayerTitle = asText(prayer.title);
+    const content = asText(prayer.content);
+    const paragraphs = content.split(/\r?\n+/).map((line) => line.trim()).filter(Boolean);
+    const prayerSource = asText(prayer.source);
+    const prayerReview = asRecord(prayer.reviewMetadata);
+    const prayerUsageRights = asText(prayerReview.usageRights);
+    const prayerLocator = asText(prayerReview.sourceLocator);
+    const prayerReviewedBy = asText(prayerReview.reviewedBy);
+    const prayerReviewedOn = asText(prayerReview.reviewedOn);
+    const prayerApproved = prayer.verified === true
+      && prayerReview.rightsConfirmed === true
+      && Boolean(prayerReviewedBy && prayerReviewedOn)
+      && ["confirmed", "public-domain"].includes(prayerUsageRights)
+      && Boolean(prayerSource && prayerLocator);
+    const prayerUsageStatus: NonNullable<ContentMetadata["usageRights"]>["status"] =
+      ["confirmed", "public-domain", "permission-required"].includes(prayerUsageRights)
+        ? (prayerUsageRights as NonNullable<ContentMetadata["usageRights"]>["status"])
+        : "unknown";
+    const prayerKind: RitualPrayer["kind"] =
+      asText(prayer.kind) === "Văn khấn nôm" ? "Văn khấn nôm" : "Văn khấn";
+    const prayerMetadata: ContentMetadata = {
+      contentKind: "editorial",
+      editorialStatus: prayerApproved ? "approved" : "in-review",
+      quotationVerified: prayerApproved,
+      reviewedBy: prayerApproved ? prayerReviewedBy : undefined,
+      reviewedOn: prayerApproved ? prayerReviewedOn : undefined,
+      usageRights: prayerApproved ? {
+        status: prayerUsageStatus,
+        note: asText(prayerReview.reviewNote),
+      } : undefined,
+      sources: prayerSource ? [{
+        id: `${id}-prayer-${index + 1}-source`,
+        title: prayerSource,
+        ...(prayerSource.startsWith("https://") ? { url: prayerSource } : { bibliographicReference: prayerSource }),
+        ...(prayerLocator ? { locator: prayerLocator } : {}),
+      }] : [],
+      editorialNote: asText(prayerReview.reviewNote),
+    };
+    return {
+      id: asText(prayer.id) || `prayer-${index + 1}`,
+      preview: prayer.preview === true,
+      title: prayerTitle,
+      kind: prayerKind,
+      applicableTo: asText(prayer.applicableTo) || asText(item.occasion),
+      paragraphs,
+      usageNote: asText(prayerReview.reviewNote) || undefined,
+      metadata: prayerMetadata,
+    };
+  }).filter((prayer) => prayer.title && prayer.paragraphs.length > 0);
 
-  const regionValue = asText(item.region) as RitualRegionKey;
-  const region: RitualRegionKey = ["Bắc Bộ", "Trung Bộ", "Nam Bộ", "Thích ứng đa vùng"].includes(regionValue) ? regionValue : "all";
-  const occasionValue = asText(item.occasion) as RitualOccasionKey;
-  const occasion: RitualOccasionKey = ["Rằm", "Mùng một", "Tết Nguyên Đán", "Dịp gia đình", "Động thổ"].includes(occasionValue) ? occasionValue : "all";
+  const rawRegion = asText(item.region);
+  const normalizedRegion = rawRegion === "Toàn quốc" ? "Thích ứng đa vùng" : rawRegion;
+  const region: RitualRegionKey = ["Bắc Bộ", "Trung Bộ", "Nam Bộ", "Thích ứng đa vùng"].includes(normalizedRegion)
+    ? (normalizedRegion as RitualRegionKey)
+    : "Thích ứng đa vùng";
+  const occasionValue = asText(item.occasion);
+  const occasion: RitualOccasionKey = (
+    ["Rằm", "Mùng một", "Tết Nguyên Đán", "Dịp gia đình", "Động thổ"].includes(occasionValue)
+      ? occasionValue
+      : occasionValue || "Dịp gia đình"
+  ) as RitualOccasionKey;
   const imageApproved = imageMetadata.approved === true;
   const image = imageApproved ? asText(item.imageUrl) || asText(item.image) : "";
   const title = asText(item.title);
   const hasDetail = Object.keys(detail).length > 0
-    || checklists.length > 0 || steps.length > 0 || offerings.length > 0;
+    || checklists.length > 0 || steps.length > 0 || offerings.length > 0 || prayers.length > 0;
   const metadata: ContentMetadata = {
     contentKind: "editorial",
     editorialStatus: reviewComplete ? "published" : "in-review",
@@ -209,7 +267,7 @@ export function adaptRemoteRitual(item: RemoteContentItem): RitualGuideItem {
       }).filter((regional) => regional.region && regional.desc),
       fireSafetyRules: asArray(detail.fireSafetyRules).map(asText).filter(Boolean),
       closingQuote: asText(detail.closingQuote),
-      prayers: [],
+      prayers,
     } : undefined,
   };
 }

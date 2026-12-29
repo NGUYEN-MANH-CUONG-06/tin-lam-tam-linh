@@ -3,7 +3,7 @@ const signalService = require("../services/signal.service");
 const { sendSuccess } = require("../utils/response");
 
 async function analyzeSignal(req, res) {
-  const result = await moodService.analyzeSignal(req.body);
+  const result = await moodService.analyzeSignal(req.body, { allowAi: Boolean(req.user), userId: req.user?.id });
   return sendSuccess(res, { message: result.aiUsed ? "Contextual signal generated" : "Curated contextual signal retrieved", data: result });
 }
 

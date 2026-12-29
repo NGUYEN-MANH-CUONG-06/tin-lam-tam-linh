@@ -604,7 +604,7 @@ export function ContentEditor({
     if (!id) return;
     let active = true;
     Promise.resolve()
-      .then(() => active ? apiRequest<Record<string, unknown>>(`/admin/${kind}/${id}`) : null)
+      .then(() => active ? apiRequest<Record<string, unknown>>(`/admin/${kind}/${encodeURIComponent(id)}`) : null)
       .then((record) => {
         if (!active || !record) return;
         setExpectedUpdatedAt(
@@ -697,6 +697,7 @@ export function ContentEditor({
           setLocalCommunity(String(provenance.localCommunity ?? ""));
           setImageCaption(String(provenance.imageCaption ?? ""));
           setImageSource(String(provenance.imageSource ?? ""));
+          setImageCredit(String(provenance.imageCredit ?? provenance.imageSource ?? ""));
           setImageRightsBasis(String(provenance.imageRightsBasis ?? ""));
           setContentRightsBasis(String(provenance.contentRightsBasis ?? ""));
           if (
@@ -922,10 +923,13 @@ export function ContentEditor({
       return (
         hasTitle &&
         hasCategory &&
-        day >= 1 &&
-        day <= maxDay &&
+        Number.isInteger(month) &&
         month >= 1 &&
-        month <= 12
+        month <= 12 &&
+        maxDay != null &&
+        Number.isInteger(day) &&
+        day >= 1 &&
+        day <= maxDay
       );
     }
     if (kind === "rituals" || kind === "prayers") {
@@ -1053,7 +1057,15 @@ export function ContentEditor({
     if (!values.day.trim() || !values.month.trim()) {
       if (!values.day.trim()) addMissing("info", "ngày");
       if (!values.month.trim()) addMissing("info", "tháng");
-    } else if (day < 1 || day > maxDay || month < 1 || month > 12) {
+    } else if (
+      !Number.isInteger(month) ||
+      month < 1 ||
+      month > 12 ||
+      maxDay == null ||
+      !Number.isInteger(day) ||
+      day < 1 ||
+      day > maxDay
+    ) {
       addMissing("info", "ngày hợp lệ theo tháng và hệ lịch");
     }
   }
@@ -1427,7 +1439,7 @@ export function ContentEditor({
         sourceLocator: sourceLocator.trim(),
         localCommunity: localCommunity.trim(),
         imageCaption: imageCaption.trim(),
-        imageSource: imageSource.trim() || imageCredit.trim(),
+        imageSource: imageCredit.trim() || imageSource.trim(),
         imageRightsBasis: imageRightsBasis.trim(),
       };
       payload.sections = sections.map((sec, idx) => ({
@@ -1505,22 +1517,22 @@ export function ContentEditor({
         sourceLocator: sourceLocator.trim(),
         localCommunity: localCommunity.trim(),
         imageCaption: imageCaption.trim(),
-        imageSource: imageSource.trim() || imageCredit.trim(),
+        imageSource: imageCredit.trim() || imageSource.trim(),
         imageRightsBasis: imageRightsBasis.trim(),
       };
     }
 
     try {
       const savedRecord = await apiRequest<AdminRecord>(
-        `/admin/${kind}${id ? `/${id}` : ""}`,
+        `/admin/${kind}${id ? `/${encodeURIComponent(id)}` : ""}`,
         {
           method: id ? "PUT" : "POST",
           body: JSON.stringify(payload),
         },
       );
+      if (typeof savedRecord.updated_at === "string") setExpectedUpdatedAt(savedRecord.updated_at);
       if (kind === "prayers") {
         recovery.clear();
-        if (typeof savedRecord.updated_at === "string") setExpectedUpdatedAt(savedRecord.updated_at);
       }
       if (submitForReview) {
         toast.success(
@@ -4517,7 +4529,11 @@ export function ContentEditor({
                               rows={3}
                               placeholder="Người chụp, cơ quan phát hành hoặc kho ảnh kèm liên kết…"
                               value={imageCredit}
-                              onChange={(e) => setImageCredit(e.target.value)}
+                              onChange={(e) => {
+                                const nextCredit = e.target.value;
+                                setImageCredit(nextCredit);
+                                setImageSource(nextCredit);
+                              }}
                               style={{ minHeight: "76px" }}
                             />
                           </div>

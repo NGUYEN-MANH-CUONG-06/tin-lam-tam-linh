@@ -93,7 +93,7 @@ const CONTEXT_ICONS: Record<string, React.ReactNode> = {
   work: <Briefcase className="w-4 h-4 text-accent" />,
   family: <Home className="w-4 h-4 text-accent" />,
   relationship: <Heart className="w-4 h-4 text-accent" />,
-  self: <UserCheck className="w-4 h-4 text-accent" />,
+  study: <UserCheck className="w-4 h-4 text-accent" />,
 };
 
 export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
@@ -150,6 +150,38 @@ export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
     });
   };
 
+  const getOrCreateAudioCtx = (): AudioContext | null => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current.state === "suspended") {
+        void audioCtxRef.current.resume().catch(() => {});
+      }
+      return audioCtxRef.current;
+    } catch {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (audioElementRef.current) {
+        audioElementRef.current.pause();
+        audioElementRef.current = null;
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        void audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+  }, []);
+
   const playZenBellSound = () => {
     try {
       const audio = new Audio("/audio/meditation-bowl.mp3");
@@ -159,17 +191,8 @@ export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
       const playPromise = audio.play();
       if (playPromise !== undefined) {
         playPromise.catch(() => {
-          try {
-            const AudioCtx =
-              window.AudioContext ||
-              (window as unknown as { webkitAudioContext: typeof AudioContext })
-                .webkitAudioContext;
-            if (AudioCtx) {
-              const ctx = new AudioCtx();
-              audioCtxRef.current = ctx;
-              playSynthesizedBell(ctx, ctx.currentTime);
-            }
-          } catch {}
+          const ctx = getOrCreateAudioCtx();
+          if (ctx) playSynthesizedBell(ctx, ctx.currentTime);
         });
       }
     } catch {
@@ -283,7 +306,11 @@ export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5">
+          <div
+            role="radiogroup"
+            aria-label="Chọn một cảm xúc của bạn"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5"
+          >
             {MOODS_LIST.map((mood) => {
               const isSelected = selectedMood === mood.key;
 
@@ -291,7 +318,8 @@ export const MoodCheckInScreen: React.FC<MoodCheckInScreenProps> = ({
                 <button
                   key={mood.key}
                   type="button"
-                  aria-pressed={isSelected}
+                  role="radio"
+                  aria-checked={isSelected}
                   onClick={() => onSelectMood(mood.key)}
                   className={`mood-tile-card ${
                     isSelected ? "mood-tile-card--selected" : ""

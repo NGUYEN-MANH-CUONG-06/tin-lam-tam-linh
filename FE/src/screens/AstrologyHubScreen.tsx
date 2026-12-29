@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import { Badge } from "@/src/components/ui/badge";
 import { Card } from "@/src/components/ui/card";
 interface AstrologyHubScreenProps {
@@ -9,6 +9,7 @@ interface AstrologyHubScreenProps {
 
 export const AstrologyHubScreen: React.FC<AstrologyHubScreenProps> = ({
   onBackToExperience,
+  onGoToHoroscope,
 }) => {
 return (
     <div className="screen-shell">
@@ -66,6 +67,24 @@ return (
             Các màn hình lá số 12 cung và nhân tướng chưa có phương pháp và quy trình kiểm định phù hợp để phát hành. Ứng dụng sẽ không tạo kết quả minh họa như thể đó là luận giải thật.
           </p>
         </Card>
+        <Card className="mb-8 border-amber-500/35 bg-gradient-to-br from-surface via-surface to-amber-500/[0.06] p-6 sm:p-8">
+          <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            <span>Tính năng đang mở</span>
+          </div>
+          <h2 className="mb-2 font-display text-xl font-bold text-ink">Chiêm nghiệm theo năm (AI)</h2>
+          <p className="mb-5 max-w-2xl text-sm leading-relaxed text-muted">
+            Bạn có thể mở trải nghiệm chiêm nghiệm theo năm với góc nhìn văn hóa và tự soi chiếu bản thân. Tính năng này không lập lá số 12 cung hay dự đoán số mệnh.
+          </p>
+          <button
+            type="button"
+            onClick={onGoToHoroscope}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-action px-5 py-2.5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover cursor-pointer"
+          >
+            <span>Mở Chiêm nghiệm theo năm (AI)</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </Card>
         {/* Ethical Standards Footer */}
         <section className="mt-8 p-6 rounded-3xl bg-surface border border-line shadow-2xs">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 mb-3">
@@ -80,15 +99,15 @@ return (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div className="p-3 rounded-2xl bg-surface-soft border border-line">
               <strong className="text-ink block mb-0.5">Không mê tín dị đoan</strong>
-              <span className="text-stone-500 text-[11px]">Không gieo rắc sợ hãi hay định đoạt số phận bi quan.</span>
+              <span className="text-stone-500 dark:text-stone-400 text-[11px]">Không gieo rắc sợ hãi hay định đoạt số phận bi quan.</span>
             </div>
             <div className="p-3 rounded-2xl bg-surface-soft border border-line">
               <strong className="text-ink block mb-0.5">Không kinh doanh bùa ngải</strong>
-              <span className="text-stone-500 text-[11px]">Không bán vật phẩm cầu may, hóa giải tai ương vụ lợi.</span>
+              <span className="text-stone-500 dark:text-stone-400 text-[11px]">Không bán vật phẩm cầu may, hóa giải tai ương vụ lợi.</span>
             </div>
             <div className="p-3 rounded-2xl bg-surface-soft border border-line">
               <strong className="text-ink block mb-0.5">Tôn trọng quyền riêng tư</strong>
-              <span className="text-stone-500 text-[11px]">Không lưu trữ hay truyền tải ngày sinh và hình ảnh của bạn.</span>
+              <span className="text-stone-500 dark:text-stone-400 text-[11px]">Chiêm nghiệm theo năm (AI) chỉ dùng ngày sinh khi bạn chủ động kích hoạt và lưu trong lịch sử tài khoản của riêng bạn; bạn có thể xóa bất cứ lúc nào trong Cài đặt.</span>
             </div>
           </div>
         </section>

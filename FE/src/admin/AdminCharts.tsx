@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
+import {
+  computeTrendMaxValue,
+  formatTrendAxisLabel,
+  getTooltipAlignClass,
+} from "./adminOverviewHelpers";
 
 // ==========================================
 // 1. MINI SPARKLINE CHART (Dùng cho Metric Cards)
@@ -83,23 +88,20 @@ export function InteractiveTrendChart({
 }: {
   title?: string;
   subtitle?: string;
-  data?: Array<{ label: string; value: number; secondary?: number }>;
+  data?: Array<{ date?: string; label: string; value: number; secondary?: number }>;
 }) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const width = 640;
   const height = 220;
   const padLeft = 45;
-  const padRight = 20;
+  const padRight = 24;
   const padTop = 20;
-  const padBottom = 35;
+  const padBottom = 38;
 
   const isAllZero = !data.length || data.every((d) => (d.value || 0) === 0 && (!d.secondary || d.secondary === 0));
-
-  const maxVal = Math.max(
-    ...(data.length ? data.map((d) => Math.max(d.value, d.secondary || 0)) : [0]),
-    100
-  );
+  const maxVal = computeTrendMaxValue(data);
+  const axisLabels = data.map((d) => formatTrendAxisLabel(d));
 
   const getX = (index: number) =>
     padLeft + (index / Math.max(1, data.length - 1)) * (width - padLeft - padRight);
@@ -158,7 +160,7 @@ export function InteractiveTrendChart({
               <g key={i}>
                 <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="var(--admin-line, rgba(255,255,255,0.08))" strokeDasharray="3 3" />
                 <text x={padLeft - 8} y={y + 4} fill="var(--admin-muted, #88786f)" fontSize="10" textAnchor="end">
-                  {val.toLocaleString()}
+                  {val.toLocaleString("vi-VN")}
                 </text>
               </g>
             );
@@ -175,12 +177,12 @@ export function InteractiveTrendChart({
           {/* Trục X nhãn ngày */}
           {data.map((d, i) => {
             const x = getX(i);
-            const y = height - 12;
+            const y = height - 13;
             const isHovered = hoveredIndex === i;
             return (
               <g key={i} onMouseEnter={() => setHoveredIndex(i)} onMouseLeave={() => setHoveredIndex(null)} style={{ cursor: "pointer" }}>
-                <text x={x} y={y} fill={isHovered ? "var(--admin-ink, #fff)" : "var(--admin-muted, #a8998e)"} fontSize="11" textAnchor="middle" fontWeight={isHovered ? "bold" : "normal"}>
-                  {d.label}
+                <text x={x} y={y} fill={isHovered ? "var(--admin-ink, #fff)" : "var(--admin-muted, #a8998e)"} fontSize="10.5" textAnchor="middle" fontWeight={isHovered ? "bold" : "normal"}>
+                  {axisLabels[i]?.short ?? d.label}
                 </text>
 
                 {/* Điểm nút */}
@@ -201,7 +203,7 @@ export function InteractiveTrendChart({
           <div className="admin-chart-empty-state">
             <span className="admin-chart-empty-badge">
               <Sparkles size={14} style={{ color: "var(--admin-gold)" }} />
-              Hệ thống sẵn sàng ghi nhận lượt truy cập và tương tác mới từ ứng dụng
+              Chưa có sự kiện đo lường trong 7 ngày qua (chỉ ghi nhận phiên bật chia sẻ ẩn danh)
             </span>
           </div>
         )}
@@ -209,13 +211,13 @@ export function InteractiveTrendChart({
         {/* Tooltip khi hover */}
         {hoveredIndex !== null && data[hoveredIndex] && (
           <div
-            className="admin-chart-tooltip"
+            className={`admin-chart-tooltip ${getTooltipAlignClass(hoveredIndex, data.length)}`}
             style={{
               left: `${(getX(hoveredIndex) / width) * 100}%`,
               top: `${(getY(data[hoveredIndex].value) / height) * 100}%`,
             }}
           >
-            <strong>{data[hoveredIndex].label}</strong>
+            <strong>{axisLabels[hoveredIndex]?.full ?? data[hoveredIndex].label}</strong>
             <div className="tooltip-line gold">Lượt truy cập: {data[hoveredIndex].value.toLocaleString("vi-VN")}</div>
             {data[hoveredIndex].secondary !== undefined && (
               <div className="tooltip-line crimson">Tương tác: {data[hoveredIndex].secondary?.toLocaleString("vi-VN")}</div>
@@ -357,9 +359,17 @@ export function DonutChart({
 export function ContentStatusBarChart({
   title = "Trạng thái thẩm định theo danh mục",
   categories = [],
+  verifiedLabel = "Đã xác minh",
+  unverifiedLabel = "Cần rà soát",
+  verifiedUnit = "đạt",
+  unverifiedUnit = "chờ",
 }: {
   title?: string;
   categories?: Array<{ name: string; verified: number; unverified: number }>;
+  verifiedLabel?: string;
+  unverifiedLabel?: string;
+  verifiedUnit?: string;
+  unverifiedUnit?: string;
 }) {
   const maxTotal = Math.max(...(categories.length ? categories.map((c) => c.verified + c.unverified) : [0]), 1);
 
@@ -369,10 +379,10 @@ export function ContentStatusBarChart({
         <h4>{title}</h4>
         <div className="admin-barchart-legend">
           <span className="barchart-legend-item">
-            <span className="barchart-dot verified" /> Đã xác minh
+            <span className="barchart-dot verified" /> {verifiedLabel}
           </span>
           <span className="barchart-legend-item">
-            <span className="barchart-dot unverified" /> Cần rà soát
+            <span className="barchart-dot unverified" /> {unverifiedLabel}
           </span>
         </div>
       </div>
@@ -380,9 +390,9 @@ export function ContentStatusBarChart({
       <div className="admin-barchart-list">
         {categories.map((cat) => {
           const total = cat.verified + cat.unverified;
-          const pctVerified = Math.round((cat.verified / total) * 100);
-          const pctUnverified = 100 - pctVerified;
-          const barWidthPercent = (total / maxTotal) * 100;
+          const pctVerified = total === 0 ? 0 : Math.round((cat.verified / total) * 100);
+          const pctUnverified = total === 0 ? 0 : 100 - pctVerified;
+          const barWidthPercent = maxTotal > 0 ? (total / maxTotal) * 100 : 0;
 
           return (
             <div className="admin-bar-row" key={cat.name}>
@@ -395,18 +405,18 @@ export function ContentStatusBarChart({
                   <div
                     className="admin-bar-segment verified"
                     style={{ width: `${pctVerified}%` }}
-                    title={`Đã xác minh: ${cat.verified}`}
+                    title={`${verifiedLabel}: ${cat.verified}`}
                   />
                   <div
                     className="admin-bar-segment unverified"
                     style={{ width: `${pctUnverified}%` }}
-                    title={`Chờ duyệt: ${cat.unverified}`}
+                    title={`${unverifiedLabel}: ${cat.unverified}`}
                   />
                 </div>
               </div>
               <div className="admin-bar-stats">
-                <span className="v-stat">{cat.verified} đạt</span>
-                {cat.unverified > 0 && <span className="u-stat">{cat.unverified} chờ</span>}
+                <span className="v-stat">{cat.verified} {verifiedUnit}</span>
+                {cat.unverified > 0 && <span className="u-stat">{cat.unverified} {unverifiedUnit}</span>}
               </div>
             </div>
           );
@@ -511,6 +521,7 @@ export function ContentSectionAnalyticsDeck({
           ]}
           size={96}
           strokeWidth={14}
+          unit="mục"
         />
       </div>
     </div>

@@ -26,7 +26,7 @@ async function claim(db){
     RETURNING n.id,n.user_id,n.data`;
   return row;
 }
-async function processOne(db,row,env,send){
+async function processOne(db,row,env,send,logger){
   const {id,user_id,data}=row;
   const where={id,user_id,data:{path:["pushLease"],equals:data.pushLease}};
   const devices=data.pushV1?.devices||{};
@@ -39,7 +39,14 @@ async function processOne(db,row,env,send){
       data:{claimed_until:new Date(Date.now()+120000)}});
     if(!lock.count)return;
     const result=await deliver(db,id,sub.id,env,send);
-    devices[sub.id]=outcome(last,result);
+    if(result==="expired"){
+      await db.push_subscriptions.deleteMany?.({where:{id:sub.id,user_id}}).catch(()=>{});
+    }
+    const nextOutcome=outcome(last,result);
+    if(result==="credentials"||nextOutcome.status==="exhausted"){
+      logger?.warn?.("Web Push delivery stopped for device",{notificationId:id,subscriptionId:sub.id,status:nextOutcome.status});
+    }
+    devices[sub.id]=nextOutcome;
     const saved=await db.notifications.updateMany({where,data:{data:{...data,pushV1:{devices}}}});
     if(!saved.count)return;
   }
@@ -53,13 +60,13 @@ async function processOne(db,row,env,send){
     delivered_at:!delay&&accepted?new Date():null
   }});
 }
-async function run(db,env,send,stopped=()=>false){
+async function run(db,env,send,stopped=()=>false,logger){
   if(!enabled(env))return 0;
   let count=0;
   while(count<25&&!stopped()){
     const row=await claim(db);
     if(!row)break;
-    await processOne(db,row,env,send);
+    await processOne(db,row,env,send,logger);
     count++;
   }
   return count;
@@ -68,8 +75,8 @@ function start(db,env,logger){
   if(!enabled(env))return async()=>{};
   let pending,closed=false;
   function tick(){
-    if(!pending&&!closed)pending=run(db,env,undefined,()=>closed)
-      .catch(()=>logger.warn("Web Push batch interrupted. Retrying after lease expiry."))
+    if(!pending&&!closed)pending=run(db,env,undefined,()=>closed,logger)
+      .catch((error)=>logger.warn("Web Push batch interrupted. Retrying after lease expiry.",{errorMessage:error?.message}))
       .finally(()=>{pending=undefined});
   }
   const timer=setInterval(tick,15000);

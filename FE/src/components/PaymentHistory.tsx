@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "../lib/api";
+import { getOrderStatusBadgeMeta } from "../data/membershipScreenHelpers";
 
 interface Entry {
   id: string;
@@ -21,21 +22,19 @@ interface HistoryPage {
   pageSize: number;
 }
 
-const labels: Record<string, string> = {
-  PENDING: "Chờ xác nhận",
-  PAID: "Đã thanh toán",
-  FAILED: "Không thành công",
-  CANCELLED: "SePay xác nhận đã hủy",
-  ABANDONED: "Đã bỏ yêu cầu trước khi mở thanh toán",
-  EXPIRED: "Đã đóng thời hạn mở thanh toán",
-};
-
-export function PaymentHistory({ email }: { email?: string }) {
+export function PaymentHistory({
+  email,
+  onLogin,
+}: {
+  email?: string;
+  onLogin?: () => void;
+}) {
   const [kind, setKind] = useState("membership");
   const [page, setPage] = useState(1);
   const [data, setData] = useState<HistoryPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState("");
+  const [confirmCloseId, setConfirmCloseId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -48,6 +47,7 @@ export function PaymentHistory({ email }: { email?: string }) {
 
     setData(null);
     setError("");
+    setConfirmCloseId(null);
     setLoading(Boolean(email));
 
     if (email) {
@@ -56,9 +56,7 @@ export function PaymentHistory({ email }: { email?: string }) {
         page: String(page),
       });
 
-      void apiRequest<HistoryPage>(
-        `/payments/orders?${params}`
-      )
+      void apiRequest<HistoryPage>(`/payments/orders?${params}`)
         .then((result) => {
           if (version === versionRef.current) {
             setData(result);
@@ -69,7 +67,7 @@ export function PaymentHistory({ email }: { email?: string }) {
             setError(
               cause instanceof Error
                 ? cause.message
-                : "Chưa tải được lịch sử đơn."
+                : "Chưa tải được lịch sử đơn.",
             );
           }
         })
@@ -99,13 +97,13 @@ export function PaymentHistory({ email }: { email?: string }) {
         status: string;
         reconciliation?: string;
         payment_review_status?: string;
-      }>(
-        `/payments/sepay/orders/${encodeURIComponent(id)}/reconcile`,
-        { method: "POST" }
-      );
+      }>(`/payments/sepay/orders/${encodeURIComponent(id)}/reconcile`, {
+        method: "POST",
+      });
 
       if (version !== versionRef.current) return;
 
+      const statusMeta = getOrderStatusBadgeMeta(result.status);
       const detail =
         result.payment_review_status === "OPEN"
           ? " Khoản thanh toán cần nhóm hỗ trợ xử lý."
@@ -113,19 +111,62 @@ export function PaymentHistory({ email }: { email?: string }) {
             ? " Chưa tìm thấy đơn trên SePay."
             : "";
 
-      setMessage(
-        `Đơn ${id}: ${
-          labels[result.status] ?? result.status
-        }.${detail}`
-      );
+      setMessage(`Đơn ${id}: ${statusMeta.label}.${detail}`);
 
+      if (["PAID", "CANCELLED", "EXPIRED"].includes(result.status)) {
+        window.dispatchEvent(new CustomEvent("tltl:commerce-updated"));
+      }
+      setReload((value) => value + 1);
+    } catch (cause) {
+      if (version === versionRef.current) {
+        setError(
+          cause instanceof Error ? cause.message : "Chưa đối soát được đơn.",
+        );
+      }
+    } finally {
+      lockRef.current = false;
+      setBusyId("");
+    }
+  };
+
+  const closePendingOrder = async (id: string) => {
+    if (!email || lockRef.current || loading) return;
+
+    const version = versionRef.current;
+    lockRef.current = true;
+    setBusyId(id);
+    setMessage("");
+    setError("");
+
+    try {
+      const result = await apiRequest<{
+        id: string;
+        status: string;
+        alreadyPaid?: boolean;
+        unchanged?: boolean;
+      }>(`/payments/orders/${encodeURIComponent(id)}/cancel`, {
+        method: "POST",
+      });
+
+      if (version !== versionRef.current) return;
+
+      const statusMeta = getOrderStatusBadgeMeta(result.status);
+      setMessage(
+        result.alreadyPaid
+          ? `Đơn ${id} đã được xác nhận thanh toán trước đó.`
+          : result.unchanged
+            ? `Đơn ${id} hiện đang ở trạng thái ${statusMeta.label}.`
+            : `Đơn ${id}: đã đóng phiên chờ (${statusMeta.label}).`,
+      );
+      setConfirmCloseId(null);
+      window.dispatchEvent(new CustomEvent("tltl:commerce-updated"));
       setReload((value) => value + 1);
     } catch (cause) {
       if (version === versionRef.current) {
         setError(
           cause instanceof Error
             ? cause.message
-            : "Chưa đối soát được đơn."
+            : "Chưa đóng được phiên chờ thanh toán.",
         );
       }
     } finally {
@@ -136,23 +177,19 @@ export function PaymentHistory({ email }: { email?: string }) {
 
   const disabled = loading || Boolean(busyId);
   const buttonClass =
-    "min-h-11 rounded-lg border border-line px-4 py-2 text-sm disabled:opacity-50";
+    "min-h-10 rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors disabled:opacity-50 cursor-pointer";
 
   return (
-    <section className="my-8 rounded-3xl border border-line bg-surface p-6">
-      <h2 className="text-xl font-semibold">
-        Lịch sử đơn thanh toán
-      </h2>
+    <section className="rounded-3xl border border-line bg-surface p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-bold text-ink">
+          Lịch sử đơn thanh toán
+        </h2>
 
-      {!email ? (
-        <p className="mt-3 text-sm text-muted">
-          Đăng nhập để xem đơn của tài khoản.
-        </p>
-      ) : (
-        <>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <label className="text-sm">
-              Loại đơn
+        {email && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="text-xs font-semibold text-muted flex items-center gap-2">
+              <span>Loại đơn</span>
               <select
                 value={kind}
                 disabled={disabled}
@@ -161,7 +198,7 @@ export function PaymentHistory({ email }: { email?: string }) {
                   setPage(1);
                   setMessage("");
                 }}
-                className="ml-2 min-h-11 rounded-lg border border-line bg-surface p-2 text-ink"
+                className="min-h-9 rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-xs font-semibold text-ink"
               >
                 <option value="membership">Hội viên</option>
                 <option value="digital">Vật phẩm</option>
@@ -170,129 +207,240 @@ export function PaymentHistory({ email }: { email?: string }) {
 
             <button
               type="button"
-              className={buttonClass}
+              className="rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors disabled:opacity-50 cursor-pointer !min-h-0 h-9"
               disabled={disabled}
               onClick={() => setReload((value) => value + 1)}
             >
               Tải lại lịch sử
             </button>
           </div>
+        )}
+      </div>
 
+      {!email ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/20 bg-accent-soft/50 px-4 py-3">
+          <p className="text-sm text-ink">
+            Đăng nhập để xem lịch sử đơn thanh toán và đối soát giao dịch của
+            tài khoản.
+          </p>
+          {onLogin && (
+            <button
+              type="button"
+              onClick={onLogin}
+              className="min-h-10 rounded-xl bg-action px-4 py-2 text-xs font-semibold text-on-action hover:bg-action-hover transition-colors cursor-pointer"
+            >
+              Đăng nhập để xem lịch sử đơn
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
           {loading && (
-            <p role="status" className="mt-3">
-              Đang tải lịch sử đơn…
-            </p>
+            <div
+              role="status"
+              aria-label="Đang tải lịch sử đơn"
+              className="space-y-3 animate-pulse"
+            >
+              <div className="h-24 rounded-2xl bg-surface-soft/75" />
+              <div className="h-24 rounded-2xl bg-surface-soft/60" />
+            </div>
           )}
 
           {error && (
-            <p role="alert" className="mt-3 text-danger">
+            <p
+              role="alert"
+              className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+            >
               {error}
             </p>
           )}
 
           {message && (
-            <p role="status" className="mt-3 text-sm">
+            <p
+              role="status"
+              className="rounded-xl border border-line bg-surface-soft/60 px-3.5 py-2.5 text-sm text-ink"
+            >
               {message}
             </p>
           )}
 
           {data && (
             <>
-              <p className="mt-4 text-sm text-muted">
+              <p className="text-xs font-medium text-muted">
                 {data.total} đơn · Trang {data.page}
               </p>
 
               {!data.items.length && (
-                <p className="mt-3 text-sm">
+                <div className="rounded-2xl border border-dashed border-line bg-surface-soft/40 p-5 text-center text-sm text-muted">
                   Chưa có đơn trong nhóm này.
-                </p>
+                </div>
               )}
 
-              <ul className="mt-4 space-y-3">
-                {data.items.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="rounded-xl border border-line p-4"
-                  >
-                    <h3 className="font-semibold">
-                      {entry.name}
-                    </h3>
-
-                    <p className="mt-1 break-all text-xs text-muted">
-                      Mã đơn: {entry.id}
-                    </p>
-
-                    <p className="mt-2 text-sm">
-                      {entry.amount.toLocaleString("vi-VN")}đ
-                      {" · "}
-                      {labels[entry.status] ?? entry.status}
-                    </p>
-
-                    <p className="mt-1 text-xs text-muted">
-                      Tạo lúc{" "}
-                      {new Date(entry.createdAt).toLocaleString("vi-VN")}
-                    </p>
-
-                    {entry.paymentEnvironment === "sandbox" && (
-                      <p className="mt-2 text-sm">
-                        Đơn thử nghiệm, không phải thanh toán thật.
-                      </p>
-                    )}
-
-                    {entry.paymentReviewStatus === "OPEN" && (
-                      <p className="mt-2 text-sm text-danger">
-                        Khoản thanh toán cần được hỗ trợ.
-                        Hãy cung cấp mã đơn khi liên hệ.
-                      </p>
-                    )}
-
-                    {entry.paymentProvider === "SEPAY" &&
-                      ["PENDING", "CANCELLED", "EXPIRED"].includes(
-                        entry.status
-                      ) && (
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          className={`${buttonClass} mt-3`}
-                          onClick={() => void reconcile(entry.id)}
+              <ul className="space-y-3">
+                {data.items.map((entry) => {
+                  const statusMeta = getOrderStatusBadgeMeta(entry.status);
+                  const isConfirming = confirmCloseId === entry.id;
+                  return (
+                    <li
+                      key={entry.id}
+                      className="rounded-2xl border border-line bg-surface-soft/40 p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="font-display font-bold text-ink">
+                            {entry.name}
+                          </h3>
+                          <p className="mt-0.5 break-all text-xs text-muted">
+                            Mã đơn: {entry.id}
+                          </p>
+                        </div>
+                        <span
+                          className={`membership-badge membership-badge--${statusMeta.tone}`}
                         >
-                          {busyId === entry.id
-                            ? "Đang kiểm tra…"
-                            : "Kiểm tra với SePay"}
-                        </button>
+                          {statusMeta.label}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                        <strong className="text-accent tabular-nums">
+                          {entry.amount.toLocaleString("vi-VN")}đ
+                        </strong>
+                        <span className="text-xs text-muted tabular-nums">
+                          Tạo lúc{" "}
+                          {new Date(entry.createdAt).toLocaleString("vi-VN")}
+                        </span>
+                      </div>
+
+                      {entry.paymentEnvironment === "sandbox" && (
+                        <p className="membership-sandbox-banner text-xs">
+                          Đơn thử nghiệm, không phải thanh toán thật.
+                        </p>
                       )}
-                  </li>
-                ))}
+
+                      {entry.paymentReviewStatus === "OPEN" && (
+                        <p className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+                          Khoản thanh toán cần được hỗ trợ. Hãy cung cấp mã đơn
+                          khi liên hệ.
+                        </p>
+                      )}
+
+                      {entry.paymentProvider === "SEPAY" &&
+                        ["PENDING", "CANCELLED", "EXPIRED"].includes(
+                          entry.status,
+                        ) && (
+                          <div className="space-y-2.5 pt-1">
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                disabled={disabled}
+                                className={buttonClass}
+                                onClick={() => void reconcile(entry.id)}
+                              >
+                                {busyId === entry.id
+                                  ? "Đang kiểm tra…"
+                                  : "Kiểm tra với SePay"}
+                              </button>
+
+                              {entry.status === "PENDING" && !isConfirming && (
+                                <button
+                                  type="button"
+                                  disabled={disabled}
+                                  className="min-h-10 rounded-xl border border-danger/35 bg-danger-soft/50 px-4 py-2 text-xs font-semibold text-danger hover:bg-danger-soft transition-colors disabled:opacity-50 cursor-pointer"
+                                  onClick={() => setConfirmCloseId(entry.id)}
+                                >
+                                  Đóng phiên chờ
+                                </button>
+                              )}
+                            </div>
+
+                            {entry.status === "PENDING" && isConfirming && (
+                              <div
+                                role="alertdialog"
+                                aria-label="Xác nhận đóng phiên chờ thanh toán"
+                                className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-xs space-y-2"
+                              >
+                                <p className="font-medium text-danger leading-relaxed">
+                                  Đóng phiên chờ thanh toán cho đơn này? Nếu bạn
+                                  đã chuyển khoản trước đó, hãy bấm “Kiểm tra
+                                  với SePay” để hệ thống xác nhận lại.
+                                </p>
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={disabled}
+                                    onClick={() => setConfirmCloseId(null)}
+                                    className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:bg-surface-soft cursor-pointer !min-h-0"
+                                  >
+                                    Hủy
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={disabled}
+                                    onClick={() =>
+                                      void closePendingOrder(entry.id)
+                                    }
+                                    className="rounded-lg bg-danger-action hover:bg-danger-action-hover px-2.5 py-1 text-xs font-semibold text-on-action cursor-pointer !min-h-0"
+                                  >
+                                    {busyId === entry.id
+                                      ? "Đang đóng…"
+                                      : "Xác nhận đóng phiên"}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                    </li>
+                  );
+                })}
               </ul>
 
-              <div className="mt-4 flex gap-3">
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={disabled || page <= 1}
-                  onClick={() => setPage((value) => value - 1)}
-                >
-                  Trang trước
-                </button>
+              {(page > 1 || page * data.pageSize < data.total) && (
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={disabled || page <= 1}
+                    onClick={() => setPage((value) => value - 1)}
+                  >
+                    Trang trước
+                  </button>
 
-                <button
-                  type="button"
-                  className={buttonClass}
-                  disabled={
-                    disabled ||
-                    page * data.pageSize >= data.total
-                  }
-                  onClick={() => setPage((value) => value + 1)}
-                >
-                  Trang sau
-                </button>
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={disabled || page * data.pageSize >= data.total}
+                    onClick={() => setPage((value) => value + 1)}
+                  >
+                    Trang sau
+                  </button>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-line bg-surface-soft/50 p-4 text-xs leading-relaxed text-muted">
+                <p className="font-semibold text-ink">
+                  Hỗ trợ thanh toán &amp; Chính sách đối soát / hoàn tiền
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-4">
+                  <li>
+                    Sau khi đơn được xác nhận, bấm kiểm tra lại trạng thái hội
+                    viên hoặc tải lại kho vật phẩm ở các mục tương ứng.
+                  </li>
+                  <li>
+                    Nếu đã chuyển khoản nhưng đơn chưa cập nhật, chờ 2–3 phút
+                    rồi bấm “Kiểm tra với SePay”.
+                  </li>
+                  <li>
+                    Nếu phát sinh thanh toán trùng hoặc cần hỗ trợ hoàn tiền,
+                    vui lòng liên hệ nhóm hỗ trợ kèm mã đơn và thời điểm giao
+                    dịch.
+                  </li>
+                  <li>
+                    Tuyệt đối không chia sẻ mật khẩu hoặc mã OTP ngân hàng cho
+                    bất kỳ ai.
+                  </li>
+                </ul>
               </div>
-
-              <p className="mt-4 text-xs text-muted">
-                Sau khi đơn được xác nhận, bấm kiểm tra lại
-                trạng thái hội viên hoặc tải lại kho vật phẩm
-                ở các mục phía trên.
-              </p>
             </>
           )}
         </>

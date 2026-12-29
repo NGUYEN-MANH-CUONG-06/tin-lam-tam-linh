@@ -7,10 +7,10 @@ const DSVH_INVENTORY_URL = "https://dsvh.gov.vn/danh-muc-di-san-van-hoa-phi-vat-
 
 const articles = [
   ["dinh-lang-bac-bo", "Căn cốt đình làng Bắc Bộ & Tục thờ Thành hoàng", "NORTH", "Không gian tín ngưỡng", "/images/temple_bac_bo.jpg"],
-  ["tien-dung-chu-dong-tu", "Tiên Dung và Chử Đồng Tử", "NORTH", "Điển tích xưa", "/images/tien_dung_chu_dong_tu.jpg"],
+  ["tien-dung-chu-dong-tu", "Tiên Dung và Chử Đồng Tử", "NORTH", "Điển tích xưa", "/images/chu_dong_tu.jpg"],
   ["den-hung", "Đền Hùng và đạo lý nhớ nguồn", "NORTH", "Lễ hội truyền thống", "/images/den_hung.jpg"],
-  ["dien-hon-chen", "Điện Hòn Chén và giao thoa văn hóa", "CENTRAL", "Không gian tín ngưỡng", "/images/dien_hon_chen.jpg"],
-  ["le-hoi-cau-ngu", "Lễ hội Cầu Ngư", "CENTRAL", "Lễ hội truyền thống", "/images/sea_prayer.jpg"],
+  ["dien-hon-chen", "Điện Hòn Chén và giao thoa văn hóa", "CENTRAL", "Không gian tín ngưỡng", "/images/hue_trung_bo.jpg"],
+  ["le-hoi-cau-ngu", "Lễ hội Cầu Ngư", "CENTRAL", "Lễ hội truyền thống", "/images/cau_ngu.jpg"],
   ["mieu-ba-chua-xu", "Miếu Bà Chúa Xứ Núi Sam", "SOUTH", "Phong tục & Nghi lễ", "/images/mieu_ba_chua_xu.jpg"],
 ];
 
@@ -154,6 +154,7 @@ async function seedContent() {
       category: event.category,
       description: event.description,
       source: event.source,
+      editorial_status: "PUBLISHED",
       verified: true,
       active: true,
     };

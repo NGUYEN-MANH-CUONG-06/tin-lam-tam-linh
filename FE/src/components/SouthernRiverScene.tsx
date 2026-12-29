@@ -5,23 +5,50 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Water } from "three/examples/jsm/objects/Water.js";
 import { AppDialog } from "./AppDialog";
+import { SchoolSupportNotice } from "./SchoolSupportNotice";
 import { Button } from "./ui/button";
 import {
+  Crown,
   Sparkles,
-  Send,
   RotateCcw,
-  Compass,
-  Eye,
-  Heart,
-  Volume2,
   Moon,
   Flower2,
 } from "lucide-react";
 import {
+  loadRoyalLanternCount,
   useRoyalLantern,
 } from "../data/inventoryService";
+import {
+  LANTERN_QUICK_PROMPTS,
+  formatRoyalLanternBalance,
+  getRoyalLanternRequestKey,
+} from "../data/wishScreenData";
 import { disposeThreeScene } from "./threeSceneUtils";
 import type { ReleasedLanternWish } from "../data/wishReleaseSession";
+
+function disposeObjectTree(root: THREE.Object3D): void {
+  const textures = new Set<THREE.Texture>();
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+
+  root.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      geometries.add(object.geometry);
+      const list = Array.isArray(object.material) ? object.material : [object.material];
+      list.forEach((mat) => {
+        if (!mat) return;
+        materials.add(mat);
+        Object.values(mat).forEach((value) => {
+          if (value instanceof THREE.Texture) textures.add(value);
+        });
+      });
+    }
+  });
+
+  geometries.forEach((geo) => geo.dispose());
+  materials.forEach((mat) => mat.dispose());
+  textures.forEach((tex) => tex.dispose());
+}
 
 interface FloatingLantern {
   group: THREE.Group;
@@ -134,7 +161,7 @@ function LanternStylePreview({ royal }: { royal: boolean }) {
     }
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.setSize(host.clientWidth || 160, host.clientHeight || 160);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.2;
@@ -320,10 +347,14 @@ function LanternStylePreview({ royal }: { royal: boolean }) {
   );
 }
 
+type RiverViewPreset = "overview" | "boat" | "lanterns";
+
 interface SouthernRiverSceneProps {
   initialWishes?: ReleasedLanternWish[];
   currentUserEmail?: string;
   onWishReleased?: (wish: ReleasedLanternWish) => void;
+  onGoToMembership?: () => void;
+  onGoToLogin?: () => void;
 }
 
 // Tạo Procedural Normal Map cho dòng sông trôi êm ả
@@ -382,6 +413,8 @@ export function SouthernRiverScene({
   initialWishes = [],
   currentUserEmail,
   onWishReleased,
+  onGoToMembership,
+  onGoToLogin,
 }: SouthernRiverSceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -389,11 +422,13 @@ export function SouthernRiverScene({
   const [sessionWishes, setSessionWishes] = useState<string[]>([]);
   const [customWish, setCustomWish] = useState("");
   const [showInputModal, setShowInputModal] = useState(false);
+  const [currentView, setCurrentView] = useState<RiverViewPreset>("overview");
 
   const [lanternStyle, setLanternStyle] = useState<"standard" | "royal">(
     "standard",
   );
 
+  const [royalLanternCount, setRoyalLanternCount] = useState<number | null>(null);
   const [usingRoyal, setUsingRoyal] = useState(false);
   const [royalError, setRoyalError] = useState("");
 
@@ -408,6 +443,31 @@ export function SouthernRiverScene({
     };
   }, []);
 
+  useEffect(() => {
+    if (!currentUserEmail) {
+      setRoyalLanternCount(null);
+      return;
+    }
+
+    let active = true;
+    const syncBalance = () => {
+      void loadRoyalLanternCount()
+        .then((count) => {
+          if (active) setRoyalLanternCount(count);
+        })
+        .catch(() => {
+          if (active) setRoyalLanternCount(null);
+        });
+    };
+
+    syncBalance();
+    window.addEventListener("tltl:commerce-updated", syncBalance);
+    return () => {
+      active = false;
+      window.removeEventListener("tltl:commerce-updated", syncBalance);
+    };
+  }, [currentUserEmail]);
+
 
   const releaseLanternRef = useRef<
     | ((
@@ -420,6 +480,7 @@ export function SouthernRiverScene({
     | null
   >(null);
   const resetSceneRef = useRef<(() => void) | null>(null);
+  const setCameraViewRef = useRef<((view: RiverViewPreset) => void) | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -444,7 +505,7 @@ export function SouthernRiverScene({
     // Water reflections need a second render pass, so cap high-DPI rendering
     // before the pixel cost gets too high on laptops and mobile devices.
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.setSize(host.clientWidth || 160, host.clientHeight || 160);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -539,6 +600,17 @@ export function SouthernRiverScene({
     controls.update();
     controls.saveState();
 
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const targetCameraPos = camera.position.clone();
+    const targetControlsTarget = controls.target.clone();
+    let isTransitioningCamera = false;
+    const cancelCameraTransition = () => {
+      isTransitioningCamera = false;
+    };
+    controls.addEventListener("start", cancelCameraTransition);
+
     let sceneElapsedTime = 0;
     let royalCameraReveal: {
       startTime: number;
@@ -548,8 +620,24 @@ export function SouthernRiverScene({
       focusTarget: THREE.Vector3;
     } | null = null;
 
+    setCameraViewRef.current = (view: RiverViewPreset) => {
+      setCurrentView(view);
+      royalCameraReveal = null;
+      isTransitioningCamera = true;
+      if (view === "overview") {
+        targetCameraPos.set(0, 3.2, 34.5);
+        targetControlsTarget.set(0, 0.6, 8.4);
+      } else if (view === "boat") {
+        targetCameraPos.set(10.4, 2.35, 6.8);
+        targetControlsTarget.set(4.2, 0.75, -1.5);
+      } else {
+        targetCameraPos.set(-5.2, 2.15, 22.8);
+        targetControlsTarget.set(0, 0.35, 7.5);
+      }
+    };
+
     resetSceneRef.current = () => {
-      controls.reset();
+      setCameraViewRef.current?.("overview");
     };
 
     // ==========================================
@@ -879,7 +967,10 @@ export function SouthernRiverScene({
     boatLoader.load(
       "/models/mekong-rowboat.glb?v=2",
       (gltf) => {
-        if (disposed) return;
+        if (disposed) {
+          disposeObjectTree(gltf.scene);
+          return;
+        }
 
         const boatModel = gltf.scene;
         boatModel.traverse((object) => {
@@ -919,7 +1010,7 @@ export function SouthernRiverScene({
       },
       undefined,
       () => {
-        setError("ChÆ°a táº£i Ä‘Æ°á»£c mÃ´ hÃ¬nh thuyá»n. HÃ£y táº£i láº¡i trang Ä‘á»ƒ thá»­ láº¡i.");
+        setError("Chưa tải được mô hình thuyền. Hãy tải lại trang để thử lại.");
         boatAssetSettled = true;
         updateSceneReady();
       },
@@ -1168,7 +1259,11 @@ export function SouthernRiverScene({
     palmLoader.load(
       "/assets/river/coconut-palm-twin.glb?v=1",
       (gltf) => {
-        if (!disposed) {
+        if (disposed) {
+          disposeObjectTree(gltf.scene);
+          return;
+        }
+        {
           const prototype = gltf.scene;
           prototype.updateMatrixWorld(true);
           const sourceMeshes: THREE.Mesh[] = [];
@@ -1383,7 +1478,11 @@ export function SouthernRiverScene({
     vegetationLoader.load(
       "/assets/river/grass-clump.glb?v=1",
       (gltf) => {
-        if (!disposed) placeBankFoliage(gltf, grassLocations);
+        if (disposed) {
+          disposeObjectTree(gltf.scene);
+        } else {
+          placeBankFoliage(gltf, grassLocations);
+        }
         settleFoliageLoad();
       },
       undefined,
@@ -1392,7 +1491,11 @@ export function SouthernRiverScene({
     vegetationLoader.load(
       "/assets/river/reeds.glb?v=1",
       (gltf) => {
-        if (!disposed) placeBankFoliage(gltf, reedLocations);
+        if (disposed) {
+          disposeObjectTree(gltf.scene);
+        } else {
+          placeBankFoliage(gltf, reedLocations);
+        }
         settleFoliageLoad();
       },
       undefined,
@@ -1718,7 +1821,10 @@ export function SouthernRiverScene({
     lotusLoader.load(
       "/models/pink-lotus.glb?v=3",
       (gltf) => {
-        if (disposed) return;
+        if (disposed) {
+          disposeObjectTree(gltf.scene);
+          return;
+        }
         lotusTemplate = gltf.scene;
         lotusTemplate.updateMatrixWorld(true);
         const bounds = new THREE.Box3().setFromObject(lotusTemplate);
@@ -1755,7 +1861,7 @@ export function SouthernRiverScene({
       },
       undefined,
       () => {
-        setError("ChÆ°a táº£i Ä‘Æ°á»£c mÃ´ hÃ¬nh hoa sen. HÃ£y táº£i láº¡i trang Ä‘á»ƒ thá»­ láº¡i.");
+        setError("Chưa tải được mô hình hoa sen. Hãy tải lại trang để thử lại.");
         lotusAssetSettled = true;
         updateSceneReady();
       },
@@ -2006,6 +2112,7 @@ export function SouthernRiverScene({
         focusCamera &&
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ) {
+        isTransitioningCamera = false;
         royalCameraReveal = {
           startTime: sceneElapsedTime,
           originalPosition: camera.position.clone(),
@@ -2057,13 +2164,15 @@ export function SouthernRiverScene({
     // ==========================================
     // 7. ANIMATION LOOP: WATER SHADER & CHUYỂN ĐỘNG DÒNG CHẢY
     // ==========================================
-    let animationFrameId: number;
+    let animationFrameId: number | null = null;
     let renderFailed = false;
+    let contextLost = false;
+    const motionScale = reducedMotion ? 0.25 : 1;
     const clock = new THREE.Timer();
     clock.connect(document);
 
     const animate = () => {
-      if (renderFailed) return;
+      if (disposed || renderFailed || contextLost) return;
       animationFrameId = requestAnimationFrame(animate);
 
       clock.update();
@@ -2071,14 +2180,28 @@ export function SouthernRiverScene({
       const time = clock.getElapsed();
       sceneElapsedTime = time;
 
+      if (isTransitioningCamera && !royalCameraReveal) {
+        const alpha = Math.min(1, delta * 5.0);
+        camera.position.lerp(targetCameraPos, alpha);
+        controls.target.lerp(targetControlsTarget, alpha);
+        if (
+          camera.position.distanceTo(targetCameraPos) < 0.06 &&
+          controls.target.distanceTo(targetControlsTarget) < 0.06
+        ) {
+          camera.position.copy(targetCameraPos);
+          controls.target.copy(targetControlsTarget);
+          isTransitioningCamera = false;
+        }
+      }
+
       // 1. Chuyển động sóng nước quang học Physical Water Shader
-      water.material.uniforms["time"].value += delta;
-      reedMixers.forEach((mixer) => mixer.update(delta));
+      water.material.uniforms["time"].value += delta * motionScale;
+      reedMixers.forEach((mixer) => mixer.update(delta * motionScale));
 
       // 2. Xuồng ba lá nhấp nhô theo con nước.
-      sampanGroup.position.y = 0.05 + Math.sin(time * 1.5) * 0.04;
-      sampanGroup.rotation.z = Math.sin(time * 1.2) * 0.012;
-      sampanGroup.rotation.x = Math.cos(time * 1.1) * 0.008;
+      sampanGroup.position.y = 0.05 + Math.sin(time * 1.5) * 0.04 * motionScale;
+      sampanGroup.rotation.z = Math.sin(time * 1.2) * 0.012 * motionScale;
+      sampanGroup.rotation.x = Math.cos(time * 1.1) * 0.008 * motionScale;
       sampanLight.intensity = 30 + Math.sin(time * 8.5) * 4;
       lampFlame.scale.y = 1.45 + Math.sin(time * 11) * 0.18;
       boatReflection.position.x = sampanGroup.position.x;
@@ -2087,7 +2210,7 @@ export function SouthernRiverScene({
 
       // 3. Hoa lục bình trôi dạt lững lờ
       waterHyacinths.forEach((item, index) => {
-        item.z -= item.speed * delta;
+        item.z -= item.speed * delta * motionScale;
         if (item.z < -16) {
           item.z = 8 + Math.random() * 8;
           item.x =
@@ -2095,7 +2218,7 @@ export function SouthernRiverScene({
               ? -(7.0 + Math.random() * 1.6)
               : 10.6 + Math.random() * 1.2;
         }
-        item.y = 0.02 + Math.sin(time * 2.0 + item.phase) * 0.02;
+        item.y = 0.02 + Math.sin(time * 2.0 + item.phase) * 0.02 * motionScale;
         for (let leafIndex = 0; leafIndex < leavesPerHyacinth; leafIndex++) {
           const angle = (leafIndex / leavesPerHyacinth) * Math.PI * 2;
           hyacinthDummy.position.set(
@@ -2121,7 +2244,7 @@ export function SouthernRiverScene({
       // 4. Hoa đăng trôi xuôi dòng & Ánh nến lung linh
       lanterns.forEach((lantern, index) => {
         lantern.light.visible = index < maxLanternPointLights;
-        lantern.group.position.z -= lantern.speed * delta;
+        lantern.group.position.z -= lantern.speed * delta * motionScale;
 
         if (lantern.group.position.z < -16) {
           lantern.group.position.z = -16;
@@ -2264,11 +2387,11 @@ export function SouthernRiverScene({
       // 5. Đom đóm bay lượn
       fireflies.forEach((ff) => {
         ff.mesh.position.x =
-          ff.baseX + Math.sin(time * ff.speed + ff.phase) * 0.5;
+          ff.baseX + Math.sin(time * ff.speed + ff.phase) * 0.5 * motionScale;
         ff.mesh.position.y =
-          ff.baseY + Math.cos(time * ff.speed * 1.3 + ff.phase) * 0.25;
+          ff.baseY + Math.cos(time * ff.speed * 1.3 + ff.phase) * 0.25 * motionScale;
         ff.mesh.position.z =
-          ff.baseZ + Math.sin(time * ff.speed * 0.8 + ff.phase) * 0.4;
+          ff.baseZ + Math.sin(time * ff.speed * 0.8 + ff.phase) * 0.4 * motionScale;
       });
 
       controls.update();
@@ -2276,7 +2399,10 @@ export function SouthernRiverScene({
         renderer.render(scene, camera);
       } catch (renderError) {
         renderFailed = true;
-        cancelAnimationFrame(animationFrameId);
+        if (animationFrameId !== null) {
+          cancelAnimationFrame(animationFrameId);
+          animationFrameId = null;
+        }
         releaseLanternRef.current = null;
         setReady(false);
         setError("Cảnh 3D gặp lỗi khi dựng hình. Hãy tải lại trang để thử lại.");
@@ -2284,14 +2410,33 @@ export function SouthernRiverScene({
       }
     };
 
+    const stopLoop = () => {
+      if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        stopLoop();
+      } else if (!disposed && !renderFailed && !contextLost && animationFrameId === null) {
+        clock.reset();
+        animate();
+      }
+    };
+
     const handleContextLost = (event: Event) => {
       event.preventDefault();
+      contextLost = true;
+      stopLoop();
       releaseLanternRef.current = null;
       setReady(false);
       setError("Cảnh 3D đã bị gián đoạn. Hãy tải lại trang để mở lại cảnh.");
     };
 
     canvas.addEventListener("webglcontextlost", handleContextLost);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     animate();
 
@@ -2310,11 +2455,20 @@ export function SouthernRiverScene({
     return () => {
       disposed = true;
       releaseLanternRef.current = null;
+      controls.removeEventListener("start", cancelCameraTransition);
       canvas.removeEventListener("webglcontextlost", handleContextLost);
-      cancelAnimationFrame(animationFrameId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      stopLoop();
       resizeObserver.disconnect();
       clock.disconnect();
       controls.dispose();
+      if (lotusTemplate) {
+        disposeObjectTree(lotusTemplate);
+        lotusTemplate = null;
+      }
+      waterRippleGeometry.dispose();
+      lanternReflectionTexture.dispose();
+      (water as unknown as { renderTarget?: THREE.WebGLRenderTarget }).renderTarget?.dispose?.();
       disposeThreeScene(scene);
       skyTexture.dispose();
       renderer.dispose();
@@ -2371,7 +2525,7 @@ export function SouthernRiverScene({
     setUsingRoyal(true);
 
     const accountEmail = currentUserEmail;
-    const storageKey = `tltl-royal-lantern-request:${accountEmail.trim().toLowerCase()}`;
+    const storageKey = getRoyalLanternRequestKey(accountEmail);
 
     try {
       // Chỉ lưu mã thao tác; không lưu lời viết.
@@ -2389,7 +2543,7 @@ export function SouthernRiverScene({
 
       sessionStorage.setItem(storageKey, requestId);
 
-      await useRoyalLantern(requestId);
+      const receipt = await useRoyalLantern(requestId);
 
       if (!aliveRef.current) return;
 
@@ -2404,6 +2558,11 @@ export function SouthernRiverScene({
 
       // Chỉ bỏ mã khi đã thêm đèn vào cảnh.
       sessionStorage.removeItem(storageKey);
+
+      if (!receipt.replayed) {
+        setRoyalLanternCount((prev) => (prev !== null ? Math.max(0, prev - 1) : prev));
+        window.dispatchEvent(new CustomEvent("tltl:commerce-updated"));
+      }
 
       setCustomWish("");
       setShowInputModal(false);
@@ -2424,8 +2583,18 @@ export function SouthernRiverScene({
     }
   };
 
+  const royalBalance = formatRoyalLanternBalance(
+    Boolean(currentUserEmail),
+    royalLanternCount,
+  );
+  const modalSubmitDisabled =
+    usingRoyal ||
+    !ready ||
+    !customWish.trim() ||
+    (lanternStyle === "royal" && (!currentUserEmail || royalLanternCount === 0));
+
   return (
-    <div className="relative w-full rounded-2xl overflow-hidden border border-amber-500/30 bg-[#040a14] shadow-2xl group">
+    <div className="relative w-full rounded-2xl overflow-hidden border border-line bg-[#040a14] shadow-lg group">
       {/* 3D Canvas Host */}
       <div
         ref={hostRef}
@@ -2439,44 +2608,69 @@ export function SouthernRiverScene({
         >
           <div className="flex flex-col items-center gap-3 text-center">
             <span className="h-8 w-8 animate-spin rounded-full border-2 border-amber-200/25 border-t-amber-300" />
-            <p className="text-sm font-medium">&#272;ang chu&#7849;n b&#7883; c&#7843;nh s&#244;ng hoa &#273;&#259;ng&#8230;</p>
+            <p className="text-sm font-medium">Đang chuẩn bị cảnh sông hoa đăng…</p>
           </div>
         </div>
       )}
 
       {/* Top HUD Badge */}
-      <div className="absolute top-3.5 left-4 pointer-events-none flex flex-wrap items-center gap-2">
-        <span className="px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wider bg-black/60 text-amber-200 border border-amber-400/30 backdrop-blur-md flex items-center gap-2 shadow-md">
-          <Moon className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
-          <span>SÔNG NƯỚC HOA ĐĂNG NAM BỘ</span>
+      <div className="pointer-events-none absolute top-3 left-3 max-w-[46%] sm:max-w-none">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-3 py-1 text-[11px] font-medium text-stone-100 backdrop-blur-md">
+          <Moon className="h-3.5 w-3.5 shrink-0 text-[#f3cf7a]" aria-hidden="true" />
+          <span className="truncate">Sông nước hoa đăng Nam Bộ</span>
         </span>
       </div>
 
-      {/* Top Right Controls */}
-      <div className="absolute top-3.5 right-4 flex items-center gap-2">
+      {/* Top Right Compact Camera View Pills + Reset */}
+      <div
+        className="absolute top-3 right-3 flex flex-wrap items-center justify-end gap-1.5"
+        role="group"
+        aria-label="Điều khiển góc nhìn cảnh sông hoa đăng 3D"
+      >
+        {(
+          [
+            ["overview", "Toàn cảnh sông"],
+            ["boat", "Xuồng ba lá"],
+            ["lanterns", "Dòng hoa đăng"],
+          ] as const
+        ).map(([view, label]) => (
+          <button
+            key={view}
+            type="button"
+            onClick={() => setCameraViewRef.current?.(view)}
+            className={`inline-flex h-8 !min-h-0 cursor-pointer items-center rounded-full border px-2.5 text-[11px] font-semibold backdrop-blur-md transition-colors ${
+              currentView === view
+                ? "border-[#e5b842]/70 bg-[#7a1b24]/92 text-white"
+                : "border-white/15 bg-black/55 text-stone-200 hover:bg-black/75"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+
         <button
           type="button"
           onClick={() => {
             if (resetSceneRef.current) resetSceneRef.current();
           }}
           title="Đặt lại góc nhìn camera"
-          className="p-2.5 rounded-xl bg-black/60 hover:bg-black/80 text-amber-200/80 hover:text-amber-100 border border-amber-400/20 backdrop-blur-md transition-all cursor-pointer shadow-md"
+          aria-label="Đặt lại góc nhìn camera"
+          className="inline-flex h-8 w-8 !min-h-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-stone-200 backdrop-blur-md transition-colors hover:bg-black/75"
         >
-          <RotateCcw className="w-4 h-4" />
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
 
       {/* Add-lantern action stays visible without a backing bar. */}
       <div className="absolute bottom-4 right-4 z-10">
-        <Button
+        <button
           type="button"
-          size="sm"
           onClick={() => setShowInputModal(true)}
-          className="min-h-11 rounded-full bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 px-5 text-xs font-bold text-white shadow-xl hover:brightness-110 cursor-pointer gap-2 border border-amber-300/40"
+          className="tltl-btn-primary"
         >
-          <Sparkles className="w-3.5 h-3.5 text-amber-100" />
-          <span>Thả thêm hoa đăng 🪷</span>
-        </Button>
+          <Flower2 className="h-4 w-4" aria-hidden="true" />
+          <span>Thả thêm hoa đăng</span>
+        </button>
       </div>
 
       {/* Modal Popup Nhập lời nguyện thả hoa đăng */}
@@ -2491,8 +2685,8 @@ export function SouthernRiverScene({
           <div className="space-y-5">
             <div className="flex items-center justify-between pb-4 border-b border-line/60">
               <div className="flex items-center gap-3">
-                <span className="w-9 h-9 rounded-lg bg-accent text-[#fde8c4] flex items-center justify-center font-bold text-base shadow-xs border border-amber-300/40 select-none">
-                  燈
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/25 bg-accent/10 text-accent">
+                  <Flower2 className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div>
                   <h2
@@ -2502,7 +2696,7 @@ export function SouthernRiverScene({
                     Thả hoa đăng cầu an
                   </h2>
                   <p className="text-xs text-muted font-sans mt-0.5">
-                    Nghi thức sông nước Nam Bộ • Phiên riêng tư
+                    Nghi thức sông nước Nam Bộ · Phiên riêng tư
                   </p>
                 </div>
               </div>
@@ -2512,7 +2706,7 @@ export function SouthernRiverScene({
                 onClick={() => {
                   if (!usingRoyal) setShowInputModal(false);
                 }}
-                className="w-9 h-9 rounded-full text-muted hover:bg-surface-soft hover:text-ink flex items-center justify-center text-sm cursor-pointer transition-colors"
+                className="w-10 h-10 rounded-full text-muted hover:bg-surface-soft hover:text-ink flex items-center justify-center text-sm cursor-pointer transition-colors"
               >
                 ✕
               </button>
@@ -2560,12 +2754,12 @@ export function SouthernRiverScene({
                     onChange={() => setLanternStyle("standard")}
                     className="sr-only"
                   />
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="text-xs font-bold text-ink flex items-center gap-1.5 font-display">
-                      <span>🪷</span>
+                      <Flower2 className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                       <span>Đèn An Yên</span>
                     </span>
-                    <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-500/20">
+                    <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-500/20 whitespace-nowrap">
                       Miễn phí
                     </span>
                   </div>
@@ -2596,13 +2790,13 @@ export function SouthernRiverScene({
                     onChange={() => setLanternStyle("royal")}
                     className="sr-only"
                   />
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5 font-display">
-                      <span>👑</span>
+                      <Crown className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
                       <span>Đèn Hoàng Gia</span>
                     </span>
-                    <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold border border-amber-400/30">
-                      Thượng phẩm
+                    <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold border border-amber-400/30 tabular-nums whitespace-nowrap">
+                      {royalBalance.badge}
                     </span>
                   </div>
                   <div
@@ -2611,9 +2805,7 @@ export function SouthernRiverScene({
                   >
                     <span className="absolute h-12 w-12 rounded-full bg-amber-300/80 blur-md" />
                     <Flower2 className="relative h-9 w-9 text-amber-300 drop-shadow-[0_0_9px_rgba(255,208,90,0.9)]" />
-                    <span className="absolute right-3 top-2 text-amber-200 drop-shadow-[0_0_6px_rgba(255,205,82,0.9)]">
-                      ♛
-                    </span>
+                    <Crown className="absolute right-3 top-2.5 h-4 w-4 text-amber-200 drop-shadow-[0_0_6px_rgba(255,205,82,0.9)]" />
                   </div>
                   <p className="text-[11px] text-muted leading-relaxed">
                     Sen đỏ ánh vàng, viền hạt vàng; có hiệu ứng khai hoa và cận
@@ -2623,14 +2815,35 @@ export function SouthernRiverScene({
               </div>
 
               {lanternStyle === "royal" && (
-                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-900 dark:text-amber-200 mt-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-900 dark:text-amber-200 mt-3">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span className="font-medium">
-                      Đèn hoàng gia dùng 1 lượt trong kho hội viên Tâm An.
-                    </span>
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                    <span className="font-medium">{royalBalance.hint}</span>
                   </div>
-                  
+                  {royalBalance.needsTopUp && onGoToMembership && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowInputModal(false);
+                        onGoToMembership();
+                      }}
+                      className="inline-flex min-h-9 items-center font-semibold text-accent underline underline-offset-2 cursor-pointer"
+                    >
+                      Mở Cửa hàng
+                    </button>
+                  )}
+                  {!currentUserEmail && onGoToLogin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowInputModal(false);
+                        onGoToLogin();
+                      }}
+                      className="inline-flex min-h-9 items-center font-semibold text-accent underline underline-offset-2 cursor-pointer"
+                    >
+                      Đăng nhập ngay
+                    </button>
+                  )}
                 </div>
               )}
             </fieldset>
@@ -2644,30 +2857,24 @@ export function SouthernRiverScene({
             <div className="pt-3">
               <label
                 htmlFor="lantern-wish-content"
-                className="text-xs font-bold uppercase tracking-wider text-ink flex items-center justify-between mb-2.5"
+                className="text-xs font-semibold text-ink flex items-center justify-between mb-2.5"
               >
                 <span>Lời chúc hoặc tâm nguyện</span>
-                <span className="text-[11px] text-muted font-normal lowercase font-mono tracking-normal">
+                <span className="text-[11px] text-muted font-normal font-mono tabular-nums">
                   {customWish.length}/280 ký tự
                 </span>
               </label>
 
-              {/* Gợi ý tâm nguyện 1 chạm (Mùa thi, vượt khó, gia đạo) phục vụ thuyết trình nhanh */}
               <div className="mb-2.5 flex flex-wrap gap-1.5">
-                {[
-                  { tag: "🎓 Thi cử đỗ đạt", wish: "Cầu cho tâm trí sáng suốt, tự tin làm bài, kỳ thi thuận lợi đạt kết quả như ý." },
-                  { tag: "📚 Vượt vũ môn", wish: "Nguyện chúc bản thân và bạn bè vững tâm, bình tĩnh vượt qua mùa thi hanh thông." },
-                  { tag: "🌸 Bình an gia đạo", wish: "Cầu cho gia đạo bình an, cha mẹ mạnh khỏe, vạn sự thuận hòa tốt lành." },
-                  { tag: "💼 Công danh hanh thông", wish: "Cầu cho công việc suôn sẻ, sự nghiệp hanh thông, sớm gặt hái thành quả." },
-                ].map((item) => (
+                {LANTERN_QUICK_PROMPTS.map((item) => (
                   <button
-                    key={item.tag}
+                    key={item.id}
                     type="button"
                     disabled={usingRoyal}
                     onClick={() => setCustomWish(item.wish)}
-                    className="text-[11px] font-medium px-2.5 py-1 rounded-full border border-amber-300/60 bg-amber-50/80 text-amber-900 hover:bg-amber-100 hover:border-amber-400 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-700/50"
+                    className="text-xs font-medium px-3 py-1.5 rounded-full border border-line bg-surface-soft/55 text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {item.tag}
+                    {item.label}
                   </button>
                 ))}
               </div>
@@ -2680,38 +2887,36 @@ export function SouthernRiverScene({
                 disabled={usingRoyal}
                 onChange={(e) => setCustomWish(e.target.value)}
                 placeholder="VD: Cầu cho gia đạo bình an, cha mẹ mạnh khỏe, vạn sự hanh thông thuận lợi…"
-                className="w-full rounded-xl border border-line bg-surface p-4 text-sm text-ink placeholder:text-muted/70 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 leading-relaxed disabled:cursor-not-allowed disabled:bg-surface-soft font-sans transition-all"
+                className="w-full rounded-xl border border-line bg-surface p-4 text-sm text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 leading-relaxed disabled:cursor-not-allowed disabled:bg-surface-soft font-sans transition-all"
               />
+              <SchoolSupportNotice text={customWish} />
             </div>
 
-            <div className="flex items-center justify-end gap-5 pt-5 border-t border-line/70">
-              <Button
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-line/70">
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
                 onClick={() => {
                   if (!usingRoyal) setShowInputModal(false);
                 }}
-                className="h-11 rounded-full px-5 text-sm font-semibold text-muted hover:bg-surface-soft hover:text-ink cursor-pointer transition-colors"
+                className="tltl-btn-secondary"
               >
                 Hủy bỏ
-              </Button>
-              <Button
+              </button>
+              <button
                 type="button"
-                size="sm"
                 onClick={() => void handleRelease()}
-                disabled={usingRoyal || !ready || !customWish.trim()}
-                className="h-11 rounded-full bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 px-7 text-sm font-bold text-white shadow-md hover:brightness-110 cursor-pointer gap-2 disabled:cursor-not-allowed disabled:opacity-50 border border-amber-300/40 inline-flex items-center justify-center"
+                disabled={modalSubmitDisabled}
+                className="tltl-btn-primary disabled:cursor-not-allowed disabled:opacity-55"
               >
-                <Flower2 className="w-4 h-4" />
+                <Flower2 className="w-4 h-4" aria-hidden="true" />
                 <span>
                   {usingRoyal
                     ? "Đang thắp đèn…"
                     : lanternStyle === "royal"
                       ? "Thả đèn hoàng gia · 1 lượt kho"
-                      : "Thả hoa đăng miễn phí 🪷"}
+                      : "Thả hoa đăng miễn phí"}
                 </span>
-              </Button>
+              </button>
             </div>
           </div>
         </AppDialog>

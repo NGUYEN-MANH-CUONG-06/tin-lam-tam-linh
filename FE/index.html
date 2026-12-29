@@ -1,15 +1,32 @@
 <!doctype html>
-<html lang="vi" class="light">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#f7f1e4" />
-    <title>Tin Lắm Tâm Linh - Chọn tâm trạng và khám phá văn hóa Việt</title>
-    <meta name="description" content="Chọn tâm trạng và khám phá văn hóa Việt." />
-    <meta property="og:title" content="Tin Lắm Tâm Linh - Chọn tâm trạng và khám phá văn hóa Việt" />
-    <meta property="og:description" content="Chọn tâm trạng và khám phá văn hóa Việt." />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem("tltl-theme");
+          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = pref === "dark" || ((pref === "system" || pref === null) && prefersDark);
+          var root = document.documentElement;
+          root.classList.toggle("dark", isDark);
+          root.classList.toggle("light", !isDark);
+          root.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#161210" : "#f7f1e4");
+        } catch (e) {}
+      })();
+    </script>
+    <title>Tin Lắm Tâm Linh — Không gian chiêm nghiệm &amp; văn hóa Việt</title>
+    <meta name="description" content="Lắng lòng mỗi ngày qua check-in cảm xúc, Sảnh Chánh Điện 3D, lịch âm Việt Nam (UTC+7), cẩm nang nghi lễ và kho tư liệu văn hóa dân gian." />
+    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:title" content="Tin Lắm Tâm Linh — Không gian chiêm nghiệm &amp; văn hóa Việt" />
+    <meta property="og:description" content="Lắng lòng mỗi ngày qua check-in cảm xúc, Sảnh Chánh Điện 3D, lịch âm Việt Nam (UTC+7), cẩm nang nghi lễ và kho tư liệu văn hóa dân gian." />
+    <meta property="og:image" content="/images/temple_bac_bo.jpg" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -21,4 +38,3 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

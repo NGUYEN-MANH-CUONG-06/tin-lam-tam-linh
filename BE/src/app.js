@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
+const env = require("./config/env");
 const corsOptions = require("./config/cors");
 const prisma = require("./config/prisma");
 const routes = require("./routes");
@@ -12,6 +13,7 @@ const apiRateLimit = require("./middleware/apiRateLimit.middleware");
 const app = express();
 
 app.disable("x-powered-by");
+app.set("trust proxy", env.NODE_ENV === "production" ? 1 : false);
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
@@ -34,8 +36,9 @@ app.get("/api/health", async (_req, res) => {
 });
 
 // /api/v1 is canonical. Keep the old prefix during FE and client migration.
-app.use("/api/v1", apiRateLimit, routes);
-app.use("/api", apiRateLimit, routes);
+app.use("/api", apiRateLimit);
+app.use("/api/v1", routes);
+app.use("/api", routes);
 app.use(notFound);
 app.use(errorHandler);
 

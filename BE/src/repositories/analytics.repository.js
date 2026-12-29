@@ -63,7 +63,12 @@ async function getSummary() {
         WHERE EXISTS (SELECT 1 FROM analytics_events consent WHERE consent.user_id = u.id AND consent.event_name = 'signup_completed')
       ) cohorts
     `,
-    prisma.subscriptions.count({ where: { status: "ACTIVE", expires_at: { gt: new Date() } } }),
+    prisma.subscriptions.count({
+      where: {
+        status: "ACTIVE",
+        OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }],
+      },
+    }),
     prisma.$queryRaw`
       SELECT
         d.day::date::text AS date,
@@ -79,7 +84,7 @@ async function getSummary() {
   const DAY_NAMES = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   const trends = (dailyTrends || []).map((row) => {
     const d = new Date(row.date);
-    const dayLabel = !isNaN(d.getTime()) ? DAY_NAMES[d.getDay()] : row.date;
+    const dayLabel = !isNaN(d.getTime()) ? DAY_NAMES[d.getUTCDay()] : row.date;
     return {
       date: row.date,
       label: dayLabel,

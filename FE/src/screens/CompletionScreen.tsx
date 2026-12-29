@@ -119,7 +119,7 @@ export const CompletionScreen: React.FC<CompletionScreenProps> = ({
               <p className="m-0 mt-1.5">{signal.poem.line2}”</p>
             </blockquote>
 
-            {signal.poem.subtext && (
+            {signal.poem.subtext && !/bản nháp|draft|mẫu biên tập/i.test(signal.poem.subtext) && (
               <p className="mt-3 text-xs sm:text-sm text-muted/80 italic m-0">
                 {signal.poem.subtext}
               </p>
@@ -214,7 +214,7 @@ export const CompletionScreen: React.FC<CompletionScreenProps> = ({
             <button
               type="button"
               onClick={isSaved ? onGoToAccount : onSaveToAccount}
-              className="guest-secondary-btn h-11 px-5 text-sm group"
+              className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl border border-line bg-surface text-sm font-semibold text-ink hover:border-accent/40 hover:bg-surface-soft transition-colors cursor-pointer group"
             >
               <Bookmark className="w-4 h-4 text-accent transition-transform group-hover:scale-110" aria-hidden="true" />
               <span>
@@ -229,7 +229,7 @@ export const CompletionScreen: React.FC<CompletionScreenProps> = ({
 
           <p className="mt-3.5 text-xs sm:text-sm text-muted/80 flex items-center gap-1.5 m-0">
             <Sparkles className="w-3.5 h-3.5 text-accent/70 shrink-0" />
-            <span>Dữ liệu được lưu giữ an tâm trong sổ tay trên trình duyệt của bạn.</span>
+            <span>Dữ liệu được lưu giữ trong Góc của tôi khi bạn đăng nhập tài khoản.</span>
           </p>
         </section>
 
@@ -241,7 +241,7 @@ export const CompletionScreen: React.FC<CompletionScreenProps> = ({
             <button
               type="button"
               onClick={onGoToHome}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 px-8 rounded-full bg-accent text-white font-medium text-sm sm:text-base shadow-sm hover:bg-accent/90 transition-all hover:shadow-md group cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 px-8 rounded-full bg-action text-on-action font-medium text-sm sm:text-base shadow-sm hover:bg-action-hover transition-all hover:shadow-md group cursor-pointer"
             >
               <span>Trở về Hôm nay</span>
               <ArrowRight

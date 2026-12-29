@@ -11,6 +11,7 @@ export interface CalendarEventItem {
   title: string;
   shortDesc: string;
   lunarDate: string;
+  synced?: boolean;
   badge?: string;
   verifiedSource?: string;
   // Full detail fields for Screen 20
@@ -266,6 +267,14 @@ export const readCalendarNotesRaw = (
   }
 };
 
+export function mergeCalendarNotes(rows: CalendarEventItem[], local: CalendarEventItem[]) {
+  const ids = new Set(rows.map(row => row.id));
+  return [
+    ...rows.map(row => ({ ...row, synced: true })),
+    ...local.filter(item => !item.synced && !ids.has(item.id)),
+  ];
+}
+
 export const parseCalendarPersonalNotes = (
   raw: string
 ): CalendarEventItem[] => {
@@ -339,6 +348,7 @@ export const parseCalendarPersonalNotes = (
 
         // Key này chứa ghi chú cá nhân, không phải kho lễ hội.
         type: "personal",
+        ...(item.synced === true ? { synced: true } : {}),
 
         typeLabel:
           typeof item.typeLabel === "string"

@@ -1,146 +1,181 @@
 /* ==========================================================================
-   TIN LẮM TÂM LINH — MOOD JOURNEY SCREEN 10/10 STYLES
-   Ký Ức Tâm An, Trục Thời Gian Gấm Lụa & Phiến Thạch Ngọc Chiêm Nghiệm
+   TIN LẮM TÂM LINH — HÀNH TRÌNH CẢM XÚC (MÀN 19)
+   Design System tokens (Light & Dark Mode)
    ========================================================================== */
 
-/* 1. DẤU TRIỆN SON "KÝ" (記) & TIÊU ĐỀ */
-.journey-seal-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #8b1e28 0%, #68131b 100%);
-  border: 1.5px solid rgba(245, 195, 110, 0.7);
-  box-shadow: 0 3px 10px rgba(139, 30, 40, 0.32);
-  color: #fde8c4;
-  font-family: "Noto Serif", Georgia, serif;
-  font-weight: 700;
-  font-size: 16px;
-  line-height: 1;
-  margin-right: 12px;
-  vertical-align: middle;
-  user-select: none;
-}
-
-/* Triệt tiêu hoàn toàn viền focus outline đỏ bao quanh tiêu đề */
-h1.journey-page-title,
-.journey-page-title,
-.journey-page-title:focus,
-.journey-page-title:focus-visible,
-.journey-page-title:active {
-  outline: none !important;
-  box-shadow: none !important;
-  border: none !important;
-}
-
-/* Nút quay lại thẻ ngọc */
-.journey-back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px;
-  border-radius: 9999px;
-  border: 1px solid rgba(215, 185, 150, 0.45);
-  background: rgba(255, 252, 247, 0.8);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  color: #553e30;
-  font-size: 13.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 200ms ease;
-  user-select: none;
-  margin-bottom: 20px;
-}
-
-.journey-back-btn:hover {
-  background: #ffffff;
-  border-color: #8b1e28;
-  color: #8b1e28;
-  transform: translateX(-2px);
-  box-shadow: 0 2px 10px rgba(139, 30, 40, 0.1);
-}
-
-/* 2. 4 PHIẾN THẠCH NGỌC THỐNG KÊ (JOURNEY STATS) */
-.journey-stat-card {
+/* 1. GUEST INTRO CARD */
+.journey-guest-card {
   position: relative;
-  isolation: isolate;
-  border-radius: 16px;
-  border: 1px solid rgba(215, 185, 150, 0.45);
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 30%, var(--ui-line));
   background: linear-gradient(
     145deg,
-    rgba(255, 252, 247, 0.95) 0%,
-    rgba(252, 245, 234, 0.85) 100%
+    color-mix(in srgb, var(--ui-gold-soft) 48%, var(--ui-surface)) 0%,
+    var(--ui-surface) 60%,
+    color-mix(in srgb, var(--ui-accent-soft) 34%, var(--ui-surface)) 100%
   );
-  box-shadow: 0 2px 10px rgba(45, 25, 15, 0.03);
-  padding: 18px 20px;
-  transition: all 240ms ease;
-  overflow: hidden;
+  padding: clamp(1.5rem, 3.5vw, 2.5rem);
+  box-shadow: 0 14px 32px -26px rgba(32, 18, 11, 0.32);
+}
+
+/* 2. SUMMARY STAT CARDS */
+.journey-stat-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  border-radius: 1rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1rem 1.15rem;
+  box-shadow: 0 6px 18px -18px rgba(32, 18, 11, 0.35);
+  transition: border-color 180ms ease, transform 180ms ease;
 }
 
 .journey-stat-card:hover {
-  border-color: rgba(185, 135, 75, 0.75);
-  box-shadow: 0 6px 20px rgba(60, 30, 15, 0.08);
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ui-gold) 55%, var(--ui-line));
+  transform: translateY(-1px);
 }
 
 .journey-stat-icon-box {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: rgba(139, 30, 40, 0.08);
-  border: 1px solid rgba(139, 30, 40, 0.15);
-  color: #8b1e28;
-  margin-bottom: 10px;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 0.65rem;
+  background: var(--ui-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 22%, transparent);
+  color: var(--ui-accent);
+  margin-bottom: 0.65rem;
 }
 
 .journey-stat-number {
-  font-family: "Fraunces", "Noto Serif", Georgia, serif;
-  font-size: 2.2rem;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
   font-weight: 700;
-  color: var(--ui-ink, #24140b);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  color: var(--ui-ink);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
 }
 
 .journey-stat-label {
-  font-size: 13px;
-  color: var(--ui-muted, #624b3c);
-  margin-top: 4px;
-  line-height: 1.4;
+  font-size: 0.8rem;
+  color: var(--ui-muted);
+  margin-top: 0.25rem;
+  line-height: 1.35;
 }
 
-/* 3. DÒNG THỜI GIAN GẤM LỤA (JOURNEY TIMELINE) */
+/* 3. MOOD BREAKDOWN BARS */
+.journey-mood-bar-track {
+  height: 0.5rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-line) 70%, var(--ui-surface));
+}
+
+.journey-mood-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ui-accent), var(--ui-gold));
+  transition: width 320ms ease;
+}
+
+/* 4. FILTER TOOLBAR */
+.journey-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  border-radius: 1.25rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1rem 1.15rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 10px 24px -22px rgba(32, 18, 11, 0.25);
+}
+
+.journey-search-input {
+  width: 100%;
+  min-height: 2.65rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface-soft);
+  padding: 0.5rem 2.5rem 0.5rem 2.5rem;
+  font-size: 0.875rem;
+  color: var(--ui-ink);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.journey-search-input::placeholder {
+  color: var(--ui-muted);
+}
+
+.journey-search-input:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  background: var(--ui-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 18%, transparent);
+}
+
+.journey-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.125rem;
+  padding: 0.2rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.journey-chip:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 48%, var(--ui-line));
+  background: var(--ui-surface-soft);
+}
+
+.journey-chip--active {
+  border-color: var(--ui-action);
+  background: var(--ui-action);
+  color: var(--ui-on-accent);
+}
+
+.journey-chip--active:hover {
+  border-color: var(--ui-action-hover);
+  background: var(--ui-action-hover);
+  color: var(--ui-on-accent);
+}
+
+/* 5. TIMELINE */
 .journey-timeline {
   position: relative;
-  padding-left: 24px;
+  padding-left: 1.5rem;
 }
 
 .journey-timeline::before {
   content: "";
   position: absolute;
-  top: 14px;
-  bottom: 14px;
-  left: 7px;
+  top: 0.85rem;
+  bottom: 0.85rem;
+  left: 0.44rem;
   width: 2px;
   background: linear-gradient(
     180deg,
-    rgba(215, 175, 75, 0.6) 0%,
-    rgba(185, 135, 75, 0.3) 100%
+    color-mix(in srgb, var(--ui-gold) 65%, transparent) 0%,
+    color-mix(in srgb, var(--ui-line) 90%, transparent) 100%
   );
 }
 
 .journey-timeline-item {
   position: relative;
-  margin-bottom: 24px;
+  margin-bottom: 1.25rem;
 }
 
 .journey-timeline-item:last-child {
@@ -149,40 +184,34 @@ h1.journey-page-title,
 
 .journey-timeline-dot {
   position: absolute;
-  top: 24px;
-  left: -24px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 2.5px solid #fffdf9;
-  background: #8b1e28;
-  box-shadow: 0 0 0 2px rgba(185, 135, 75, 0.6);
+  top: 1.45rem;
+  left: -1.5rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  border: 2.5px solid var(--ui-surface);
+  background: var(--ui-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-gold) 55%, transparent);
   z-index: 2;
 }
 
-/* 4. THẺ BÀI CHIÊM NGHIỆM ĐÃ LƯU (SAVED ENTRY CARD) */
+/* 6. ENTRY CARD */
 .journey-entry-card {
   position: relative;
   isolation: isolate;
-  border-radius: 20px;
-  border: 1px solid rgba(215, 185, 150, 0.5);
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(255, 252, 246, 0.98) 0%,
-    rgba(252, 245, 234, 0.94) 100%
-  );
-  box-shadow:
-    0 4px 18px rgba(45, 25, 15, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  padding: clamp(1.25rem, 3.5vw, 1.85rem);
+  border-radius: 1.25rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  box-shadow: 0 10px 26px -24px rgba(32, 18, 11, 0.34);
+  padding: clamp(1.15rem, 3vw, 1.65rem);
   overflow: hidden;
-  transition: all 260ms ease;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
 .journey-entry-card:hover {
-  border-color: rgba(185, 135, 75, 0.75);
-  box-shadow: 0 8px 26px rgba(60, 30, 15, 0.09);
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ui-gold) 55%, var(--ui-line));
+  box-shadow: 0 14px 30px -22px rgba(32, 18, 11, 0.38);
+  transform: translateY(-1px);
 }
 
 .journey-card-golden-rim {
@@ -194,277 +223,142 @@ h1.journey-page-title,
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(215, 175, 75, 0.4) 15%,
-    rgba(235, 195, 105, 1) 50%,
-    rgba(215, 175, 75, 0.4) 85%,
+    color-mix(in srgb, var(--ui-gold) 45%, transparent) 20%,
+    var(--ui-gold) 50%,
+    color-mix(in srgb, var(--ui-gold) 45%, transparent) 80%,
     transparent 100%
   );
 }
 
-.journey-card-corner {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  color: rgba(195, 155, 110, 0.35);
-  pointer-events: none;
-  transition: color 220ms ease;
-}
-
-.journey-entry-card:hover .journey-card-corner {
-  color: rgba(185, 125, 55, 0.75);
-}
-
-.journey-card-corner--tl { top: 6px; left: 6px; }
-.journey-card-corner--br { bottom: 6px; right: 6px; transform: rotate(180deg); }
-
-/* Câu ca dao trong thẻ lưu */
 .journey-entry-poem {
-  font-family: "Cormorant Garamond", "Noto Serif", Georgia, serif;
-  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 1.9vw, 1.35rem);
   font-weight: 600;
-  color: #24140b;
-  line-height: 1.45;
-  margin: 12px 0 8px;
+  color: var(--ui-ink);
+  line-height: 1.5;
+  margin: 0.85rem 0 0.5rem;
+  padding-left: 0.9rem;
+  border-left: 3px solid color-mix(in srgb, var(--ui-accent) 45%, var(--ui-gold));
   text-wrap: balance;
-  position: relative;
 }
 
-.journey-entry-poem::before {
-  content: "“";
-  font-family: Georgia, serif;
-  color: rgba(139, 30, 40, 0.2);
-  font-size: 2.6rem;
-  line-height: 0;
-  position: absolute;
-  left: -1.3rem;
-  top: 0.9rem;
-}
-
-/* Nhật ký tâm sự nét mực trên giấy dó */
 .journey-entry-journal {
-  margin-top: 14px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(215, 185, 140, 0.4);
-  background: rgba(255, 250, 240, 0.75);
-  font-style: italic;
-  color: #4a382c;
-  font-size: 14px;
+  margin-top: 0.85rem;
+  padding: 0.35rem 0.9rem 0.5rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface-soft);
+  color: var(--ui-ink);
+  font-size: 0.875rem;
   line-height: 1.6;
 }
 
-/* Nút mở lại chiêm nghiệm */
 .journey-view-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 10px;
-  border: 1px solid rgba(185, 145, 95, 0.45);
-  background: rgba(255, 252, 247, 0.85);
-  color: #8b1e28;
-  font-size: 13.5px;
+  gap: 0.5rem;
+  min-height: 2.35rem;
+  padding: 0.3rem 0.95rem;
+  border-radius: 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 30%, var(--ui-line));
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 200ms ease;
-  margin-top: 16px;
+  transition: background-color 150ms ease, border-color 150ms ease;
+  margin-top: 0.95rem;
 }
 
 .journey-view-btn:hover {
-  background: #ffffff;
-  border-color: #8b1e28;
-  box-shadow: 0 3px 12px rgba(139, 30, 40, 0.12);
-  transform: translateY(-1px);
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent-soft) 72%, var(--ui-surface));
 }
 
-/* 5. KHUNG CẢNH RỖNG (EMPTY STATE) */
+.journey-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0.55rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.journey-icon-btn:hover:not(:disabled) {
+  background: var(--ui-surface-soft);
+  border-color: var(--ui-line);
+  color: var(--ui-ink);
+}
+
+.journey-icon-btn--starred {
+  color: var(--ui-gold);
+  background: var(--ui-gold-soft);
+  border-color: color-mix(in srgb, var(--ui-gold) 35%, transparent);
+}
+
+/* 7. EMPTY STATE & PRIMARY CTA */
 .journey-empty-card {
-  position: relative;
-  isolation: isolate;
-  border-radius: 22px;
-  border: 1px solid rgba(215, 185, 150, 0.5);
+  border-radius: 1.5rem;
+  border: 1px solid var(--ui-line);
   background: linear-gradient(
     145deg,
-    rgba(255, 252, 246, 0.98) 0%,
-    rgba(250, 243, 230, 0.92) 100%
+    color-mix(in srgb, var(--ui-gold-soft) 32%, var(--ui-surface)) 0%,
+    var(--ui-surface) 100%
   );
-  box-shadow: 0 6px 26px rgba(45, 25, 15, 0.06);
-  padding: clamp(2rem, 5vw, 3.5rem);
+  box-shadow: 0 12px 28px -24px rgba(32, 18, 11, 0.3);
+  padding: clamp(2rem, 5vw, 3.25rem);
   text-align: center;
-  overflow: hidden;
 }
 
 .journey-empty-icon-wrap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 68px;
-  height: 68px;
-  border-radius: 20px;
-  background: rgba(139, 30, 40, 0.08);
-  border: 1.5px solid rgba(212, 175, 55, 0.4);
-  color: #8b1e28;
-  margin-bottom: 20px;
-  box-shadow: 0 4px 16px rgba(139, 30, 40, 0.12);
+  width: 4rem;
+  height: 4rem;
+  border-radius: 1.25rem;
+  background: var(--ui-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 35%, var(--ui-line));
+  color: var(--ui-accent);
+  margin-bottom: 1.15rem;
 }
 
-/* Nút CTA đỏ trầm son ánh kim */
 .journey-primary-btn {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  height: 48px;
-  padding: 0 28px;
-  overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid rgba(135, 28, 20, 0.95);
-  background:
-    radial-gradient(120% 140% at 50% 0%, rgba(255, 140, 110, 0.25), transparent 55%),
-    linear-gradient(180deg, #b3342a 0%, #9a2219 55%, #841812 100%);
-  box-shadow:
-    0 4px 16px rgba(130, 30, 20, 0.3),
-    inset 0 1px 0 rgba(255, 215, 180, 0.35);
-  color: #fff6ed;
-  font-size: 15px;
+  gap: 0.5rem;
+  min-height: 2.85rem;
+  padding: 0 1.45rem;
+  border-radius: 0.85rem;
+  background: var(--ui-action);
+  color: var(--ui-on-accent);
+  font-size: 0.92rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 200ms ease;
-  margin-top: 10px;
+  box-shadow: 0 10px 22px -14px rgba(143, 32, 43, 0.72);
+  transition: background-color 150ms ease, transform 150ms ease;
 }
 
 .journey-primary-btn:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 6px 22px rgba(130, 30, 20, 0.42);
+  background: var(--ui-action-hover);
   transform: translateY(-1px);
 }
 
-.journey-btn-sheen {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-  pointer-events: none;
-  transform: translateX(-110%);
-  transition: transform 700ms ease;
-}
-
-.journey-primary-btn:hover .journey-btn-sheen {
-  transform: translateX(110%);
-}
-
-/* ==========================================================================
-   DARK MODE ADAPTATIONS
-   ========================================================================== */
-.dark .journey-back-btn {
-  background: rgba(45, 36, 38, 0.85);
-  border-color: rgba(95, 65, 70, 0.7);
-  color: var(--ui-ink);
-}
-
-.dark .journey-back-btn:hover {
-  background: rgba(55, 42, 45, 0.95);
-  border-color: #f18a83;
-  color: #f18a83;
-}
-
-.dark .journey-stat-card {
-  background: linear-gradient(
-    145deg,
-    rgba(38, 29, 32, 0.96) 0%,
-    rgba(28, 22, 24, 0.9) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.55);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-}
-
-.dark .journey-stat-icon-box {
-  background: rgba(241, 138, 131, 0.12);
-  border-color: rgba(241, 138, 131, 0.25);
-  color: #f18a83;
-}
-
-.dark .journey-stat-number {
-  color: #f7f0e9;
-}
-
-.dark .journey-stat-label {
-  color: #d3c7be;
-}
-
-.dark .journey-timeline::before {
-  background: linear-gradient(
-    180deg,
-    rgba(223, 189, 125, 0.5) 0%,
-    rgba(95, 65, 70, 0.3) 100%
-  );
-}
-
-.dark .journey-timeline-dot {
-  border-color: #151214;
-  background: #f18a83;
-  box-shadow: 0 0 0 2px rgba(223, 189, 125, 0.5);
-}
-
-.dark .journey-entry-card {
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(38, 29, 32, 0.98) 0%,
-    rgba(28, 22, 24, 0.94) 100%
-  );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow:
-    0 6px 24px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.dark .journey-card-corner {
-  color: rgba(223, 189, 125, 0.35);
-}
-
-.dark .journey-entry-card:hover .journey-card-corner {
-  color: rgba(223, 189, 125, 0.8);
-}
-
-.dark .journey-entry-poem {
-  color: #f7f0e9;
-}
-
-.dark .journey-entry-poem::before {
-  color: rgba(241, 138, 131, 0.35);
-}
-
-.dark .journey-entry-journal {
-  background: rgba(33, 27, 29, 0.85);
-  border-color: rgba(95, 65, 70, 0.55);
-  color: #d3c7be;
-}
-
-.dark .journey-view-btn {
-  background: rgba(45, 36, 38, 0.85);
-  border-color: rgba(95, 65, 70, 0.7);
-  color: #dfbd7d;
-}
-
-.dark .journey-view-btn:hover {
-  background: rgba(55, 42, 45, 0.95);
-  border-color: #f18a83;
-  color: #f18a83;
-}
-
+/* DARK MODE TUNING */
+.dark .journey-guest-card,
 .dark .journey-empty-card {
   background: linear-gradient(
     145deg,
-    rgba(38, 29, 32, 0.96) 0%,
-    rgba(28, 22, 24, 0.9) 100%
+    color-mix(in srgb, var(--ui-gold-soft) 24%, var(--ui-surface)) 0%,
+    var(--ui-surface) 64%,
+    color-mix(in srgb, var(--ui-accent-soft) 24%, var(--ui-surface)) 100%
   );
-  border-color: rgba(95, 65, 70, 0.6);
-  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.4);
-}
-
-.dark .journey-empty-icon-wrap {
-  background: rgba(241, 138, 131, 0.12);
-  border-color: rgba(223, 189, 125, 0.35);
-  color: #f18a83;
 }

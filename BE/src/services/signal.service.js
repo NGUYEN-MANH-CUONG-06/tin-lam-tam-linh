@@ -127,7 +127,7 @@ async function listSignals({ mood, limit, contextKey = "general" }) {
   return rows.map(toPublicSignal);
 }
 
-async function analyzeForMood({ mood, contextKey = "general", signalId, excludeSignalId }) {
+async function analyzeForMood({ mood, contextKey = "general", signalId, excludeSignalId, allowAi = true, userId }) {
   const row = signalId
     ? await signalRepository.findActiveByIdOrSource(signalId)
     : excludeSignalId
@@ -137,7 +137,9 @@ async function analyzeForMood({ mood, contextKey = "general", signalId, excludeS
   if (row.mood !== toDbMood(mood) || (row.context_key || "general") !== contextKey) {
     throw new ApiError(422, "Signal does not match the selected mood and context");
   }
-  const enriched = await aiService.enrichSignal(toPublicSignal(row), { mood, contextKey });
+  const publicSignal = toPublicSignal(row);
+  if (!allowAi) return { signal: publicSignal, aiUsed: false };
+  const enriched = await aiService.enrichSignal(publicSignal, { mood, contextKey, userId });
   return { signal: enriched.signal, aiUsed: enriched.aiUsed };
 }
 
@@ -162,11 +164,16 @@ async function resolveForMood(mood, signalId, contextKey = "general") {
   return row;
 }
 
+async function getStarredSignalIds(userId, signalIds) {
+  if (!signalIds.length) return new Set();
+  const favorites = await signalRepository.findFavorites(userId, signalIds);
+  return new Set(favorites.map((favorite) => favorite.target_id));
+}
+
 async function getSavedSignals(userId, limit = 100) {
   const rows = await moodRepository.listForUser(userId, { limit });
   const signalIds = rows.filter((row) => row.signals).map((row) => row.signals.id);
-  const favorites = await signalRepository.findFavorites(userId, signalIds);
-  const starredIds = new Set(favorites.map((favorite) => favorite.target_id));
+  const starredIds = await getStarredSignalIds(userId, signalIds);
   return rows.map((row) => toSavedSignal(row, starredIds)).filter(Boolean);
 }
 
@@ -218,7 +225,10 @@ async function saveSignal(userId, signalId, input) {
 
     if (existing?.saved_at) {
       assertSameSavedRequest(existing);
-      return toSavedSignal(existing);
+      const starredIds = existing.signals
+        ? await getStarredSignalIds(userId, [existing.signals.id])
+        : new Set();
+      return toSavedSignal(existing, starredIds);
     }
   }
 
@@ -327,7 +337,10 @@ async function saveSignal(userId, signalId, input) {
 
         if (existing?.saved_at) {
           assertSameSavedRequest(existing);
-          return toSavedSignal(existing);
+          const starredIds = existing.signals
+            ? await getStarredSignalIds(userId, [existing.signals.id])
+            : new Set();
+          return toSavedSignal(existing, starredIds);
         }
       }
 
@@ -335,13 +348,17 @@ async function saveSignal(userId, signalId, input) {
     }
   }
 
-  return toSavedSignal(checkIn);
+  const starredIds = checkIn.signals
+    ? await getStarredSignalIds(userId, [checkIn.signals.id])
+    : new Set();
+  return toSavedSignal(checkIn, starredIds);
 }
 
 async function getSavedSignal(userId, checkInId) {
   const checkIn = await moodRepository.findByIdForUser(checkInId, userId);
   if (!checkIn?.saved_at || !checkIn.signals) throw new ApiError(404, "Saved signal not found");
-  const item = toSavedSignal(checkIn);
+  const starredIds = await getStarredSignalIds(userId, [checkIn.signals.id]);
+  const item = toSavedSignal(checkIn, starredIds);
   return {
     item,
     signal: toCheckInSignal(checkIn),
@@ -361,9 +378,22 @@ async function deleteSavedSignal(userId, checkInId) {
   const checkIn = await moodRepository.findByIdForUser(checkInId, userId);
   if (!checkIn || !checkIn.saved_at) throw new ApiError(404, "Saved signal not found");
   await prisma.$transaction(async (transaction) => {
-    if (checkIn.signals) await signalRepository.removeFavoriteForCheckIn(userId, checkIn.signals.id, transaction);
     const removed = await moodRepository.remove(checkInId, userId, transaction);
     if (removed.count !== 1) throw new ApiError(404, "Saved signal not found");
+    if (checkIn.signals) {
+      const remaining = typeof transaction.mood_checkins?.count === "function"
+        ? await transaction.mood_checkins.count({
+            where: {
+              user_id: userId,
+              signal_id: checkIn.signals.id,
+              saved_at: { not: null },
+            },
+          })
+        : 0;
+      if (remaining === 0) {
+        await signalRepository.removeFavoriteForCheckIn(userId, checkIn.signals.id, transaction);
+      }
+    }
   });
 }
 

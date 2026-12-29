@@ -1,8 +1,10 @@
 const express = require("express");
+const { z } = require("zod");
 const controller = require("../controllers/content.controller");
 const validate = require("../middleware/validation.middleware");
 const { listQuerySchema, calendarQuerySchema, dailyProverbQuerySchema, reflectionProverbQuerySchema } = require("../validators/content.validator");
 const router = express.Router();
+const uuidParams = validate(z.object({ id: z.string().uuid() }), "params");
 router.get("/support-contact", (_req, res) => {
   const env = require("../config/env");
   const ready = env.SCHOOL_SUPPORT_NAME && /^[+\d][\d\s().-]{6,24}$/.test(env.SCHOOL_SUPPORT_PHONE || "") && /^https:\/\//.test(env.SCHOOL_SUPPORT_SOURCE || "");
@@ -15,5 +17,5 @@ router.get("/culture/:slug", controller.getArticle);
 router.get("/rituals", validate(listQuerySchema, "query"), controller.listRituals);
 router.get("/rituals/:slug", controller.getRitual);
 router.get("/calendar/events", validate(calendarQuerySchema, "query"), controller.listCalendarEvents);
-router.get("/calendar/events/:id", controller.getCalendarEvent);
+router.get("/calendar/events/:id", uuidParams, controller.getCalendarEvent);
 module.exports = router;

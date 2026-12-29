@@ -39,7 +39,7 @@ import { WithdrawModal } from "./WithdrawModal";
 import { SignalAdminPanel } from "./SignalAdminPanel";
 import { EDITOR_SECTIONS } from "./adminAccess";
 import { allowedEditorialActions, editorialStatusLabel } from "../../../shared/editorial-workflow.mjs";
-import { closeAdminOverlay, pushAdminOverlay } from "./adminNavigation";
+import { closeAdminOverlay } from "./adminNavigation";
 import { toast, ToastContainer } from "../components/ui/Toast";
 import "./admin.css";
 import "./editor.css";
@@ -135,6 +135,8 @@ export default function EditorApp() {
     }
     return null;
   });
+  const [editorSessionId, setEditorSessionId] = useState(0);
+  const closingOverlayRef = useRef(false);
   const editingRef = useRef(false);
   editingRef.current = Boolean(editing);
   const pendingSectionRef = useRef<Section | null>(null);
@@ -229,12 +231,18 @@ export default function EditorApp() {
 
   useEffect(() => {
     const onPopState = () => {
+      if (closingOverlayRef.current) {
+        closingOverlayRef.current = false;
+        return;
+      }
+      setViewing(null);
       setSection(getSection());
       const params = new URLSearchParams(window.location.search);
       setStatus((params.get("status") as StatusFilter) || "all");
       const contentEdit = params.get("contentEdit") as Kind | null;
       if (contentEdit && ["culture", "calendar", "xam", "rituals", "prayers"].includes(contentEdit)) {
         const editId = params.get("editId") || undefined;
+        setEditorSessionId((n) => n + 1);
         setEditing({ kind: contentEdit, id: editId });
       } else {
         if (editingRef.current) window.dispatchEvent(new CustomEvent("admin:request-content-editor-close"));
@@ -300,14 +308,14 @@ export default function EditorApp() {
   }
 
   function openEditor(kind: Kind, id?: string) {
-    pushAdminOverlay("content-editor");
+    setEditorSessionId((n) => n + 1);
     setEditing({ kind, id });
     const url = new URL(window.location.href);
     url.searchParams.set("contentEdit", kind);
     if (id) url.searchParams.set("editId", id);
     else url.searchParams.delete("editId");
     window.history.pushState(
-      { editorSection: section, contentEdit: kind, editId: id },
+      { editorSection: section, adminOverlay: "content-editor", contentEdit: kind, editId: id },
       "",
       url.toString(),
     );
@@ -319,15 +327,19 @@ export default function EditorApp() {
 
   function forceCloseEditor() {
     setEditing(null);
-    closeAdminOverlay("content-editor");
-    const url = new URL(window.location.href);
-    url.searchParams.delete("contentEdit");
-    url.searchParams.delete("editId");
-    window.history.pushState(
-      { editorSection: section },
-      "",
-      url.toString(),
-    );
+    if (window.history.state?.adminOverlay === "content-editor") {
+      closingOverlayRef.current = true;
+      closeAdminOverlay("content-editor");
+    } else {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("contentEdit");
+      url.searchParams.delete("editId");
+      window.history.replaceState(
+        { editorSection: section },
+        "",
+        url.toString(),
+      );
+    }
     const pendingSection = pendingSectionRef.current;
     pendingSectionRef.current = null;
     if (pendingSection) commitSectionNavigation(pendingSection);
@@ -568,6 +580,16 @@ export default function EditorApp() {
               title={dark ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
             >
               {dark ? <Moon size={16} /> : <Sun size={16} />}
+            </button>
+
+            <button
+              type="button"
+              className="editor-theme-btn"
+              onClick={() => setShowLogoutConfirm(true)}
+              aria-label="Đăng xuất"
+              title="Đăng xuất khỏi Không gian Biên tập"
+            >
+              <LogOut size={16} />
             </button>
           </div>
         </header>
@@ -944,7 +966,7 @@ export default function EditorApp() {
 
       {editing && (
         <ContentEditor
-          key={`${user.id}:${editing.kind}:${editing.id || "new"}`}
+          key={`${user.id}:${editing.kind}:${editorSessionId}`}
           recoveryOwner={user.id || ""}
           kind={editing.kind}
           id={editing.id}

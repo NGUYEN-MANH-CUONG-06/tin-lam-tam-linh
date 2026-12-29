@@ -136,26 +136,33 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       bell.volume = 0.85;
       audioElementRef.current = bell;
       const playPromise = bell.play();
+      const playFallback = () => {
+        try {
+          const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+            audioCtxRef.current = new AudioCtx();
+          }
+          if (audioCtxRef.current.state === "suspended") {
+            void audioCtxRef.current.resume().catch(() => {});
+          }
+          playSynthesizedBell(audioCtxRef.current, audioCtxRef.current.currentTime);
+        } catch {}
+      };
       if (playPromise !== undefined) {
-        playPromise.catch(() => {
-          try {
-            const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-            if (AudioCtx) {
-              const ctx = new AudioCtx();
-              audioCtxRef.current = ctx;
-              playSynthesizedBell(ctx, ctx.currentTime);
-            }
-          } catch {}
-        });
+        playPromise.catch(playFallback);
       }
     } catch {
       try {
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          audioCtxRef.current = ctx;
-          playSynthesizedBell(ctx, ctx.currentTime);
+        if (!AudioCtx) return;
+        if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+          audioCtxRef.current = new AudioCtx();
         }
+        if (audioCtxRef.current.state === "suspended") {
+          void audioCtxRef.current.resume().catch(() => {});
+        }
+        playSynthesizedBell(audioCtxRef.current, audioCtxRef.current.currentTime);
       } catch {}
     }
   };
@@ -170,6 +177,18 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
   useEffect(() => {
     return () => {
+      if (blessingTimerRef.current) {
+        clearTimeout(blessingTimerRef.current);
+        blessingTimerRef.current = null;
+      }
+      if (audioElementRef.current) {
+        audioElementRef.current.pause();
+        audioElementRef.current = null;
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        void audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
       if (registerTimerRef.current !== null) {
         clearTimeout(registerTimerRef.current);
         registerTimerRef.current = null;
@@ -448,6 +467,18 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
               </button>
               <button type="button" onClick={() => void handleResendVerification()} disabled={isSubmitting || remaining > 0} className="w-full min-h-11 dark:text-amber-300 text-sm font-semibold text-[#8f202b] hover:underline disabled:opacity-60">
                 {resending ? "Đang gửi lại…" : remaining ? `Gửi lại sau ${remaining}s` : "Gửi lại mã xác minh"}
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setVerificationPending(false);
+                  setVerificationCode("");
+                  setErrorMessage("");
+                }}
+                className="w-full min-h-10 text-xs font-medium text-muted hover:text-ink underline disabled:opacity-60 cursor-pointer"
+              >
+                Đổi email khác
               </button>
             </form>
           ) : (

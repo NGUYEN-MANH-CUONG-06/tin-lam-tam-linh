@@ -274,20 +274,45 @@ const GENZ_POETIC_DICTIONARY = {
 };
 
 (async () => {
+  if (process.env.NODE_ENV === 'production') {
+    console.error('Refusing to run update-genz-signals.js in production.');
+    process.exit(1);
+  }
+
+  const shouldApply = process.argv.includes('--apply');
+  if (!shouldApply) {
+    console.log('Dry-run mode: pass --apply in non-production to update DRAFT non-folk signals (resets them to DRAFT for editorial review).');
+    process.exit(0);
+  }
+
   const allSignals = await prisma.signals.findMany();
-  console.log('Mass upgrading 106 signals for Gen Z tone of voice...');
+  console.log('Scanning signals for non-production Gen Z tone draft update...');
 
   let count = 0;
+  let skipped = 0;
   for (const signal of allSignals) {
+    if (signal.editorial_status === 'PUBLISHED' || signal.verified === true) {
+      skipped++;
+      continue;
+    }
+
+    const parsed = parseSignalContent(signal.content);
+    if (!parsed) {
+      skipped++;
+      continue;
+    }
+
+    if (parsed.contentKind === 'folk' || parsed.provenance?.contentType === 'QUOTATION') {
+      skipped++;
+      continue;
+    }
+
     const key = signal.mood + '::' + signal.context_key;
     const poeticData = GENZ_POETIC_DICTIONARY[key] || GENZ_POETIC_DICTIONARY[signal.mood + '::general'] || {
       line1: 'Thở sâu một nhịp dịu lòng, khó khăn rồi cũng tự trôi qua dần.',
       line2: 'Giữ tâm trong sáng thiện lành, mây tan nắng ấm trời xanh lại về.',
       advice: 'Hít thở sâu và lắng lại tâm mình. Mọi điều tốt đẹp đều bắt đầu từ một nội tâm an tĩnh.'
     };
-
-    const parsed = parseSignalContent(signal.content);
-    if (!parsed) continue;
 
     parsed.poem = {
       line1: poeticData.line1,
@@ -308,31 +333,22 @@ const GENZ_POETIC_DICTIONARY = {
 
     const cleanContent = JSON.stringify(removeLegacyEditorialState(parsed));
 
-    const candidateForHash = {
-      id: signal.id,
-      source: signal.source,
-      mood: signal.mood,
-      context_key: signal.context_key,
-      title: signal.title,
-      category: signal.category,
-      advice: poeticData.advice,
-      region: signal.region,
-      content: parseSignalContent(cleanContent),
-    };
-    const hash = signalContentHash(candidateForHash);
-
     await prisma.signals.update({
       where: { id: signal.id },
       data: {
         content: cleanContent,
         advice: poeticData.advice,
-        approved_content_hash: hash,
+        editorial_status: 'DRAFT',
+        active: false,
+        approved_content_hash: null,
+        reviewed_by: null,
+        reviewed_at: null,
         updated_at: new Date(),
       }
     });
     count++;
   }
 
-  console.log('Successfully upgraded', count, 'signals to Gen Z tone of voice!');
+  console.log('Updated', count, 'draft signals; skipped', skipped, 'published/folk signals.');
   process.exit(0);
 })();

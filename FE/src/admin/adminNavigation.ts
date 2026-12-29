@@ -12,6 +12,9 @@ export const ADMIN_SECTIONS = [
   "partnerships",
   "partner-gifts",
   "membership-interests",
+  "memberships",
+  "users",
+  "notifications",
   "audit-logs",
   "team",
 ] as const;

@@ -150,12 +150,39 @@ async function loginWithGoogle(credential) {
   }
 
   if (user.status === ACCOUNT_STATUS.PENDING_EMAIL_VERIFICATION || !user.email_verified_at) {
-    user = await prisma.users.update({
-      where: { id: user.id },
-      data: {
-        email_verified_at: user.email_verified_at || new Date(),
-        ...(user.status === ACCOUNT_STATUS.PENDING_EMAIL_VERIFICATION ? { status: ACCOUNT_STATUS.ACTIVE } : {}),
-      },
+    const rotatedPasswordHash = user.status === ACCOUNT_STATUS.PENDING_EMAIL_VERIFICATION
+      ? await hashPassword(randomBytes(48).toString("base64url"))
+      : null;
+    const now = new Date();
+    user = await prisma.$transaction(async (transaction) => {
+      const [current] = await transaction.$queryRaw`SELECT status, email_verified_at FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
+      if (!current) throw new ApiError(401, "Please sign in again");
+      if (current.status === ACCOUNT_STATUS.PENDING_EMAIL_VERIFICATION) {
+        const nextHash = rotatedPasswordHash || await hashPassword(randomBytes(48).toString("base64url"));
+        await transaction.email_verification_tokens.updateMany({
+          where: { user_id: user.id, used_at: null },
+          data: { used_at: now },
+        });
+        await transaction.password_reset_tokens.updateMany({
+          where: { user_id: user.id, used_at: null },
+          data: { used_at: now },
+        });
+        return transaction.users.update({
+          where: { id: user.id },
+          data: {
+            email_verified_at: current.email_verified_at || now,
+            status: ACCOUNT_STATUS.ACTIVE,
+            password_hash: nextHash,
+          },
+        });
+      }
+      if (!current.email_verified_at) {
+        return transaction.users.update({
+          where: { id: user.id },
+          data: { email_verified_at: now },
+        });
+      }
+      return transaction.users.findUnique({ where: { id: user.id } });
     });
   }
 

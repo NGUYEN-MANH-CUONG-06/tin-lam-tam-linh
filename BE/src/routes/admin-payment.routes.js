@@ -9,8 +9,25 @@ const { sendSuccess } = require("../utils/response");
 const {
   reconcileSePayOrder,
 } = require("../services/sepay-reconcile.service");
+const {
+  getRevenueSummary,
+} = require("../services/admin-revenue.service");
 
 router.use(authenticate, requireAdmin);
+
+const summarySchema = z.object({
+  environment: z.enum(["production", "sandbox", "ALL"]).default("production"),
+  days: z.coerce.number().int().min(7).max(90).default(30),
+});
+
+router.get(
+  "/summary",
+  validate(summarySchema, "query"),
+  async (req, res) => {
+    const data = await getRevenueSummary(req.validated.query);
+    return sendSuccess(res, { data });
+  }
+);
 
 const listSchema = z.object({
   kind: z.enum(["membership", "digital"]).default("membership"),
@@ -139,7 +156,8 @@ router.post(
 
     const result = await reconcileSePayOrder(
       order.user_id,
-      id
+      id,
+      { allowPaidAudit: true }
     );
 
     return sendSuccess(res, { data: result });

@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "postinstall": "prisma generate",
     "test": "node --require ./tests/test-env.js --test --test-concurrency=1 \"tests/*.test.js\"",
-    "test:unit": "node --test --test-concurrency=1 tests/mood-ai.test.js tests/mood-idempotency.unit.test.js tests/signal-admin.unit.test.js tests/signal-seed.unit.test.js tests/mvp-draft-import.unit.test.js tests/content-catalog.test.js tests/content-editor.validator.test.js tests/content-review-metadata.test.js tests/culture-publication.test.js tests/ritual-authorship.unit.test.js tests/editorial-workflow.test.js tests/validation.middleware.test.js tests/analytics.test.js tests/admin.test.js tests/payment.test.js tests/privacy.test.js tests/reminder-editor.test.js tests/digital-shop.unit.test.js tests/sepay-ipn.unit.test.js tests/payment-alert.unit.test.js tests/sepay-membership.unit.test.js tests/sepay-reconcile.unit.test.js tests/access-policy.unit.test.js tests/account-session.unit.test.js tests/remember-me.unit.test.js tests/reset-flow.unit.test.js tests/verification-delivery.unit.test.js tests/ritual-options.unit.test.js tests/lunar-options.unit.test.js tests/lunar-job.unit.test.js tests/memorial-calendar.unit.test.js tests/memorial-job.unit.test.js tests/push-delivery.unit.test.js tests/push-dispatch.unit.test.js",
+    "test:unit": "node --test --test-concurrency=1 tests/calendar-note.unit.test.js tests/mood-ai.test.js tests/mood-idempotency.unit.test.js tests/signal-admin.unit.test.js tests/signal-seed.unit.test.js tests/mvp-draft-import.unit.test.js tests/content-catalog.test.js tests/content-editor.validator.test.js tests/content-review-metadata.test.js tests/culture-publication.test.js tests/ritual-authorship.unit.test.js tests/editorial-workflow.test.js tests/validation.middleware.test.js tests/analytics.test.js tests/admin.test.js tests/payment.test.js tests/privacy.test.js tests/reminder-editor.test.js tests/digital-shop.unit.test.js tests/sepay-ipn.unit.test.js tests/payment-alert.unit.test.js tests/sepay-membership.unit.test.js tests/sepay-reconcile.unit.test.js tests/access-policy.unit.test.js tests/account-session.unit.test.js tests/remember-me.unit.test.js tests/reset-flow.unit.test.js tests/verification-delivery.unit.test.js tests/ritual-options.unit.test.js tests/lunar-options.unit.test.js tests/lunar-job.unit.test.js tests/memorial-calendar.unit.test.js tests/memorial-job.unit.test.js tests/push-delivery.unit.test.js tests/push-dispatch.unit.test.js",
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
@@ -25,7 +25,8 @@
     "data:original-xam:import:dry-run": "node scripts/import-original-xam.js",
     "data:original-xam:report": "node scripts/build-original-xam-review-report.js",
     "test:original-xam:offline": "node --test --test-concurrency=1 tests/original-xam-catalog.unit.test.js tests/original-xam-gemini.unit.test.js tests/original-xam-publication.unit.test.js tests/original-xam-routing.unit.test.js",
-    "data:backfill-private": "node scripts/backfill-private-data.js"
+    "data:backfill-private": "node scripts/backfill-private-data.js",
+    "check:production": "node scripts/production-preflight.js"
   },
   "keywords": [
     "express",

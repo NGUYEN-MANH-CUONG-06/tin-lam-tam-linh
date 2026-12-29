@@ -1,0 +1,313 @@
+/* ==========================================================================
+   TIN LẮM TÂM LINH — CẨM NANG NGHI LỄ TẠI GIA & CHI TIẾT (MÀN 15)
+   ========================================================================== */
+
+.ritual-masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: end;
+  margin-bottom: 1.35rem;
+}
+
+@media (min-width: 1024px) {
+  .ritual-masthead {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+    gap: 1.75rem;
+  }
+}
+
+.ritual-masthead-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 28%, var(--ui-line));
+  background: var(--ui-surface);
+  padding: 1rem 1.15rem;
+  box-shadow: 0 10px 26px -22px rgba(32, 18, 11, 0.3);
+}
+
+.ritual-masthead-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--ui-line);
+}
+
+.ritual-quick-link {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 24%, var(--ui-line));
+  background: var(--ui-accent-soft);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ui-accent);
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.ritual-quick-link:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent-soft) 72%, var(--ui-surface));
+}
+
+.ritual-toolbar {
+  border-radius: 20px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 0.95rem 1.1rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  box-shadow: 0 10px 24px -22px rgba(32, 18, 11, 0.25);
+}
+
+.ritual-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.ritual-search-wrap {
+  position: relative;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.ritual-search-input {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface-soft);
+  padding: 0.55rem 2.6rem 0.55rem 2.6rem;
+  font-size: 0.9rem;
+  color: var(--ui-ink);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.ritual-search-input::placeholder {
+  color: var(--ui-muted);
+}
+
+.ritual-search-input:focus {
+  outline: none;
+  border-color: var(--ui-accent);
+  background: var(--ui-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 18%, transparent);
+}
+
+.ritual-search-clear {
+  position: absolute;
+  right: 0.45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ritual-search-clear:hover {
+  background: var(--ui-line);
+  color: var(--ui-ink);
+}
+
+.ritual-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ritual-filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ui-muted);
+  margin-right: 0.15rem;
+}
+
+.ritual-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-height: 2.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface-soft);
+  padding: 0.25rem 0.78rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ui-ink);
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.ritual-chip:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 48%, var(--ui-line));
+  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent-soft) 50%, var(--ui-surface));
+}
+
+.ritual-chip--active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ritual-chip--active:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 92%, #000);
+  color: #fff;
+}
+
+.ritual-chip-count {
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+
+.ritual-card-fallback-media {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  width: 6rem;
+  height: 6rem;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--ui-gold) 24%, var(--ui-line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ui-accent-soft) 68%, var(--ui-surface)),
+    color-mix(in srgb, var(--ui-gold) 14%, var(--ui-surface-soft))
+  );
+  color: var(--ui-accent);
+  text-align: center;
+  padding: 0.5rem;
+}
+
+@media (min-width: 768px) {
+  .ritual-card-fallback-media {
+    width: 100%;
+    height: 11rem;
+    border-radius: 0;
+    border: 0;
+    border-bottom: 1px solid var(--ui-line);
+  }
+}
+
+.ritual-card-bookmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  min-height: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.ritual-card-bookmark:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
+.ritual-card-bookmark--saved {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+/* Detail Page Polish */
+.ritual-detail-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  z-index: 50;
+  background: linear-gradient(90deg, var(--ui-accent), var(--ui-gold));
+  transition: width 150ms ease;
+}
+
+.ritual-detail-section-bar {
+  width: 0.3rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  flex-shrink: 0;
+}
+
+.ritual-continuation-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+@media (min-width: 768px) {
+  .ritual-continuation-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ritual-continuation-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 18px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  padding: 1.05rem 1.15rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.ritual-continuation-card:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 48%, var(--ui-line));
+  box-shadow: 0 12px 26px -22px rgba(32, 18, 11, 0.32);
+  transform: translateY(-1px);
+}
+
+/* Dark mode harmony */
+.dark .ritual-masthead-note,
+.dark .ritual-toolbar,
+.dark .ritual-continuation-card {
+  box-shadow: 0 14px 34px -24px rgba(0, 0, 0, 0.65);
+}
+
+.dark .ritual-card-fallback-media {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ui-accent) 18%, var(--ui-surface-soft)),
+    color-mix(in srgb, var(--ui-gold) 12%, var(--ui-surface))
+  );
+}

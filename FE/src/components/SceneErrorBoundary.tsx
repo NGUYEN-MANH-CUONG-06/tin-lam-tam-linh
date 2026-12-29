@@ -3,6 +3,7 @@ import { Button } from "./ui/button";
 
 interface Props {
   children: ReactNode;
+  title?: string;
   onClose?: () => void;
   onOpenAltar?: () => void;
 }
@@ -31,7 +32,7 @@ export class SceneErrorBoundary extends Component<Props, State> {
             id="scene-error-title"
             className="text-base font-semibold text-ink"
           >
-            Chưa mở được cảnh 3D
+            {this.props.title ?? "Chưa mở được cảnh 3D"}
           </h3>
 
           <p role="status" className="mt-2 text-sm text-muted">
